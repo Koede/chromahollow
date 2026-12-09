@@ -125,6 +125,19 @@ module.exports=function(){
     packFrames(name,right,W,H,SPAN.ox,SPAN.oy,more,box);
     packFrames(name+"_L",left,W,H,SPAN.ox,SPAN.oy,null,box,true);
   }
+  /* where the scarf starts on each frame, from her feet, and how her back leans (0 is upright,
+     positive leans away from the way she faces); the game's scarf must stay behind that line */
+  function scarfAnchors(tl,look,n){
+    const M=S.metrics(look.real,look.tune),neck=[],back=[];
+    for(let t=0;t<n;t++){
+      const P=poseOf(tl,t),J=S.skeleton(P,M),T=S.transform(P,M),W=p=>{const q=T(p);return [q[0]+P.x,q[1]+P.y]};
+      const c=J.chest,h=J.hip,dl=Math.hypot(h[0]-c[0],h[1]-c[1])||1,dn=[(h[0]-c[0])/dl,(h[1]-c[1])/dl],a=M.torso*.06,s=-M.tw*.6;
+      const q=W([c[0]+dn[0]*a+dn[1]*s,c[1]+dn[1]*a-dn[0]*s]),cc=W(c),hh=W(h);
+      neck.push([Math.round(q[0]*10)/10,Math.round(q[1]*10)/10]);
+      back.push(Math.round(Math.atan2(-(hh[0]-cc[0]),hh[1]-cc[1])*1000)/1000);
+    }
+    return {neck,back};
+  }
   /* A clip of a rigged figure. o: {loop,sable,coat,vel,lift,path,drop,twist,trail,alpha,pix,move,cloth,mark,below}
      o.cloth(tl,t,P) may add to the cloth simulation (the banner uses it).
      o.path(tm) -> [x, y]: where the figure is at time tm (negative before the clip starts, y up
@@ -140,6 +153,10 @@ module.exports=function(){
     const poseFn=o.path?tm=>{const q=o.path(tm);return {P:poseOf(tl,wrap(tm)),x:q[0],y:GROUND+q[1]}}
       :tm=>{const Q=poseOf(tl,wrap(tm));return {P:Q,x:(o.vel||0)*(o.loop?tm:Math.max(0,tm)),y:GROUND+(o.lift?Q.lift||0:0)}};
     let cache={t:-1};
+    /* a look with runScarf has no scarf in its sprites: the game simulates and draws it as it
+       moves (godot/scarf.gd), from the neck and back line baked here */
+    const runScarf=!!look.runScarf&&!look.real.stick;
+    if(runScarf)look=Object.assign({},look,{noScarf:true});
     bakeFrames(name,n,(t,light)=>{
       if(cache.t!==t){
         const P=poseOf(tl,t);
@@ -156,6 +173,7 @@ module.exports=function(){
       return {col,W:sp.W,H:sp.H,eye:[sp.body.eye[0],sp.body.eye[1]+d],mark:mark&&[mark[0],mark[1]+d]};
     },o);
     /* a hop: how far off the ground each frame is, for the game to lift her by */
+    if(runScarf)Object.assign(atlas.clips[name],scarfAnchors(tl,look,n));
     if(o.hop)atlas.clips[name].lift=Array.from({length:n},(_,t)=>Math.round(poseOf(tl,t).y*10)/10);
   }
 

@@ -29,7 +29,7 @@ require("./iris-clips")(B,"iris0_",Object.assign({},iris,{noAxe:true}),false);
 /* kneeling to the axe, lifting it, slinging it on her back */
   const bare=Object.assign({},iris,{noAxe:true});
   const kneel=Z({c:.98,lean:.72,fa:.95,fe:.1,w:.5,head:.32}),lift=Z({hold:"axe",fa:2.5,fe:.6,ba:2.2,be:.6,w:3.3,lean:-.08,c:.2}),look_=Z({hold:"axe",fa:1.5,fe:.5,ba:1.2,be:.5,w:2.4,head:.25,c:.2});
-  bake("iris_lift",iris,[[14,look_],[26,look_],[12,lift],[14,Z(H[0][1])],[10,IDLE0]],Object.assign({},kneel,{hold:"axe"}));
+  bake("iris_lift",Object.assign({},iris,{runScarf:true}),[[14,look_],[26,look_],[12,lift],[14,Z(H[0][1])],[10,IDLE0]],Object.assign({},kneel,{hold:"axe"}));
   /* on the bell tower beside Sable: she sits, arms round her knees, and looks up at the moon.
      30 ticks to sit (sim.gd SIT_DOWN; the game plays it backward to stand), then the long quiet */
   const sat=Z({fl:1.85,fk:-2.1,bl:1.7,bk:-2,c:0,lean:.15,head:-.32,fa:.9,fe:1.2,ba:.8,be:1,w:-.3});
