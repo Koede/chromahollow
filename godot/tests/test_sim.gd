@@ -50,8 +50,8 @@ func blow_in(f: Sim.Foe, steps: int) -> void:
 func about_to_be_hit() -> Sim:
 	var g := Sim.new()
 	g.training = "on"
-	g.iris.x = 1610.0
-	g.sable.x = 1650.0
+	g.iris.x = 1710.0
+	g.sable.x = 1750.0
 	blow_in(g.sable, 1)
 	return g
 
@@ -59,7 +59,7 @@ func about_to_be_hit() -> Sim:
 # In the open field, far from anything.
 func in_the_open() -> Sim:
 	var g := Sim.new()
-	g.iris.x = 1420.0
+	g.iris.x = 1520.0
 	g.lit = 1
 	return g
 
@@ -115,7 +115,7 @@ func gray_tests() -> void:
 
 	# hop toward the blow: she is inside its reach while it is live, and it passes through her
 	g = about_to_be_hit()
-	g.iris.x = 1625.0
+	g.iris.x = 1725.0
 	blow_in(g.sable, 5)
 	g.step({"dodge": true, "right": true})
 	var inside := false
@@ -132,8 +132,8 @@ func gray_tests() -> void:
 	# Sable shows her the parry: cuts between swings are turned aside, and the swings still come
 	g = Sim.new()
 	g.training = "on"
-	g.iris.x = 1610.0
-	g.sable.x = 1646.0
+	g.iris.x = 1710.0
+	g.sable.x = 1746.0
 	g.sable.enter("approach")
 	var turned := 0
 	var blows := 0
@@ -166,12 +166,12 @@ func gray_tests() -> void:
 	g = in_the_open()
 	g.step({"dodge": true})
 	run(g, 20)
-	var back := 1420.0 - g.iris.x
+	var back := 1520.0 - g.iris.x
 	g = in_the_open()
 	g.step({"dodge": true, "right": true})
 	run(g, 20, {"right": true})
 	check("the hop is a short step back (%.0f px) and a longer one forward" % back,
-		back > 30.0 and back < 60.0 and g.iris.x - 1420.0 > 70.0)
+		back > 30.0 and back < 60.0 and g.iris.x - 1520.0 > 70.0)
 
 	g = in_the_open()
 	g.step({"heavy": true})
@@ -216,7 +216,7 @@ func gray_tests() -> void:
 	var at_once := g.iris.state == "heavy" and g.iris.swap == 0
 	g = about_to_be_hit()
 	g.has_axe = true
-	g.iris.x = 1600.0  # too far for the cut to land
+	g.iris.x = 1700.0  # too far for the cut to land
 	g.step({"parry": true})
 	g.step()
 	g.step({"light": true})
@@ -450,8 +450,8 @@ func gray_tests() -> void:
 	# Sable's blade catches the light the same time before the blow: the yard teaches the court
 	g = Sim.new()
 	g.training = "on"
-	g.iris.x = 1610.0
-	g.sable.x = 1650.0
+	g.iris.x = 1710.0
+	g.sable.x = 1750.0
 	g.sable.enter("approach")
 	g.sable.t = 999
 	var glint_at := -1
@@ -711,8 +711,8 @@ func before_a_blow(which: String) -> Array:
 			g = Sim.new()
 			g.training = "on"
 			g.training_parries = -99  # keep training going
-			g.iris.x = 1610.0
-			g.sable.x = 1650.0
+			g.iris.x = 1710.0
+			g.sable.x = 1750.0
 			f = g.sable
 		"husk":
 			g = Sim.new()
@@ -1302,11 +1302,11 @@ func ground_tests() -> void:
 	# but a blow taken in the air over a pit still drops her
 	var g := Sim.new()
 	g.skip_to("ruins")
-	g.iris.x = 1910.0
+	g.iris.x = 2010.0
 	g.iris.y = g.ground - 14.0
 	g.iris.on_ground = false
 	g.iris.jumps = 0
-	g._hurt(1, -2.6, Vector2(1910.0, g.ground - 36.0), "husk")
+	g._hurt(1, -2.6, Vector2(2010.0, g.ground - 36.0), "husk")
 	var fell := false
 	for i in 120:
 		g.step()
@@ -1644,7 +1644,7 @@ func red_parry_tests() -> void:
 
 # ---------------------------------------------------------------- kneeling
 
-# The yard on the frame of the flash: the axe falls at x 1659 and she stands 43 px to one side
+# The yard on the frame of the flash: the axe falls at x 1759 and she stands 43 px to one side
 # of it (side -1: to its left). The quiet is still to pass.
 func at_the_flash(side: int) -> Sim:
 	var g := Sim.new()
@@ -1653,9 +1653,9 @@ func at_the_flash(side: int) -> Sim:
 	g.locked = Vector2(yard[0] + 8.0, yard[1] - 8.0)
 	g.training = "quiet"
 	g.training_t = Sim.FLASH_AFTER - 1
-	g.sable.x = 1659.0
+	g.sable.x = 1759.0
 	g.sable.enter("approach")
-	g.iris.x = 1659.0 + side * 43.0
+	g.iris.x = 1759.0 + side * 43.0
 	g.iris.facing = -side
 	g.step()
 	return g
@@ -1714,16 +1714,16 @@ func kneel_tests() -> void:
 				states[g.iris.state] = true
 			if g.iris.state == "pickup" and knelt.is_empty():
 				knelt = [g.iris.x, g.iris.facing, g.frame]
-		by_herself = by_herself and g.has_axe and g.axe_dir == -side and knelt.size() == 3 and absf(knelt[0] - (1659.0 + side * Sim.AXE_STAND)) < 0.1 \
+		by_herself = by_herself and g.has_axe and g.axe_dir == -side and knelt.size() == 3 and absf(knelt[0] - (1759.0 + side * Sim.AXE_STAND)) < 0.1 \
 			and knelt[1] == -side and knelt[2] - flash >= WEPT and knelt[2] - flash < WEPT + 30 and states.keys() == ["free"]
 	check("touching nothing, once she has wept she is walked to the haft end of the axe and kneels facing it, from either side", by_herself)
 
 	# Sable winds up from 46 px away, so where she took the third parry and stayed is that far
 	var g := at_the_flash(-1)
-	g.iris.x = 1659.0 - 46.0
+	g.iris.x = 1759.0 - 46.0
 	var stayed := until_she_kneels(g, {}, 700)
 	check("standing still where she took the third parry, 46 px from the axe, she is still walked to it and kneels",
-		stayed.size() == 3 and absf(stayed[0] - 1629.0) < 0.1 and stayed[1] == 1)
+		stayed.size() == 3 and absf(stayed[0] - 1729.0) < 0.1 and stayed[1] == 1)
 
 	# no room at the haft end before the yard's wall: the axe lies the other way, and she kneels clear of it
 	var clear := true
@@ -1745,7 +1745,7 @@ func kneel_tests() -> void:
 	# the bot, close to Sable when the axe falls, presses nothing and never turns while she weeps,
 	# and is then taken to the axe
 	g = at_the_flash(-1)
-	g.iris.x = 1659.0 - 20.0
+	g.iris.x = 1759.0 - 20.0
 	var bot := Bot.new()
 	var pressed := 0
 	var turned := 0
@@ -1765,21 +1765,21 @@ func kneel_tests() -> void:
 
 	# she waits the quiet out well away, then runs straight at the axe and never lets go of the key
 	g = at_the_flash(-1)
-	g.iris.x = 1540.0
+	g.iris.x = 1640.0
 	run(g, WEPT + 20)
 	var waited := g.iris.state == "free" and not g.led
 	var knelt := until_she_kneels(g, {"right": true}, 300)
-	var from_left: bool = waited and knelt.size() == 3 and absf(knelt[0] - 1629.0) < 0.1 and knelt[1] == 1
+	var from_left: bool = waited and knelt.size() == 3 and absf(knelt[0] - 1729.0) < 0.1 and knelt[1] == 1
 	g = at_the_flash(-1)
-	g.iris.x = 1770.0
+	g.iris.x = 1870.0
 	run(g, WEPT + 20)
 	knelt = until_she_kneels(g, {"left": true}, 300)
 	check("running straight through the axe from either end of the yard still ends in the same kneel",
-		from_left and knelt.size() == 3 and absf(knelt[0] - 1629.0) < 0.1 and knelt[1] == 1)
+		from_left and knelt.size() == 3 and absf(knelt[0] - 1729.0) < 0.1 and knelt[1] == 1)
 
 	# while she is led nothing she presses counts
 	g = at_the_flash(-1)
-	g.iris.x = 1659.0 + 44.0  # the far side of the axe from where she will kneel: a long lead
+	g.iris.x = 1759.0 + 44.0  # the far side of the axe from where she will kneel: a long lead
 	for i in 600:
 		if g.led:
 			break
@@ -1793,11 +1793,11 @@ func kneel_tests() -> void:
 		g.step(everything)
 		obeyed = obeyed and (g.iris.state == "free" or g.iris.state == "pickup") and g.iris.on_ground
 	check("while she is led every key is ignored: she walks on, and kneels where she was being taken",
-		obeyed and g.iris.state == "pickup" and absf(g.iris.x - 1629.0) < 0.1 and g.iris.facing == 1)
+		obeyed and g.iris.state == "pickup" and absf(g.iris.x - 1729.0) < 0.1 and g.iris.facing == 1)
 
 	# a blow ends the lead; when she is up again she is taken there after all
 	g = at_the_flash(-1)
-	g.iris.x = 1659.0 + 44.0
+	g.iris.x = 1759.0 + 44.0
 	for i in 600:
 		if g.led:
 			break
@@ -1967,8 +1967,8 @@ func village_tests() -> void:
 	husk.hp = Sim.MATE_FLOOR
 	husk.awake = true
 	g.mate.armed = true
-	g.iris.x = 930.0
-	g.iris.y = g.floor_at(930.0, -INF)
+	g.iris.x = 1030.0
+	g.iris.y = g.floor_at(1030.0, -INF)
 	var flips := 0
 	var was := g.sable.facing
 	var kept_to_field := true
@@ -1979,6 +1979,13 @@ func village_tests() -> void:
 		kept_to_field = kept_to_field and g.sable.x >= float(g.lanterns[1]) - 41.0 and g.sable.y == g.ground
 	check("with Iris back on the roofs and a worn-down husk awake, Sable keeps to the field and stays steady (%d turns)" % flips,
 		kept_to_field and flips <= 6)
+
+	# the lake at the village's left: she can walk out along the jetty to its end, and no farther
+	g = Sim.new()
+	var lv: Dictionary = Sim.level("gray")
+	run(g, 200, {"left": true})
+	check("at the village's left a jetty runs out over the lake; she can walk to its end and no farther",
+		lv.has("lake") and lv.has("jetty") and absf(g.iris.x - (float(lv.jetty[0]) + Sim.HALF)) < 0.01 		and g.iris.y == g.ground and g.iris.on_ground and float(lv.lake[0]) <= 0.0)
 
 	# Iris's blades pass through Sable while he is beside her, and Sable's never touch Iris
 	g = Sim.new()
@@ -2034,7 +2041,7 @@ func village_tests() -> void:
 	# struck down in the field, she is back at the lantern, and Sable with her
 	g = Sim.new()
 	g.skip_to("field")
-	g.sable.x = 1300.0
+	g.sable.x = 1400.0
 	g.iris.hp = 1
 	g._hurt(1, 0.0, Vector2(g.iris.x, g.iris.y - 20.0), "husk")
 	run(g, Sim.DEAD_FRAMES + 2)
@@ -2056,21 +2063,21 @@ func bot_tests() -> void:
 	# a foe she cannot reach is no reason to turn back: beyond the yard's lock, behind the ruin wall,
 	# behind the bank in the Red Kingdom, or a bolt thrower she has got behind
 	var g := at_the_flash(-1)  # the axe lies in the closed yard
-	g.iris.x = 1510.0
+	g.iris.x = 1610.0
 	var outside: Sim.Foe = g.foes[1]  # the second field husk, awake just outside the yard
 	outside.enter("approach")
-	outside.x = 1430.0
-	var yard_ok := bot_gets_past(g, 1910.0, 3000)
+	outside.x = 1530.0
+	var yard_ok := bot_gets_past(g, 2010.0, 3000)
 	g = Sim.new()
 	g.skip_to("ruins")
 	var husk: Sim.Foe = null
 	for f: Sim.Foe in g.foes:
-		if f.kind == "husk" and absf(f.x - 2000.0) < 1.0:
+		if f.kind == "husk" and absf(f.x - 2100.0) < 1.0:
 			husk = f
-	husk.x = 2040.0
+	husk.x = 2140.0
 	husk.enter("approach")
-	g.iris.x = 2090.0
-	var wall_ok := bot_gets_past(g, 2310.0, 3000)
+	g.iris.x = 2190.0
+	var wall_ok := bot_gets_past(g, 2410.0, 3000)
 	g = Sim.new("red")
 	g.skip_to("trench")
 	var beast: Sim.Foe = beasts_of(g)[1]  # left at the end of its ground, below the bank she has crossed
