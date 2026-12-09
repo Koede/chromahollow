@@ -1,0 +1,24 @@
+{
+  "note": "Gray Hollow. Distances are art pixels; the screen shows 320 x 180 and the ground line is y = 150. docs/studio/tools/bake-gray.js paints the stage from this same file, so the picture and the collisions always agree.",
+  "width": 2560,
+  "ground": 150,
+  "top": -200,
+  "solids": [
+    [78, 104, 72, "house"],
+    [128, 90, 12, "chimney"],
+    [176, 58, 74, "house"],
+    [292, -60, 44, "tower"],
+    [336, 40, 90, "house"],
+    [470, 97, 60, "house"],
+    [1640, 104, 22, "wall"]
+  ],
+  "platforms": [[1560, 116, 48], [1736, 112, 52], [1820, 84, 54], [1906, 112, 48]],
+  "pits": [[1460, 1540]],
+  "lanterns": [44, 600, 1070, 1410, 2030],
+  "husks": [730, 890, 1590, 1720, 1880],
+  "yard": [1080, 1380],
+  "sable": 1290,
+  "arena": [2040, 2380],
+  "keeper": 2270,
+  "spark": 2452
+}

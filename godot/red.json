@@ -1,0 +1,39 @@
+{
+  "note": "The Red Kingdom: a march to the front. Same conventions as level.json. Raised ground (kind plateau) makes the trenches between it. docs/studio/tools/bake-red-stage.js paints the stage from this file.",
+  "name": "THE RED KINGDOM",
+  "width": 3920,
+  "ground": 150,
+  "top": -200,
+  "light": -1,
+  "solids": [
+    [470, 118, 12, "palisade"],
+    [980, 112, 30, "cart"],
+    [1010, 124, 170, "plateau"],
+    [1300, 124, 120, "plateau"],
+    [1640, 124, 120, "plateau"],
+    [1956, 62, 16, "palisade"],
+    [2300, 20, 60, "tower"],
+    [2360, 124, 160, "plateau"],
+    [2960, 124, 580, "plateau"],
+    [3420, -200, 20, "gate"]
+  ],
+  "platforms": [],
+  "pits": [[2120, 2170]],
+  "lanterns": [40, 540, 1330, 1790, 2070, 2440, 2974, 3470],
+  "foes": [
+    {"kind": "beast", "x": 820},
+    {"kind": "beast", "x": 1540},
+    {"kind": "thrower", "x": 1906, "facing": -1},
+    {"kind": "thrower", "x": 2240, "facing": -1},
+    {"kind": "beast", "x": 2760},
+    {"kind": "bearer", "x": 3270},
+    {"kind": "beast", "x": 3720, "wakes": "red"}
+  ],
+  "herder": [330, 3850],
+  "seals": [
+    {"id": "kennel", "x": 1300, "solid": -1},
+    {"id": "gate", "x": 3420, "solid": 9}
+  ],
+  "arena": [3010, 3400],
+  "exit": 3880
+}

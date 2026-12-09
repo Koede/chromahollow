@@ -1,0 +1,154 @@
+// Shared by the bake scripts. Loads the art guide's own renderer and the picked build, and gives
+// the helpers that turn poses and shape models into sprite sheets for the game.
+//   const B=require("./bake-lib")();   // B.S holds the studio's functions, B.bake() etc.
+const fs=require("fs"),path=require("path"),zlib=require("zlib");
+const root=path.resolve(__dirname,"../../.."),dir=path.join(root,"docs/studio/js"),outDir=path.join(root,"godot/art");
+
+module.exports=function(){
+  globalThis.document={createElement:()=>({getContext:()=>({})})};globalThis.localStorage={getItem:()=>null,setItem(){}};globalThis.ImageData=class{};
+  const NAMES="state,pick,merge,STRIDE,tangents,poseAt,segmentAt,trailSamples,trailShapes,renderSprite,renderParts,simulateCloth,lookFrom,sableLook,pixFrom,colorsFor,lightFor,sky,makeFB,painter,repaint,BACKDROPS,house,bellTower,tree,column,gravestone,rubble,tufts,effect,pack,SPAN,BAYER,hash,C,rect,oval,poly,capsule,SABLE_REST,clamp,SET,GROUND,TUNE0,fill,stroke,mix,lamp,lightPass,moon,cloud,stars,mountain,mist,pointedArch,lumaOf,windowPane,ringFill,builder,MAT,ribbon,smooth,STRIPE,STANCES,BASE_POSE,NUM,metrics,skeleton,transform,swingPoint,MODELS";
+  /* the studio's files, then the game-only shape models, all in one scope so the models can use the studio's tools */
+  const studio=fs.readdirSync(dir).filter(f=>f.endsWith(".js")&&!f.startsWith("50")).sort().map(f=>fs.readFileSync(path.join(dir,f),"utf8")).join("\n");
+  const models=fs.readFileSync(path.join(__dirname,"models.js"),"utf8");
+  (0,eval)(studio+"\n"+models+"\n;globalThis.S={"+NAMES+"};");
+  const S=globalThis.S;
+  const {state,merge,tangents,poseAt,segmentAt,trailSamples,renderSprite,renderParts,simulateCloth,pixFrom,colorsFor,lightFor,sky,SPAN,BAYER,clamp,GROUND,oval,poly,capsule,pack,mix}=S;
+
+  const build=JSON.parse(fs.readFileSync(path.join(root,"docs/studio/build.json"),"utf8"));
+  Object.assign(state.sel,build.sel);Object.assign(state.tune,build.tune);
+  state.stance=0;state.stripes=0;
+  const sel=state.sel;
+  /* room for the tallest figure with the longest thing raised over its head, and more ahead of it
+     than behind: after its sweep the bearer's cloth lies out 149 px in front of its feet */
+  Object.assign(SPAN,{ox:130,oy:176,w:320,h:188});
+  const pix=pixFrom(sel,1),colors=colorsFor(pix.palette,pix.levels);
+  fs.mkdirSync(outDir,{recursive:true});
+
+  /* ---------- png ---------- */
+  const crcT=Array.from({length:256},(_,n)=>{for(let j=0;j<8;j++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+  const chunk=(t,d)=>{const b=Buffer.concat([Buffer.from(t),d]);let c=0xffffffff;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);const o=Buffer.alloc(b.length+8);o.writeUInt32BE(d.length,0);b.copy(o,4);o.writeUInt32BE((c^0xffffffff)>>>0,o.length-4);return o};
+  function pngBytes(W,H,px){ /* px: Uint32Array, bytes r,g,b,a; 0 is empty */
+    const raw=Buffer.alloc((W*4+1)*H),src=Buffer.from(px.buffer,px.byteOffset,W*H*4);
+    for(let y=0;y<H;y++)src.copy(raw,y*(W*4+1)+1,y*W*4,(y+1)*W*4);
+    const hd=Buffer.alloc(13);hd.writeUInt32BE(W,0);hd.writeUInt32BE(H,4);hd[8]=8;hd[9]=6;
+    return Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk("IHDR",hd),chunk("IDAT",zlib.deflateSync(raw,{level:9})),chunk("IEND",Buffer.alloc(0))]);
+  }
+  const writePNG=(name,W,H,px,toDir)=>fs.writeFileSync(path.join(toDir||outDir,name),pngBytes(W,H,px));
+
+  /* ---------- the atlas: one file for every stage; each bake script replaces only its own entries ---------- */
+  const atlasFile=path.join(outDir,"atlas.json");
+  const atlas=fs.existsSync(atlasFile)?JSON.parse(fs.readFileSync(atlasFile,"utf8")):{clips:{}};
+  atlas.clips=atlas.clips||{};
+  const saveAtlas=()=>fs.writeFileSync(atlasFile,JSON.stringify(atlas));
+  /* forget clips with a given prefix (and their sheets) before baking them again */
+  function dropClips(prefix){
+    for(const name of Object.keys(atlas.clips))if(name.startsWith(prefix)){
+      for(const f of [name+".png",name+"_L.png"]){const p=path.join(outDir,f);if(fs.existsSync(p))fs.unlinkSync(p)}
+      delete atlas.clips[name];
+    }
+  }
+
+  /* ---------- light: figures are drawn twice, lit from in front and from behind, so the game can
+     keep the light on the side it really comes from whichever way a figure turns ---------- */
+  const KEY=[sky(170,-40,1.15)];
+  const LIGHT_R=lightFor(KEY,58,58),LIGHT_L=lightFor(KEY,58,58,true);
+
+  /* ---------- clips from the rig ---------- */
+  const Z=p=>Object.assign(merge(p),{x:0,y:0});
+  /* keys: [ticks, pose, trail?]. start: the pose it begins from (a loop begins from its own last key) */
+  function makeClip(keys,start,loop,move){
+    const segs=[];let t=0,prev=loop?keys[keys.length-1][1]:start;
+    for(const [dur,to,trail] of keys){segs.push({t0:t,dur,from:prev,to,trail:!!trail,move:move||"clip"});t+=dur;prev=to}
+    const tl={segs,events:[],total:t,feel:{ease:"out",fps:60},impact:{},idle:prev,loopMove:loop?"run":"clip"};
+    tangents(tl,!!loop);
+    return tl;
+  }
+  const poseOf=(tl,u)=>poseAt(tl,tl.segs[segmentAt(tl,u)],u);
+  /* Where the head of whatever a figure swings is on a frame, measured from its feet: the game puts
+     the glint, the bell's ring and the bell's dust there. past: how far beyond the end of the haft
+     the middle of the head lies. The ground line is a hard edge for the picture (see bakeFrames), so
+     it is one for the mark too: a head that has gone into the ground is marked where the weapon
+     meets the ground line, never under it. A weapon lying almost flat meets the ground close to
+     the hand, so the mark goes no nearer the hand than half way and is lifted to the ground line. */
+  function headMark(P,look,past){
+    const q=S.swingPoint(P,look,false),[hx,hy]=q.hand;
+    let [tx,ty]=q.tip;
+    if(past){const l=Math.hypot(tx-hx,ty-hy)||1;tx+=(tx-hx)/l*past;ty+=(ty-hy)/l*past}
+    if(ty<=0)return [tx,ty];
+    const u=Math.max(.5,hy<0?hy/(hy-ty):0);
+    return [hx+(tx-hx)*u,Math.min(0,hy+(ty-hy)*u)];
+  }
+  function bounds(frames,W,H){
+    let x0=W,x1=-1,y0=H,y1=-1;
+    for(const f of frames)for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(f[y*W+x]){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}
+    if(x1<0){x0=y0=0;x1=y1=0}
+    return [x0,y0,x1,y1];
+  }
+  /* crop every frame of a clip to the box they share, and lay them out in a grid */
+  function packFrames(name,frames,W,H,ox,oy,more,box,quiet){
+    const [x0,y0,x1,y1]=box||bounds(frames,W,H);
+    const fw=x1-x0+1,fh=y1-y0+1,cols=Math.max(1,Math.min(frames.length,Math.floor(2048/fw))),rows=Math.ceil(frames.length/cols);
+    const out=new Uint32Array(fw*cols*fh*rows);
+    frames.forEach((f,k)=>{const cx=(k%cols)*fw,cy=Math.floor(k/cols)*fh;for(let y=0;y<fh;y++)for(let x=0;x<fw;x++)out[(cy+y)*fw*cols+cx+x]=f[(y0+y)*W+x0+x]});
+    writePNG(name+".png",fw*cols,fh*rows,out);
+    if(quiet)return;
+    atlas.clips[name]=Object.assign({file:name+".png",fw,fh,cols,n:frames.length,ox:ox-x0,oy:oy-y0},more||{});
+    console.log(name.padEnd(24),String(frames.length).padStart(4),"frames",fw+"x"+fh);
+  }
+  /* The general case. draw(t, light) returns {col, W, H, eye?:[x,y]} for tick t; it is called
+     for both lights. o.alpha(t,n) thins a frame out; o.more is saved in the atlas entry. */
+  function bakeFrames(name,n,draw,o){
+    o=o||{};
+    const right=[],left=[],eyes=[],extra=[];
+    for(let t=0;t<n;t++)for(const [light,list] of [[LIGHT_R,right],[LIGHT_L,left]]){
+      const sp=draw(t,light),col=sp.col;
+      /* the ground line is a hard edge: an axe head or a bell that reaches it stops there */
+      col.fill(0,(Math.round(SPAN.oy)+1)*sp.W);
+      if(o.alpha){const a=o.alpha(t,n);if(a<1)for(let j=0;j<sp.H;j++)for(let x=0;x<sp.W;x++)if((BAYER[j&3][x&3]+.5)/16>=a)col[j*sp.W+x]=0}
+      list.push(col);
+      if(list===right){eyes.push(sp.eye?[Math.round(sp.eye[0]*10)/10,Math.round(sp.eye[1]*10)/10]:[0,0]);if(sp.mark)extra.push(sp.mark.map(v=>Math.round(v*10)/10))}
+    }
+    const W=Math.ceil(SPAN.w),H=Math.ceil(SPAN.h),box=bounds(right.concat(left),W,H);
+    const more=Object.assign({loop:!!o.loop,eye:eyes},extra.length?{mark:extra}:null,o.more);
+    packFrames(name,right,W,H,SPAN.ox,SPAN.oy,more,box);
+    packFrames(name+"_L",left,W,H,SPAN.ox,SPAN.oy,null,box,true);
+  }
+  /* A clip of a rigged figure. o: {loop,sable,coat,vel,lift,twist,trail,alpha,pix,move,cloth}
+     o.cloth(tl,t,P) may add to the cloth simulation (the banner uses it). */
+  function bake(name,look,keys,start,o){
+    o=o||{};
+    const tl=makeClip(keys,start,o.loop,o.move),n=Math.round(tl.total);
+    const wrap=tm=>o.loop?((tm%tl.total)+tl.total)%tl.total:clamp(tm,0,tl.total-.01);
+    const poseFn=tm=>{const Q=poseOf(tl,wrap(tm));return {P:Q,x:(o.vel||0)*(o.loop?tm:Math.max(0,tm)),y:GROUND+(o.lift?Q.lift||0:0)}};
+    let cache={t:-1};
+    bakeFrames(name,n,(t,light)=>{
+      if(cache.t!==t){
+        const P=poseOf(tl,t);
+        let cloth=look.real.stick?null:simulateCloth(look,poseFn,t,!!o.coat);
+        if(o.cloth)cloth=Object.assign(cloth||{tails:[],swing:0},o.cloth(poseFn,t,P));
+        cache={t,P,cloth,samples:o.trail===false?null:trailSamples(tl,segmentAt(tl,t),t,look)};
+      }
+      const sp=renderSprite(cache.P,look,o.pix||pix,{time:t*(o.twist||1),light,cloth:cache.cloth,sable:!!o.sable,samples:cache.samples,trailType:sel.trail});
+      return {col:sp.col,W:sp.W,H:sp.H,eye:sp.body.eye,mark:o.mark?o.mark(cache.P,look):null};
+    },o);
+    /* a hop: how far off the ground each frame is, for the game to lift her by */
+    if(o.hop)atlas.clips[name].lift=Array.from({length:n},(_,t)=>Math.round(poseOf(tl,t).y*10)/10);
+  }
+
+  /* ---------- scenery helpers ---------- */
+  const gray=l=>{const v=Math.round(clamp(l)*255).toString(16).padStart(2,"0");return "#"+v+v+v};
+  /* fade a painted layer toward the mist: the farther a layer, the more of it */
+  function hazed(fb,t,toward){const h=pack(toward||gray(.5));for(let i=0;i<fb.d.length;i++)if(fb.d[i])fb.d[i]=mix(fb.d[i],h,t)}
+  /* the studio's houses and towers are drawn small and far; this paints them k times larger */
+  function scaled(P,k,ox,oy){
+    const X=x=>ox+x*k,Y=y=>oy+y*k,pt=p=>[X(p[0]),Y(p[1])];
+    const sh=s=>s.t===0?capsule(pt(s.a),pt(s.b),s.ra*k,s.rb*k):s.t===1?oval(pt(s.c),s.rx*k,s.ry*k,s.ang):poly(s.pts.map(pt));
+    return {fb:P.fb,
+      rect:(x,y,w,h,c)=>P.rect(X(x),Y(y),w*k,h*k,c),poly:(pts,c)=>P.poly(pts.map(pt),c),
+      oval:(x,y,rx,ry,c)=>P.oval(X(x),Y(y),rx*k,(ry===undefined?rx:ry)*k,c),cap:(a,b,ra,rb,c)=>P.cap(pt(a),pt(b),ra*k,rb*k,c),
+      line:(x0,y0,x1,y1,c)=>P.line(X(x0),Y(y0),X(x1),Y(y1),c),dot:(x,y,c,size)=>P.dot(X(x),Y(y),c,Math.max(1,Math.round((size||1)*k*.6))),
+      dith:(s,c,l)=>P.dith(sh(s),c,l),veil:(s,c,t)=>P.veil(sh(s),c,t),light:(s,c,t)=>P.light(sh(s),c,t)};
+  }
+
+  return {S,root,outDir,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
+};
