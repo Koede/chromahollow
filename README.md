@@ -23,9 +23,9 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 
 ## What is here
 
-Two stages, played one after the other. A perfect run of each takes about a minute.
+Two stages and a short walk home, played one after the other. A perfect run of each stage takes about a minute.
 
-Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside.
+Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside. The bell keeper (worn down) and the planted banner bearer always follow their first blow with a second, parried or not.
 
 ### Gray Hollow
 
@@ -39,13 +39,19 @@ Every blow that can be parried is cued the same way: a glint on the weapon (or t
 
 ### The Red Kingdom
 
+The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, backdrops and ground in many shades from near-black blood to pale rose, the beasts, engines and bearer dark in it, and Iris the only gray thing there. Warnings are a pale core with a dark rim, so none is a red on red.
+
 1. The beast keeper, and the first war beast: it rakes the ground with its head on her, then charges. Parry the horns, leap it, or let it run into a wall. Close up its horns glint and it tosses its head.
 2. The trenches: a second beast, and a kennel sealed shut. A beast will not charge the wall under someone standing above it.
 3. The siege line: two bolt throwers. A parried bolt flies back into the engine.
-4. The tower, a pit, and a third beast. From the top of the tower the banner shows far off, the only red there is.
-5. The front: the banner bearer. The pole's head glints red before a thrust: parry it. Before the cloth sweeps, a pale line runs along the ground under the bearer: the cloth cannot be parried, so jump it. Blades glance off the bearer unless it reels from a parry, plants its pole, or draws back after a blow.
-6. She kneels at the fallen banner and the red comes to her: the first stripe on her scarf, the red stance, and the old blood shows again across the whole field.
-7. In red, the third cut of the chain is a slash that opens what is sealed: the gate ahead, and the kennel behind. A parry made in red leaves the attacker bleeding.
+4. The tower, a pit, and a third beast. From the top of the tower the banner shows far off, a pale pennant against the red sky.
+5. The front: the banner bearer. The pole's head glints before a thrust: parry it. Before the cloth sweeps, a pale line runs along the ground under the bearer: the cloth cannot be parried, so jump it. Blades glance off the bearer unless it reels from a parry, plants its pole, or draws back after a blow.
+6. She kneels at the fallen banner and the red comes to her: the first stripe on her scarf, the red stance, and the old blood shows again across the whole field: the soaked ground, the dead where they fell, blood down every wall. The kingdom stays red.
+7. In red, the third cut of the chain is a slash that opens what is sealed: the gate ahead, and the kennel behind. A parry made in red leaves the attacker bleeding. Past the gate the last war beast wakes; the way out stays shut until it is down.
+
+### The walk home
+
+A short walk back into Gray Hollow, still gray except for small red accents: roofs and doors, the bell tower's rope and a torn flag on it, washing across the lanes, flowers in the grass, berries on the last tree. She comes in at the village edge on the spark's side and walks left to the yard, where a red cloth is tied where Sable fell. No fighting, no words: she stops, the cloth moves in the wind, and the last card comes.
 
 Five hits of health; every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
 
@@ -59,17 +65,17 @@ Five hits of health; every third clean parry gives one back. Dying returns her t
 
 The art is baked from the picks made in the art guide (`docs/pixel-guide.html`, recorded in `docs/studio/build.json`), drawn by the guide's own renderer, one frame per game tick. Things the guide has no picks for (war beasts, the bolt thrower, the banner) are shape models in `docs/studio/tools/models.js`, drawn with the same renderer. The far banner seen from the watch tower is drawn by the game, not baked.
 
-    node docs/studio/tools/bake.js      # every picture: runs bake-gray.js, bake-red.js and bake-red-stage.js
+    node docs/studio/tools/bake.js      # every picture: runs bake-gray.js, bake-red.js, bake-red-stage.js and bake-home.js
     node docs/studio/tools/sounds.js    # placeholder sounds
     godot --headless --path godot --import
 
-The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` none. After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
+The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`); Iris is baked outside it. After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
 
 Tests (the rules of both stages, the bot's full run of each, and random key-mashing from every part of both):
 
     godot --headless --path godot -s tests/test_sim.gd
 
-Extras when running the game, after `--`: `--stage=red` starts in the Red Kingdom, `--at=yard` starts partway (Gray Hollow: `field`, `yard`, `ruins`, `court`, `spark`; the Red Kingdom: `trench`, `siege`, `tower`, `front`, `after`), and `--bot` lets it play itself.
+Extras when running the game, after `--`: `--stage=red` starts in the Red Kingdom, `--stage=home` on the walk home, `--at=yard` starts partway (Gray Hollow: `field`, `yard`, `ruins`, `court`, `spark`; the Red Kingdom: `trench`, `siege`, `tower`, `front`, `after`; the walk home: `court`, `yard`), and `--bot` lets it play itself.
 
 The earlier browser version (`index.html`, `src/`, `test/`) is kept for reference and is no longer the one to change.
 

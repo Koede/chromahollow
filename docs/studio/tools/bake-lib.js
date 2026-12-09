@@ -25,6 +25,8 @@ module.exports=function(){
   fs.mkdirSync(outDir,{recursive:true});
 
   /* ---------- png ---------- */
+  /* when set, every sheet written is recolored into the Red Kingdom's ramp (see redden) */
+  let tintRed=false;
   const crcT=Array.from({length:256},(_,n)=>{for(let j=0;j<8;j++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
   const chunk=(t,d)=>{const b=Buffer.concat([Buffer.from(t),d]);let c=0xffffffff;for(const x of b)c=crcT[(c^x)&255]^(c>>>8);const o=Buffer.alloc(b.length+8);o.writeUInt32BE(d.length,0);b.copy(o,4);o.writeUInt32BE((c^0xffffffff)>>>0,o.length-4);return o};
   function pngBytes(W,H,px){ /* px: Uint32Array, bytes r,g,b,a; 0 is empty */
@@ -90,6 +92,7 @@ module.exports=function(){
     const fw=x1-x0+1,fh=y1-y0+1,cols=Math.max(1,Math.min(frames.length,Math.floor(2048/fw))),rows=Math.ceil(frames.length/cols);
     const out=new Uint32Array(fw*cols*fh*rows);
     frames.forEach((f,k)=>{const cx=(k%cols)*fw,cy=Math.floor(k/cols)*fh;for(let y=0;y<fh;y++)for(let x=0;x<fw;x++)out[(cy+y)*fw*cols+cx+x]=f[(y0+y)*W+x0+x]});
+    if(tintRed)redden(out);
     writePNG(name+".png",fw*cols,fh*rows,out);
     if(quiet)return;
     atlas.clips[name]=Object.assign({file:name+".png",fw,fh,cols,n:frames.length,ox:ox-x0,oy:oy-y0},more||{});
@@ -150,5 +153,29 @@ module.exports=function(){
       dith:(s,c,l)=>P.dith(sh(s),c,l),veil:(s,c,t)=>P.veil(sh(s),c,t),light:(s,c,t)=>P.light(sh(s),c,t)};
   }
 
-  return {S,root,outDir,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
+  /* ---------- the Red Kingdom's one ramp: every gray the stage was painted in becomes a red.
+     Hue never leaves the cold crimson of blood (no orange, no yellow: nothing here is fire or heat);
+     only the value climbs, from near-black blood to pale rose. ---------- */
+  const RAMP=[[0,[10,2,4]],[.1,[34,5,9]],[.22,[66,9,14]],[.34,[104,16,22]],[.46,[146,24,31]],[.58,[186,40,46]],[.7,[214,92,94]],[.82,[234,152,152]],[.92,[246,200,198]],[1,[253,230,226]]];
+  function rampColor(v){
+    v=Math.max(0,Math.min(1,v));
+    for(let i=1;i<RAMP.length;i++)if(v<=RAMP[i][0]){const [v0,c0]=RAMP[i-1],[v1,c1]=RAMP[i],u=(v-v0)/(v1-v0);return c0.map((c,k)=>Math.round(c+(c1[k]-c)*u))}
+    return RAMP[RAMP.length-1][1];
+  }
+  const rampHex=v=>"#"+rampColor(v).map(c=>c.toString(16).padStart(2,"0")).join("");
+  /* recolor a finished picture's pixels (bytes r,g,b,a in a Uint32Array) by their lightness */
+  function redden(d){
+    const bytes=new Uint8Array(d.buffer,d.byteOffset,d.length*4),cache=new Map();
+    for(let i=0;i<d.length;i++){
+      if(!bytes[i*4+3])continue;
+      const r=bytes[i*4],g=bytes[i*4+1],b=bytes[i*4+2],key=r<<16|g<<8|b;
+      let c=cache.get(key);
+      if(!c){c=rampColor((r*.299+g*.587+b*.114)/255);cache.set(key,c)}
+      bytes[i*4]=c[0];bytes[i*4+1]=c[1];bytes[i*4+2]=c[2];
+    }
+  }
+  /* the same with a flat gray lightness, for painting straight in the ramp */
+  const red=l=>rampHex(l);
+
+  return {S,root,outDir,setRed:v=>{tintRed=v},redden,rampColor,rampHex,red,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
 };

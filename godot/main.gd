@@ -19,6 +19,10 @@ const Bot := preload("res://bot.gd")
 const VIEW := Vector2(320, 180)
 const RED := Color("ff4438")
 const GRAY_EYE := Color("b4b4b4")
+# In the Red Kingdom every picture is a red, so what must be seen at once is a pale rose core with a
+# rim of the darkest blood: never a red on red.
+const PALE_RED := Color("ffd9d3")
+const INK_RED := Color("1c0306")
 const PRESS_KEYS := {
 	KEY_SPACE: "jump", KEY_W: "jump", KEY_UP: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge",
@@ -38,8 +42,10 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance"]
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
-const STAGE_TITLE := {"gray": ["CHROMA HOLLOW", "GRAY HOLLOW"], "red": ["THE RED KINGDOM", ""]}
+const STAGE_TITLE := {"gray": ["CHROMA HOLLOW", "GRAY HOLLOW"], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""]}
 const LIFT_HOLD := 3           # frames the lying axe stays drawn into the lift, until the lifted one has its shape
+const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
+const HOME_CARD := 640         # ... and until the last card can be answered
 const RED_TRAVEL := 38         # frames a mote of the red takes from the cloth to her eye
 # The banner seen from the watch tower: where its pole stands on the far layer's picture (the
 # skyline under it is read from the picture), its colors as the backdrop was painted, and the
@@ -49,8 +55,8 @@ const RED_TRAVEL := 38         # frames a mote of the red takes from the cloth t
 # from the tower (the camera is never left of 2130 while she is on its top), not from the ground
 # before it.
 const FAR_BANNER_X := 716
-const FAR_BANNER_POLE := Color("2f2f2f")
-const FAR_BANNER_RED := Color("e5453a")
+const FAR_BANNER_POLE := Color("1c0306")
+const FAR_BANNER_RED := Color("ffd9d3")
 const FAR_BANNER_FADES := Vector2(2300.0, 2430.0)
 const FAR_BANNER_RISE := Vector2(2060.0, 2120.0)
 
@@ -142,7 +148,8 @@ class Layer extends Node2D:
 
 var game: Sim
 var bot: Bot = null
-var stage := "gray"
+var stage := "gray"           # the rules in play: "gray", "red" or "home" (the walk home through Gray Hollow)
+var world := "gray"           # the look: "gray" (Gray Hollow, and the walk home through it) or "red"
 var start_stage := "gray"
 var start_at := ""
 var atlas: Dictionary = {}
@@ -326,9 +333,10 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 ## Only _begin_again() empties it.
 func _begin(stage_name: String, at := "") -> void:
 	stage = stage_name
+	world = "red" if stage == "red" else "gray"
 	game = Sim.new(stage)
 	level = Sim.level(stage)
-	art = atlas[stage]
+	art = atlas[world]
 	if at != "":
 		game.skip_to(at)
 	pressed.clear()
@@ -416,7 +424,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
 func _last_card() -> bool:
-	return game.done and stage == "red" and end_t > 300
+	return game.done and stage == "home" and end_t > HOME_CARD
 
 
 ## The whole game from its first step, as if by someone who has never played: this is the only
@@ -494,9 +502,9 @@ func _physics_process(_delta: float) -> void:
 		pressed.erase("parry")
 		parry_stop = false
 	kept.clear()
-	if game.done and end_t > 200 and stage == "gray" and (end_t > 620 or not pressed.is_empty()):
-		# the drop has gone on ahead: follow it
-		_begin("red")
+	if game.done and end_t > 200 and stage != "home" and (end_t > 620 or not pressed.is_empty()):
+		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home
+		_begin("red" if stage == "gray" else "home")
 		return
 	var input := pressed.duplicate()
 	input["left"] = _held(-1)
@@ -578,8 +586,8 @@ func _run_clocks() -> void:
 		blood_reach += 5.0
 	if game.done:
 		end_t += 1
-	wind.volume_db = lerpf(wind.volume_db, -16.0 if wind_want > 0.0 and stage == "gray" else -60.0, 0.04)
-	field.volume_db = lerpf(field.volume_db, -15.0 if wind_want > 0.0 and stage == "red" else -60.0, 0.04)
+	wind.volume_db = lerpf(wind.volume_db, -16.0 if wind_want > 0.0 and world == "gray" else -60.0, 0.04)
+	field.volume_db = lerpf(field.volume_db, -15.0 if wind_want > 0.0 and world == "red" else -60.0, 0.04)
 
 
 func _fx(clip: String, at: Vector2, hold := false) -> void:
@@ -587,6 +595,16 @@ func _fx(clip: String, at: Vector2, hold := false) -> void:
 
 
 ## Loose pixels thrown out from a point. With `floor` given they come to rest at that height.
+## The color blood is drawn in: bright red on gray, pale rose where everything is a red.
+func _blood() -> Color:
+	return PALE_RED if stage == "red" else RED
+
+
+## The rim that sets a cue off from its ground: ink, or the darkest blood in the Red Kingdom.
+func _rim() -> Color:
+	return INK_RED if stage == "red" else ink
+
+
 func _burst(at: Vector2, count: int, color: Color, speed: float, fall: float, life: int, floor := INF) -> void:
 	for i in count:
 		var v := Vector2.from_angle(randf() * TAU) * randf_range(0.3, 1.0) * speed
@@ -636,7 +654,7 @@ func _react() -> void:
 				if e.get("foe", "") == "bolt":
 					used["bolt_parried"] = true
 				if e.get("color", "") == "red":
-					_burst(e.pos, 14, RED, 2.4, 0.12, 26)
+					_burst(e.pos, 14, _blood(), 2.4, 0.12, 26)
 				# The picture holds on the blow meeting her shield. In the rules the attacker is
 				# already reeling, so for as long as the picture is held it is shown as it was a
 				# frame ago, with its weapon where the shield met it. Its reeling pictures are baked
@@ -806,9 +824,9 @@ func _react() -> void:
 				_fx("fx_hit", e.pos)
 				shake = 10
 				_play("seal")
-				_burst(e.pos, 16, RED, 2.6, 0.1, 26)
+				_burst(e.pos, 16, _blood(), 2.6, 0.1, 26)
 			"bleed":
-				_burst(e.pos, 5, RED, 0.8, 0.16, 30)
+				_burst(e.pos, 5, _blood(), 0.8, 0.16, 30)
 			"herd_show":
 				# what the beast keeper lets slip. Suggested wording: the designer's to replace.
 				said = {"text": "SHE DROPS HER HEAD FIRST. ALWAYS DID.", "x": e.pos.x, "y": e.pos.y, "t": 0}
@@ -955,8 +973,8 @@ func _cloth_points() -> Array:
 		for x in int(d.fw):
 			var px := img.get_pixel(left + x, top + y)
 			var at := Vector2(x - float(d.ox), y - float(d.oy))
-			# red, and not the bearer's own red eye
-			if px.a > 0.5 and px.r > 0.3 and px.r > px.g * 1.6 and at.distance_to(eye) > 3.0:
+			# the pale cloth, and not the bearer's own eye or the pale head of its spear
+			if px.a > 0.5 and px.r > 0.8 and px.g > 0.45 and at.distance_to(eye) > 3.0:
 				out.append(at)
 	return out
 
@@ -1223,7 +1241,7 @@ func _paint_back(c: CanvasItem) -> void:
 	_layer_at(c, art.far)
 	_paint_far_banner(c)
 	_layer_at(c, art.mid)
-	if stage == "gray":
+	if world == "gray":
 		# pale motes adrift in the moonlight, behind everything she touches
 		for i in 16:
 			var hx := fposmod(sin(i * 12.9898) * 43758.5453, 1.0)
@@ -1232,6 +1250,8 @@ func _paint_back(c: CanvasItem) -> void:
 			var my := 24.0 + hy * 112.0 + sin(tick / 47.0 + i) * 4.0 - eye_cam.y * 0.3
 			c.draw_rect(Rect2(roundf(mx), roundf(my), 1, 1), Color(bone, 0.25 + 0.3 * hx))
 	c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
+	if stage == "home":
+		_paint_home(c)
 	# the ways that are shut, or have been cut open
 	for s: Dictionary in game.seals:
 		var d: Dictionary = art[s.id]
@@ -1269,6 +1289,60 @@ func _paint_back(c: CanvasItem) -> void:
 				c.draw_rect(Rect2(gx, gy - 2, 1, 5), Color.WHITE)
 
 
+## The red accents of the walk home: the overlay baked from the level's own geometry (roofs, doors,
+## the bell rope, flowers, berries), and the cloths the wind moves, whose places the bake worked out
+## too: a torn flag on the bell tower, washing across the lanes, and the cloth tied where Sable fell.
+func _paint_home(c: CanvasItem) -> void:
+	var h: Dictionary = atlas.home
+	c.draw_texture(_texture(h.accents.file), _screen(0.0, float(h.accents.top)))
+	var gust := 0.7 + 0.3 * sin(tick / 61.0) + 0.15 * sin(tick / 19.0)
+	var line_col := Color("2a2626")
+	for d: Dictionary in h.cloths:
+		match String(d.kind):
+			"flag":
+				var base := _screen(float(d.x), float(d.y))
+				c.draw_rect(Rect2(base.x, base.y - float(d.pole), 1, float(d.pole)), line_col)
+				var top := base.y - float(d.pole)
+				for i in int(d.len):
+					var u := float(i) / float(d.len)
+					var sway := sin(tick / 7.0 - i * 0.75) * (0.4 + i * 0.16) * gust
+					var rows := int(round(float(d.w) * (1.0 - u * 0.45)))
+					for r in rows:
+						# torn: the far end is ragged, and a notch is gone from the middle
+						if u > 0.55 and (i + r) % 3 == 0:
+							continue
+						if u > 0.3 and u < 0.45 and r == rows - 1:
+							continue
+						c.draw_rect(Rect2(base.x + 1 + i * int(d.dir), roundf(top + r + sway), 1, 1), Color("e5453a") if r < rows - 1 else Color("a8281f"))
+			"line":
+				var x0 := float(d.x0)
+				var x1 := float(d.x1)
+				var a := _screen(x0, float(d.y0))
+				var n := int(x1 - x0)
+				for i in n + 1:
+					var u := float(i) / maxf(1.0, float(n))
+					c.draw_rect(Rect2(a.x + i, roundf(a.y + (float(d.y1) - float(d.y0)) * u + sin(u * PI) * 3.0), 1, 1), line_col)
+				for k in d.hang.size():
+					var u := float(d.hang[k])
+					var cx := a.x + roundf((x1 - x0) * u)
+					var cy := roundf(a.y + (float(d.y1) - float(d.y0)) * u + sin(u * PI) * 3.0) + 1.0
+					var drop := int(d.drop[k])
+					for r in drop:
+						var wob := roundf(sin(tick / 9.0 + k * 2.0 - r * 0.35) * 0.9 * gust * (r / float(drop)))
+						c.draw_rect(Rect2(cx - 1 + wob, cy + r, 4 if r < drop - 2 else 3, 1), Color("e5453a") if (r + k) % 5 != 4 else Color("a8281f"))
+			"tied":
+				var p := _screen(float(d.x), float(d.y))
+				c.draw_rect(Rect2(p.x - 1, p.y - 1, 3, 3), Color("6e1712"))
+				for i in int(d.len):
+					var u := float(i) / float(d.len)
+					var sway := sin(tick / 6.0 - i * 0.5) * (0.3 + u * 2.6) * gust
+					var lift := -sin(tick / 23.0) * u * 1.2
+					var wide := 3 if i < int(d.len) - 3 else 2
+					for r in wide:
+						c.draw_rect(Rect2(p.x + 1 + i * 0.7 * gust + sway * 0.3, roundf(p.y + 1 + i * 0.55 + r - sway + lift), 1, 1),
+							Color("e5453a") if r != wide - 1 else Color("a8281f"))
+
+
 ## The banner, seen far off: a thin dark pole and a red pennant standing on the far layer's
 ## skyline, among the gray ones. It is the banner she will fight under, the only color in the
 ## kingdom: it first shows from the top of the watch tower, it fades from sight as she comes down
@@ -1282,11 +1356,14 @@ func _paint_far_banner(c: CanvasItem) -> void:
 		far_top = _far_skyline(FAR_BANNER_X) - 16.0
 	var slide := float(art.far.slide)
 	var at := Vector2(FAR_BANNER_X - roundf(eye_cam.x * slide), far_top - roundf(eye_cam.y * slide))
-	c.draw_rect(Rect2(at.x, at.y, 1, 16), Color(FAR_BANNER_POLE, alpha))
-	var row := 0
-	for width: int in [3, 4, 3, 2]:
-		c.draw_rect(Rect2(at.x + 1, at.y + row, width, 1), Color(FAR_BANNER_RED, alpha))
-		row += 1
+	# a pale pennant with a rim of the darkest blood, on a dark pole: pale is the one thing the red
+	# sky and the red skyline do not have at that distance
+	var widths := [4, 5, 4, 3, 2]
+	for row in widths.size():
+		c.draw_rect(Rect2(at.x, at.y + row - 1, widths[row] + 2, 3), Color(FAR_BANNER_POLE, alpha))
+	c.draw_rect(Rect2(at.x, at.y, 1, 17), Color(FAR_BANNER_POLE, alpha))
+	for row in widths.size():
+		c.draw_rect(Rect2(at.x + 1, at.y + row, widths[row], 1), Color(FAR_BANNER_RED, alpha))
 
 
 ## Where the words a survivor let slip are hung: over the speaker while the speaker is in sight.
@@ -1513,7 +1590,7 @@ func _paint_front(c: CanvasItem) -> void:
 		var d: Dictionary = art.fore
 		var slide := float(d.slide)
 		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), float(d.top) - roundf(eye_cam.y * slide)))
-	if stage == "gray":
+	if world == "gray":
 		for i in 5:
 			var hx := fposmod(sin(i * 91.7 + 3.0) * 43758.5453, 1.0)
 			var hy := fposmod(sin(i * 37.3 + 1.0) * 12345.6789, 1.0)
@@ -1540,8 +1617,10 @@ func _paint_over(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(roundf(o.x + i * 1.2 * int(cut.facing) - w / 2.0), o.y - i, roundf(w), 2), RED)
 	if stage == "gray":
 		_paint_end_gray(c)
-	else:
+	elif stage == "red":
 		_paint_end_red(c)
+	else:
+		_paint_end_home(c)
 	if end_t == 0:
 		_paint_hud(c)
 	if not said.is_empty():
@@ -1655,12 +1734,18 @@ func _paint_glints(c: CanvasItem) -> void:
 		var on := _mark_world(f, g.pos)
 		# kept whole on the screen even when the weapon is at its edge
 		var at := _screen(on.x, on.y).clamp(Vector2(8, 8), VIEW - Vector2(9, 9))
-		var col := RED if f.color == "red" else bone
+		var col := PALE_RED if stage == "red" else (RED if f.color == "red" else bone)
+		var rim := _rim()
 		var t := int(g.t)
 		var r := 2 + (t if t < 5 else 10 - t)
 		# a rim of ink first: a pale glint has to read on a pale horn, a pale bell or pale fog too
-		c.draw_rect(Rect2(at.x - r - 1, at.y - 1, r * 2 + 3, 3), ink)
-		c.draw_rect(Rect2(at.x - 1, at.y - r - 1, 3, r * 2 + 3), ink)
+		c.draw_rect(Rect2(at.x - r - 1, at.y - 1, r * 2 + 3, 3), rim)
+		c.draw_rect(Rect2(at.x - 1, at.y - r - 1, 3, r * 2 + 3), rim)
+		if stage == "red":
+			# on a red ground a thin rim is not enough: a second ring of ink around the whole glint
+			c.draw_rect(Rect2(at.x - r - 2, at.y - 2, r * 2 + 5, 5), rim)
+			c.draw_rect(Rect2(at.x - 2, at.y - r - 2, 5, r * 2 + 5), rim)
+			c.draw_rect(Rect2(at.x - 1, at.y - 1, 3, 3), col)
 		c.draw_rect(Rect2(at.x - r, at.y, r * 2 + 1, 1), col)
 		c.draw_rect(Rect2(at.x, at.y - r, 1, r * 2 + 1), col)
 		if r > 3:
@@ -1691,6 +1776,12 @@ func _paint_lash(c: CanvasItem) -> void:
 	if width < 1.0:
 		return
 	var at := _screen(minf(x0, x1), b.y)
+	if stage == "red":
+		# pale on a red ground needs ink on both sides of it
+		c.draw_rect(Rect2(at.x - 1, at.y - 3, width + 2, 1), INK_RED)
+		c.draw_rect(Rect2(at.x - 1, at.y - 2, width + 2, 4), INK_RED)
+		c.draw_rect(Rect2(at.x, at.y - 1, width, 2), PALE_RED)
+		return
 	c.draw_rect(Rect2(at.x, at.y - 1, width, 2), bone)
 	c.draw_rect(Rect2(at.x, at.y + 1, width, 1), ink)
 
@@ -1721,12 +1812,13 @@ func _paint_shapes(c: CanvasItem) -> void:
 ## the red cloth, on the fog and on ink alike. `top` is the middle of its upper edge.
 func _shape(c: CanvasItem, top: Vector2, color: String) -> void:
 	var tint := RED if color == "red" else bone
+	var pale := PALE_RED if stage == "red" else bone
 	for row in 5:
 		var half := 4 - row
-		c.draw_rect(Rect2(top.x - half - 1, top.y + row - 1, half * 2 + 3, 3), ink)
+		c.draw_rect(Rect2(top.x - half - 1, top.y + row - 1, half * 2 + 3, 3), _rim())
 	for row in 5:
 		var half := 4 - row
-		c.draw_rect(Rect2(top.x - half, top.y + row, half * 2 + 1, 1), bone)
+		c.draw_rect(Rect2(top.x - half, top.y + row, half * 2 + 1, 1), pale)
 	c.draw_rect(Rect2(top.x - 1, top.y + 1, 3, 1), tint)
 	c.draw_rect(Rect2(top.x, top.y + 2, 1, 1), tint)
 
@@ -1744,7 +1836,13 @@ func _paint_motes(c: CanvasItem) -> void:
 			var sag := minf(float(m.sag), maxf(0.0, eye.y - from.y) / PI)
 			var red_at := from.lerp(eye, way) + Vector2(0.0, sag * sin(way * PI))
 			var o := _screen(red_at.x, red_at.y)
-			c.draw_rect(Rect2(o.x - 1, o.y - 1, 2, 2), m.color)
+			if stage == "red":
+				# a drop of the red on a red field: a rim of ink, the red, and a pale spark in it
+				c.draw_rect(Rect2(o.x - 2, o.y - 2, 4, 4), INK_RED)
+				c.draw_rect(Rect2(o.x - 1, o.y - 1, 2, 2), m.color)
+				c.draw_rect(Rect2(o.x - 1, o.y - 1, 1, 1), PALE_RED)
+			else:
+				c.draw_rect(Rect2(o.x - 1, o.y - 1, 2, 2), m.color)
 			continue
 		var s := _screen(m.pos.x, m.pos.y)
 		var col: Color = m.color
@@ -1799,15 +1897,23 @@ func _paint_end_gray(c: CanvasItem) -> void:
 
 
 func _paint_end_red(c: CanvasItem) -> void:
+	# the dark comes, her red eye alone in it, and the kingdom's name; then the way home
 	if end_t > 60:
-		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.0, 0.01, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
 	_paint_eye(c)
 	if end_t > 250:
-		_words(c, "THE RED KINGDOM", 58, bone, 2, clampf((end_t - 250) / 60.0, 0.0, 1.0))
-	if end_t > 330:
-		_words(c, "RED HAS COME BACK", 84, RED, 1, clampf((end_t - 330) / 60.0, 0.0, 1.0))
-	if end_t > 480:
-		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.5 * clampf((end_t - 480) / 60.0, 0.0, 1.0))
+		_words(c, "THE RED KINGDOM", 58, bone, 2, clampf((end_t - 250) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
+
+
+## The walk home ends with nothing said: she has stopped beside the red cloth, and the cloth moves in
+## the wind. After a while the dark comes, and the last card.
+func _paint_end_home(c: CanvasItem) -> void:
+	if end_t > HOME_QUIET:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, clampf((end_t - HOME_QUIET) / 170.0, 0.0, 1.0)))
+	if end_t > HOME_QUIET + 60:
+		_words(c, "RED HAS COME BACK", 84, RED, 1, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
+	if end_t > HOME_CARD:
+		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.5 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
 
 
 func _paint_eye(c: CanvasItem) -> void:

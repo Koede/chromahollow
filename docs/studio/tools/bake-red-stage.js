@@ -1,22 +1,22 @@
 // Paints the Red Kingdom from godot/red.json: node bake-red-stage.js
-// A battlefield in pale fog under a white sun, drained of its red. The layers slide at different
+// A battlefield in a ramp of reds, from near-black blood to pale rose (bake-lib's redden), under a pale disc of a sun. The layers slide at different
 // speeds; the last one, "blood", is only shown once the red has come back.
 const fs=require("fs"),path=require("path");
 const B=require("./bake-lib")();
-const {S,sel,colors,atlas,gray,hazed,scaled,writePNG,root}=B;
+const {S,sel,colors,atlas,gray,hazed,scaled,writePNG,root,redden}=B;
 const {makeFB,painter,repaint,lightPass,lamp,state,hash,rect,oval,poly,capsule,pack,tree,tufts,rubble,BAYER,C,mix,clamp}=S;
 const level=JSON.parse(fs.readFileSync(path.join(root,"godot/red.json"),"utf8"));
 const VIEW_W=320,VIEW_H=180,TRAVEL=level.width-VIEW_W,G=level.ground,TOP=level.top;
 const FOG=gray(.64);
 const stage={};
-const save=(name,fb,more)=>{repaint(fb.d,fb.w,colors);writePNG("red_"+name+".png",fb.w,fb.h,fb.d);stage[name]=Object.assign({file:"red_"+name+".png",w:fb.w,h:fb.h},more)};
+const save=(name,fb,more)=>{repaint(fb.d,fb.w,colors);redden(fb.d);writePNG("red_"+name+".png",fb.w,fb.h,fb.d);stage[name]=Object.assign({file:"red_"+name+".png",w:fb.w,h:fb.h},more)};
 
 /* ---------- the sky: fog, and a sun with no warmth in it ---------- */
 {
   const slide=.015,rise=24,W=VIEW_W+Math.ceil(TRAVEL*slide)+2,fb=makeFB(0,-rise,W,VIEW_H+rise,1),P=painter(fb);
   P.grad(-rise,G,[.3,.36,.43,.5,.56,.61,.64,.66].map(gray));
   const sx=74,sy=58;
-  for(const [r,t] of [[58,.07],[40,.09],[27,.12],[19,.16]])P.light(oval([sx,sy],r,r),"#ffffff",t);
+  for(const [r,t] of [[58,.03],[40,.04],[27,.06],[19,.08]])P.light(oval([sx,sy],r,r),"#ffffff",t);
   P.oval(sx,sy,12,12,gray(.93));P.oval(sx,sy,10,10,"#ffffff");
   /* banks of fog lying across it */
   for(let i=0;i<9;i++){const x=hash(i,3)*W,y=40+hash(i,4)*70,w=50+hash(i,5)*90;P.veil(oval([x,y],w,2.2+hash(i,6)*3),gray(.7),.5)}
@@ -24,6 +24,7 @@ const save=(name,fb,more)=>{repaint(fb.d,fb.w,colors);writePNG("red_"+name+".png
   for(let i=0;i<7;i++){const x=180+hash(i,11)*120,y=22+hash(i,12)*44;P.line(x-2,y-1,x,y,gray(.2));P.line(x,y,x+2,y-1.4,gray(.2))}
   repaint(fb.d,fb.w,colors);
   lightPass(fb,[lamp(sx,sy,1.3*state.tune.power,170)],state.tune.dark*.4,colors,sel.glow===15);
+  redden(fb.d);
   writePNG("red_sky.png",fb.w,fb.h,fb.d);
   stage.sky={file:"red_sky.png",w:fb.w,h:fb.h,slide,rise};
 }
@@ -214,32 +215,99 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
     for(let x=p0+5;x<p1-3;x+=7){P.poly([[x-1.6,VIEW_H],[x,G+7+hash(x,3)*6],[x+1.6,VIEW_H]],gray(.3));P.dot(x,G+7+hash(x,3)*6,gray(.8))}
   }
   repaint(fb.d,fb.w,colors);
+  redden(fb.d);
   writePNG("red_level.png",fb.w,fb.h,fb.d);
   stage.level={file:"red_level.png",w:fb.w,h:fb.h,top:TOP};
 
-  /* ---------- the old blood: only seen once the red has come back ---------- */
-  const blood=makeFB(0,TOP,W,Hh,1),R1=pack("#e5453a"),R2=pack("#a8281f"),R3=pack("#6e1712");
-  const put=(x,y,c)=>{x=Math.round(x);y=Math.round(y)-TOP;if(x>=0&&x<W&&y>=0&&y<blood.h&&fb.d[y*W+x])blood.d[y*W+x]=c};
-  const pool=(cx,cy,rx,ry,seed)=>{for(let y=-ry;y<=ry;y++)for(let x=-rx;x<=rx;x++){const d=(x*x)/(rx*rx)+(y*y)/(ry*ry);if(d<1&&(BAYER[(cy+y)&3][(cx+x)&3]+.5)/16<1.25-d)put(cx+x,cy+y,d<.4?R2:R3)}};
-  const streak=(x,y,len,c)=>{for(let k=0;k<len;k++)put(x+(hash(x,k)>.8?1:0),y+k,k<len*.5?c:R3)};
+  /* ---------- the old blood: only seen once the red has come back ----------
+     Not puddles: the whole field remembers. The ground is soaked dark and wet-bright where it is
+     freshest, the dead lie where they fell (soldiers, beasts), weapons stand in the ground, blood
+     runs down every wall, tower and post, with drag marks and hands on the timber. Three tones,
+     none of them in the ground's ramp: wet (the brightest saturated red), soaked (nearly black)
+     and a pale sheen where it is wet. */
+  const blood=makeFB(0,TOP,W,Hh,1),BP=painter(blood);
+  const WET="#ff4a44",MID="#c4222a",SOAK="#240407",SHEEN="#ffd2cb",DEAD="#0b0204",BONE="#e7b4ae";
+  const R1=pack(WET),R2=pack(MID),R3=pack(SOAK),R4=pack(SHEEN);
+  const onArt=(x,y)=>x>=0&&x<W&&y>=0&&y<blood.h&&fb.d[y*W+x];
+  const put=(x,y,c,any)=>{x=Math.round(x);y=Math.round(y)-TOP;if(x>=0&&x<W&&y>=0&&y<blood.h&&(any||fb.d[y*W+x]))blood.d[y*W+x]=c};
   const surface=x=>{let f=G;for(const s of solids)if(x>=s[0]&&x<s[0]+s[2]&&s[1]<f&&(s[3]==="plateau"||s[3]==="cart"))f=s[1];return f};
-  for(let i=0;i<150;i++){
-    const x=Math.round(200+hash(i,301)*(W-260));
-    if(level.pits.some(p=>x>p[0]-8&&x<p[1]+8))continue;
+  const clear=(x,m)=>!level.pits.some(p=>x>p[0]-m&&x<p[1]+m)&&!solids.some(s=>s[3]!=="plateau"&&s[3]!=="cart"&&x>s[0]-m&&x<s[0]+s[2]+m);
+  /* ground soaked: a dark dithered stain with a wet-bright rim on its upper edge and a sheen or two */
+  const soak=(cx,cy,rx,ry)=>{
+    for(let y=-ry;y<=ry;y++)for(let x=-rx;x<=rx;x++){
+      const d=(x*x)/(rx*rx)+(y*y)/(ry*ry);
+      if(d>=1)continue;
+      const thr=1.3-d;
+      if((BAYER[(cy+y)&3][(cx+x)&3]+.5)/16<thr)put(cx+x,cy+y,d>.55?R2:R3);
+    }
+    for(let x=-rx+2;x<rx-1;x++)if(hash(x,cx)>.45)put(cx+x,cy-Math.round(ry*.55*Math.sqrt(1-(x*x)/(rx*rx))),R1);
+    for(let k=0;k<3;k++)put(cx+Math.round((hash(k,cx)-.5)*rx*1.4),cy-Math.round(ry*.3),R4);
+  };
+  const streak=(x,y,len,wet)=>{for(let k=0;k<len;k++){put(x+(hash(x,k)>.85?1:0),y+k,k<len*.6?(wet?R1:R2):R3);if(k%5===2)put(x-1,y+k,R3)}put(x,y+len,wet?R1:R2);put(x,y+len+1,R4)};
+  /* spatter thrown across: arcs of drops, the pale sheen on some */
+  const spatter=(x,y,dir,n)=>{for(let i=0;i<n;i++){const t=i/n,px=x+dir*t*(8+hash(x,i)*16),py=y-Math.sin(t*Math.PI)*(3+hash(i,x)*7)+t*4;put(px,py,hash(i,x+3)>.35?R1:R2);if(i%4===0)put(px+dir,py,R3)}};
+  /* a fallen soldier, lying along the ground: helmet and armor edges pale, the rest dark, a stain under */
+  const soldier=(x,f,dir,seed)=>{
+    soak(x+dir*8,f+2,16+Math.round(hash(seed,1)*8),3);
+    const X=k=>x+dir*k;
+    BP.cap([X(0),f-2.6],[X(13),f-3.4],3,2.6,DEAD);          /* torso */
+    BP.oval(X(-3.5),f-3.6,2.7,2.7,DEAD);                    /* head */
+    BP.line(X(-5.8),f-4.6,X(-1.6),f-6.2,BONE);              /* helmet rim */
+    BP.cap([X(13),f-3],[X(22),f-1.4],2,1.6,DEAD);           /* legs */
+    BP.cap([X(13),f-3.6],[X(24),f-4.6],1.7,1.4,DEAD);
+    BP.cap([X(2),f-4.6],[X(8),f-7.6],1.5,1.2,DEAD);         /* an arm thrown up */
+    BP.cap([X(8),f-7.6],[X(12),f-6.4],1.2,1,DEAD);
+    for(let k=2;k<12;k+=3)put(X(k),f-5.7,BONE,1);           /* armor plates catching the light */
+    if(hash(seed,2)>.4){BP.cap([X(-8),f-.8],[X(-8)+dir*(-2),f-14],.5,.4,DEAD);put(X(-8)-dir*2,f-14,BONE,1)} /* a broken spear in the ground */
+    for(let k=0;k<5;k++)put(X(-6+k*5),f-.3,R1,1);
+  };
+  /* a fallen war beast: a heap with the horns still up */
+  const carcass=(x,f,dir,seed)=>{
+    soak(x,f+2,24,3);
+    BP.cap([x-dir*8,f-5],[x+dir*10,f-6],6.5,5.5,DEAD);
+    BP.oval(x+dir*16,f-3.6,4.3,3.6,DEAD);
+    BP.cap([x+dir*17,f-6],[x+dir*22,f-12],.9,.5,BONE);BP.cap([x+dir*15,f-6],[x+dir*17,f-13],.9,.5,BONE);
+    BP.cap([x-dir*14,f-3],[x-dir*22,f-1],2,1.6,DEAD);
+    for(let k=0;k<6;k++)put(x-dir*8+dir*k*3,f-10.5+hash(k,seed),BONE,1);
+    spatter(x,f-8,dir,8);
+  };
+  /* the ground, soaked: the whole length of the field, thicker toward the front */
+  for(let i=0;i<260;i++){
+    const x=Math.round(120+hash(i,301)*(W-180));
+    if(!clear(x,8))continue;
     const f=surface(x),k=hash(i,302);
-    if(k<.5)pool(x,f+3+Math.round(hash(i,303)*5),6+Math.round(hash(i,304)*13),2+Math.round(hash(i,305)*2),i);
-    else if(k<.75)for(let d=0;d<5;d++)put(x+hash(i,d)*16-8,f+1+hash(d,i)*4,R1);
-    else pool(x,f+1,3+Math.round(hash(i,306)*4),1,i);
+    if(k<.55)soak(x,f+3+Math.round(hash(i,303)*6),6+Math.round(hash(i,304)*18),2+Math.round(hash(i,305)*3));
+    else if(k<.8)spatter(x,f-1-Math.round(hash(i,307)*3),hash(i,308)>.5?1:-1,10);
+    else soak(x,f+1,3+Math.round(hash(i,306)*4),1);
   }
-  /* down the plank walls of the trenches, down the tower, on the stakes in the pit */
+  /* those who fell, and the beasts that fell with them */
+  for(let i=0;i<46;i++){
+    const x=Math.round(210+hash(i,311)*(W-300));
+    if(!clear(x,28))continue;
+    const f=surface(x),dir=hash(i,312)>.5?1:-1;
+    if(hash(i,313)>.82)carcass(x,f,dir,i);else soldier(x,f,dir,i);
+  }
+  /* blood down every wall: the banks of the trenches, the palisades, the towers, the carts, the rampart; hands on the timber */
   for(const [x,top,w,kind] of solids){
-    if(kind==="plateau")for(const fx of [x+1,x+w-3])for(let n=0;n<3;n++)streak(fx+n%2*2,top+4+Math.round(hash(fx,n)*6),8+Math.round(hash(n,fx)*12),R2);
-    if(kind==="tower")for(let n=0;n<7;n++)streak(x+6+Math.round(hash(n,x)*(w-12)),top+10+Math.round(hash(x,n)*40),14+Math.round(hash(n,7)*26),n%2?R2:R1);
-    if(kind==="palisade")for(let n=0;n<3;n++)streak(x+2+n*4,top+4,10+n*5,R2);
+    const n=Math.max(2,Math.round(w/9));
+    for(let k=0;k<n;k++){
+      const sx=x+2+Math.round(hash(k,x+5)*(w-5)),len=8+Math.round(hash(k,x+6)*Math.min(40,G-top-8));
+      streak(sx,top+3+Math.round(hash(k,x+7)*5),len,hash(k,x+8)>.5);
+    }
+    if(kind==="plateau")for(const fx of [x+1,x+w-3])for(let k=0;k<4;k++)streak(fx+k%2*2,top+4+Math.round(hash(fx,k)*8),10+Math.round(hash(k,fx)*16),k%2===0);
+    if(kind==="tower"||kind==="palisade"||kind==="gate")for(let k=0;k<3;k++){
+      const hx=x+4+Math.round(hash(k,x+9)*(w-12)),hy=top+16+Math.round(hash(x,k+9)*Math.min(50,G-top-24));
+      for(const [dx,dy] of [[0,0],[1,0],[2,0],[3,1],[0,1],[1,1],[2,1],[-1,2],[0,2],[1,2],[2,2],[0,3],[1,3],[2,3]])put(hx+dx,hy+dy,R2);
+      for(let d=0;d<8;d++)put(hx+1,hy+4+d,d<5?R2:R1);
+    }
+    /* drag marks along the foot of a wall: something was hauled away */
+    if(kind==="plateau"||kind==="cart")for(let d=0;d<w*.6;d++)put(x+4+d,G-1-((d/9)|0)%2,hash(d,x)>.3?R3:R2);
   }
+  /* the stakes in the pit and the siege line's ground, the front above all */
   for(const [p0,p1] of level.pits)for(let x=p0+5;x<p1-3;x+=7){const y=G+7+hash(x,3)*6;put(x,y,R1);put(x,y+1,R1);put(x-1,y+2,R2);put(x+1,y+3,R2);put(x,y+4,R3)}
-  /* the most of it where the front was */
-  for(let i=0;i<46;i++){const x=Math.round(3030+hash(i,401)*360);pool(x,124+3+Math.round(hash(i,402)*5),7+Math.round(hash(i,403)*16),2+Math.round(hash(i,404)*2),i)}
+  for(let i=0;i<70;i++){const x=Math.round(2990+hash(i,401)*430);if(!clear(x,6))continue;const f=surface(x);if(hash(i,405)>.7)soldier(x,f,hash(i,406)>.5?1:-1,i+500);else soak(x,f+3+Math.round(hash(i,402)*5),7+Math.round(hash(i,403)*18),2+Math.round(hash(i,404)*3))}
+  /* the standards of the front, soaked to the rags */
+  for(let x=2800;x<3600;x+=38){const base=x>2960&&x<3540?124:G,top=base-(58+hash(x,5)*10);for(let k=0;k<10;k++)put(x+1+(k%3),top+3+k,k<6?R2:R3,1);for(let k=0;k<4;k++)streak(x+3+k%2,top+10+k,12+k*4,k%2===0)}
   writePNG("red_blood.png",blood.w,blood.h,blood.d);
   stage.blood={file:"red_blood.png",w:blood.w,h:blood.h,top:TOP};
 }
@@ -248,7 +316,7 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
 function patch(name,w,h,paintClosed,paintOpen){
   for(const [suffix,paint] of [["",paintClosed],["_open",paintOpen]]){
     const fb=makeFB(0,0,w,h,1),P=painter(fb);
-    paint(P);repaint(fb.d,fb.w,colors);
+    paint(P);repaint(fb.d,fb.w,colors);redden(fb.d);
     writePNG("red_"+name+suffix+".png",fb.w,fb.h,fb.d);
   }
   stage[name]={file:"red_"+name+".png",open:"red_"+name+"_open.png",w,h};
