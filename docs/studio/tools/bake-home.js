@@ -44,7 +44,7 @@ function recolor(inside,x0,y0,x1,y1,lift){
 const inPoly=(pts)=>(x,y)=>{let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const [xi,yi]=pts[i],[xj,yj]=pts[j];if((yi>y+.5)!==(yj>y+.5)&&x+.5<(xj-xi)*(y+.5-yi)/(yj-yi)+xi)c=!c}return c};
 const inRect=(x0,y0,w,h)=>(x,y)=>x>=x0&&x<x0+w&&y>=y0&&y<y0+h;
 
-const cloths=[];
+const cloths=[],knots=[];
 const houses=[];
 level.solids.forEach(([x,top,w,kind],n)=>{
   if(kind==="house"){
@@ -66,6 +66,35 @@ level.solids.forEach(([x,top,w,kind],n)=>{
     cloths.push({kind:"flag",x:bx,y:top-70,pole:15,dir:1,len:15,w:5,torn:true});
   }
 });
+/* The ruins, mended. The walk home passes only the yard, the ruins and the court, never the village, so
+   the roofs and doors that the village gets back also stand here: small cottages tucked under the old
+   plank ledges (the ledges are their porches), each with a red roof and a red door, and washing across
+   the gaps between them. They are painted whole (gray walls and all) into the accents, and only on this
+   walk, so nothing of them is there on the first one. */
+const GRAY_W=[74,74,74],GRAY_S=[52,52,52],GRAY_L=[104,104,104],GRAY_J=[60,60,60],DARK=[14,14,16];
+function fillPoly(pts,col){const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),f=inPoly(pts);for(let y=Math.floor(Math.min(...ys));y<=Math.ceil(Math.max(...ys));y++)for(let x=Math.floor(Math.min(...xs));x<=Math.ceil(Math.max(...xs));x++)if(f(x,y))put(x,y,typeof col==="function"?col(x,y):col)}
+function fillRect(x,y,w,h,col){for(let j=0;j<h;j++)for(let i=0;i<w;i++)put(x+i,y+j,typeof col==="function"?col(x+i,y+j):col)}
+const cottages=[];
+for(const [x,w,wallH,n] of [[2250,44,20,1],[2334,48,24,2],[2420,40,20,3]]){
+  const top=G-wallH,peak=top-11;
+  /* the wall: dressed stone, lit on its left, a few courses showing */
+  fillRect(x,top,w,wallH,(px,py)=>(py-top)%5===0?GRAY_J:px<x+3?GRAY_L:px>x+w-5?GRAY_S:GRAY_W);
+  for(let py=top+2,r=0;py<G;py+=5,r++)for(let px=x+(r&1?4:9);px<x+w-1;px+=10)put(px,py+1,GRAY_J);
+  /* the roof: red, in two values for the lit and the shaded slope, with a pale ridge and a dark eave */
+  fillPoly([[x-4,top+1],[x+w/2,peak],[x+w+4,top+1]],(px,py)=>px<x+w/2?RED_L:RED_M);
+  for(let i=0;i<=w/2+4;i++){put(x-4+i,top+1-Math.round(i*(top+1-peak)/(w/2+4)),RED_P);put(x+w+4-i,top+1-Math.round(i*(top+1-peak)/(w/2+4)),RED_L)}
+  for(let i=-4;i<=w+4;i++)put(x+i,top+2,DARK);
+  for(let k=0;k<Math.floor(w/6);k++)put(x+3+k*6,top-1-Math.round(Math.min(k*6+3,w-k*6-3)*.35)+2,RED_D);
+  /* a red door with a dark frame, and a small window with a red sill */
+  const dx=x+Math.round(w*.62),dh=Math.min(wallH-2,15);
+  fillRect(dx-1,G-dh-1,10,dh+1,DARK);fillRect(dx,G-dh,8,dh,(px,py)=>px===dx+7?RED_D:RED_L);put(dx+6,G-Math.round(dh/2),RED_P);
+  const wx=x+Math.round(w*.18);fillRect(wx,top+5,7,6,DARK);fillRect(wx+1,top+6,5,4,[22,22,26]);fillRect(wx-1,top+11,9,1,RED_M);
+  cottages.push({x,w,top});
+}
+/* washing across the gaps between the cottages, and from the last one to the old column */
+for(let i=0;i+1<cottages.length;i++){const a=cottages[i],b=cottages[i+1];cloths.push({kind:"line",x0:a.x+a.w+4,x1:b.x-4,y0:G-25,y1:G-24,hang:[.25,.55,.8],drop:[9,12,8]})}
+/* the broken wall in the court's way in has a red cap and a red lintel */
+for(const [x,top,w,kind] of level.solids)if(kind==="wall"){recolor(inRect(x-1,top-1,w+2,5),x-1,top-1,x+w+1,top+4,.22)}
 /* washing lines across the lanes between standing walls: where two houses (or a house and the tower)
    face each other across a gap of 14 to 70 px */
 const walls=level.solids.filter(s=>s[3]==="house"||s[3]==="tower").sort((a,b)=>a[0]-b[0]);
@@ -76,14 +105,20 @@ for(let i=0;i+1<walls.length;i++){
 }
 /* the yard: the red cloth is tied to the fence post nearest where Sable fell */
 {
-  const [y0]=level.yard,post=y0+14*Math.round((level.sable-y0)/14),h=15+hash(post,60)*5;
-  cloths.push({kind:"tied",x:post+1,y:Math.round(G-h+2),len:34,dir:-1});
+  /* a post a stride beyond the one nearest Sable, so that she stops with a gap before it and her sword never
+     reaches the cloth; the cloth is longer (46), and tied: a knot of two turns round the top rail */
+  const [y0]=level.yard,post=y0+14*(Math.round((level.sable-y0)/14)-1),h=15+hash(post,60)*5;
+  cloths.push({kind:"tied",x:post+1,y:Math.round(G-h+2),len:46,dir:-1});
+  knots.push([post,Math.round(G-h+1)]);
   /* a red rag on every third post of the fence, so the yard is red all along */
   for(let x=y0,k=0;x<=level.yard[1];x+=14,k++){
     if(x===post||k%3!==1)continue;
-    cloths.push({kind:"rag",x:x+1,y:Math.round(G-(15+hash(x,60)*5)+1),len:6,dir:k%2?1:-1});
+    cloths.push({kind:"tied",x:x+1,y:Math.round(G-(15+hash(x,60)*5)+2),len:13,dir:k%2?1:-1});
+    knots.push([x,Math.round(G-(15+hash(x,60)*5)+1)]);
   }
 }
+/* the knots: a dark turn of cloth round the rail, a lit one over it, a pale fleck */
+for(const [kx,ky] of knots){fillRect(kx-1,ky-1,4,4,RED_D);fillRect(kx,ky,3,2,RED_M);put(kx+1,ky,RED_P);put(kx-1,ky+3,RED_D)}
 /* a red pennant tied to every lantern post, below the lamp, streaming away from it */
 for(const x of level.lanterns)cloths.push({kind:"rag",x:x,y:G-24,len:9,dir:-1,wide:3});
 /* small flowers in the grass: a few here and there along the open ground, never on a pit or a wall */
@@ -101,15 +136,17 @@ for(const x of level.lanterns)cloths.push({kind:"rag",x:x,y:G-24,len:9,dir:-1,wi
   }
   console.log("flowers:",n);
 }
-/* berries on the last tree: small red clusters on the canopy's own branches (not the trunk), spaced apart */
+/* berries on the last tree: small clusters of three on the canopy's own twigs, never down the trunk */
 {
   const tx=level.spark+28,cand=[];
-  for(let y=G-68;y<G-33;y++)for(let x=tx-26;x<=tx+26;x++){const l=lumaAt(x,y);if(l>=0&&Math.abs(x-tx)>=5)cand.push([x,y,hash(x,y+9)])}
+  for(let y=G-70;y<G-42;y++)for(let x=tx-26;x<=tx+26;x++){const l=lumaAt(x,y);if(l>=0&&Math.abs(x-tx)>=4)cand.push([x,y,hash(x,y+9)])}
   cand.sort((a,b)=>a[2]-b[2]);
   const pick=[];
-  for(const c of cand){if(pick.length>=12)break;if(pick.every(p=>Math.hypot(p[0]-c[0],p[1]-c[1])>=4))pick.push(c)}
-  for(const [x,y] of pick){put(x,y+2,RED_L);put(x+1,y+2,RED_L);put(x,y+3,RED_M);put(x+1,y+3,RED_M);put(x,y+1,RED_D)}
-  console.log("berries:",pick.length);
+  for(const c of cand){if(pick.length>=7)break;if(pick.every(p=>Math.hypot(p[0]-c[0],p[1]-c[1])>=9))pick.push(c)}
+  for(const [x,y] of pick){
+    for(const [dx,dy] of [[0,0],[3,1],[1,3]]){put(x+dx,y+dy,RED_L);put(x+dx+1,y+dy,RED_M);put(x+dx,y+dy+1,RED_M);put(x+dx+1,y+dy+1,RED_D);put(x+dx,y+dy-1,RED_P)}
+  }
+  console.log("berry clusters:",pick.length);
 }
 writePNG("home_accents.png",W,Hh,out.d);
 atlas.home={accents:{file:"home_accents.png",w:W,h:Hh,top:TOP},cloths,cloth_at:cloths.find(c=>c.kind==="tied")};

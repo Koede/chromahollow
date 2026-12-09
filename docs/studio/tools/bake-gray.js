@@ -267,8 +267,8 @@ if(want("fx")){
   const frames=[],N=20+3,R=58,pale=colors.t("#bdb7d4");
   for(let d=0;d<N;d++){
     const fb=makeFB(-64,-64,128,128,1),t=(d+1)/N,r=6+t*R,fade=1-t*.7;
-    ringFill(fb,0,0,Math.max(0,r-9),Math.max(0,r-2.2),pale,fade*.3);
-    ringFill(fb,0,0,Math.max(0,r-2.2),r,colors.bone,fade);
+    ringFill(fb,0,0,Math.max(0,r-5),Math.max(0,r-1.6),pale,fade*.22);
+    ringFill(fb,0,0,Math.max(0,r-1.6),r,colors.bone,fade*.85);
     frames.push(fb.d);
   }
   pack_("fx_toll",frames,128,128,64,64,{});
@@ -325,11 +325,34 @@ if(want("stage")){
   /* this wall stands behind the bell keeper, so it is kept pale: the keeper is pure ink */
   const WALL_FAR=gray(.33);
   const cw=1230+GREW/2;
+  /* the wall is masonry, not a slab: courses of dressed stone in two values, a lit top edge, a crumbling
+     skirt where it meets the ground, and the arches are shadowed recesses with a dark back wall */
+  const crest=[[0,G-96],[8,G-108],[20,G-98],[32,G-112],[50,G-99],[70,G-116],[92,G-100],[116,G-110],[132,G-97],[154,G-106],[170,G-96]].map(([x,y])=>[cw+x,y]);
   P.rect(cw,G-96,170,96,WALL_FAR);
-  for(let i=0;i<3;i++)P.poly(pointedArch(cw+16+i*52,G-74,30,74),"#000001");
-  P.poly([[0,G-96],[8,G-108],[20,G-98],[32,G-112],[50,G-99],[70,G-116],[92,G-100],[116,G-110],[132,G-97],[154,G-106],[170,G-96]].map(([x,y])=>[cw+x,y]),WALL_FAR);
-  for(let y=G-84;y<G;y+=12)P.line(cw,y,cw+169,y,gray(.27));
-  for(let i=0;i<fb.d.length;i++)if((fb.d[i]&0xffffff)===0x010000)fb.d[i]=0; /* the arches are holes */
+  P.poly(crest.concat([[cw+170,G-90],[cw,G-90]]),WALL_FAR);
+  for(let y=G-116,r=0;y<G;y+=6,r++){
+    for(let x=cw+((r&1)?7:0),k=0;x<cw+170;x+=14,k++){
+      const t=hash(r*31+k,17);
+      if(t<.28)P.rect(x+1,y+1,12,5,gray(.3));else if(t>.8)P.rect(x+1,y+1,12,5,gray(.37));
+      P.line(x,y,x,y+5,gray(.26));
+    }
+    P.line(cw,y,cw+169,y,gray(.27));
+  }
+  /* lit along the top of every crown of the broken wall */
+  for(let i=1;i<crest.length;i++)P.line(crest[i-1][0],crest[i-1][1],crest[i][0],crest[i][1],gray(.46));
+  P.dith(rect(cw,G-96,170,10),gray(.38),.5);
+  /* the foot of the wall fades into the dark behind the court's ground, and its two ends crumble */
+  P.dith(rect(cw,G-20,170,8),gray(.28),.5);P.dith(rect(cw,G-12,170,12),gray(.22),.6);
+  for(let i=0;i<12;i++){const y=Math.floor(G-96+hash(i,41)*90);for(let k=0;k<2+hash(i,42)*3;k++){fb.d[(y+k)*fb.w+cw]=0;fb.d[(y+3+k)*fb.w+cw+169]=0}}
+  for(let i=0;i<3;i++){
+    P.poly(pointedArch(cw+16+i*52,G-74,30,74),"#000001");
+  }
+  for(let i=0;i<fb.d.length;i++)if((fb.d[i]&0xffffff)===0x010000)fb.d[i]=pack(gray(.14));
+  for(let i=0;i<3;i++){
+    const ax=cw+16+i*52;
+    P.dith(rect(ax+2,G-74,26,30),gray(.2),.35);P.dith(rect(ax+2,G-44,26,44),gray(.18),.3);
+    P.line(ax,G-60,ax,G-1,gray(.2));P.line(ax+29,G-60,ax+29,G-1,gray(.4));
+  }
   hazed(fb,.5);
   saveLayer("mid",fb,slide);
 }
@@ -472,8 +495,33 @@ if(want("stage")){
     tufts(P,x0+2,x1-2,G+.4,gray(.3),Math.round((x1-x0)/26),x0+90,4);
   }
   for(const [p0,p1] of level.pits){
-    P.rect(p0,G,p1-p0,deep,"#020203");
-    P.rect(p0-1,G,3,deep,BEAM);P.rect(p1-2,G,3,deep,BEAM);
+    const pw=p1-p0;
+    P.rect(p0,G,pw,deep,"#020203");
+    /* the far wall: cobbles lit by what light falls in, fading to black by a dozen rows down */
+    P.rect(p0,G+2,pw,3,gray(.25));
+    P.dith(rect(p0,G+5,pw,4),gray(.2),.5);
+    P.dith(rect(p0,G+9,pw,4),gray(.15),.45);
+    P.dith(rect(p0,G+13,pw,6),gray(.1),.35);
+    for(let r=0;r<4;r++){const y=G+3+r*3;P.line(p0,y,p1-1,y,r<2?gray(.32):gray(.18));for(let x=p0+3+((r&1)*5);x<p1-2;x+=10)P.line(x,y,x,y+2,gray(.07))}
+    /* the cut walls either side, stone courses lit on the near edge and shaded on the far one */
+    for(let y=G+2,r=0;y<G+24;y+=4,r++){
+      const a=Math.max(.05,.3-r*.04),b=Math.max(.04,.2-r*.03);
+      P.rect(p0,y,5,3,gray(a));P.line(p0,y+3,p0+4,y+3,gray(.04));P.line(p0+3+(r&1),y,p0+3+(r&1),y+2,gray(.06));
+      P.rect(p1-5,y,5,3,gray(b));P.line(p1-5,y+3,p1-1,y+3,gray(.03));P.line(p1-4-(r&1),y,p1-4-(r&1),y+2,gray(.05));
+    }
+    P.rect(p0+5,G,1,26,gray(.03));P.rect(p1-6,G,1,26,gray(.02));
+    /* the lip catches the moon, and the earth overhangs just under it */
+    P.rect(p0-3,G,6,2,RIM);P.rect(p1-3,G,6,2,gray(.5));
+    P.line(p0-3,G+2,p0+3,G+2,gray(.3));P.line(p1-3,G+2,p1+2,G+2,gray(.25));
+    P.line(p0-1,G+3,p0+4,G+3,gray(.05));P.line(p1-2,G+3,p1+3,G+3,gray(.05));
+    /* at the bottom: rubble, and a few planks of what once bridged it */
+    for(let i=0;i<9;i++){const x=p0+4+hash(i,601)*(pw-12),y=VIEW_H-3-hash(i,602)*3,w=3+hash(i,603)*5;P.rect(x,y,w,2,gray(.1+hash(i,604)*.1));P.line(x,y,x+w-1,y,gray(.24))}
+    P.line(p0+14,VIEW_H-2,p0+34,VIEW_H-7,gray(.2));P.line(p0+14,VIEW_H-3,p0+34,VIEW_H-8,gray(.11));
+    P.line(p0+30,VIEW_H-2,p0+58,VIEW_H-5,gray(.17));P.line(p0+30,VIEW_H-3,p0+58,VIEW_H-6,gray(.09));
+    P.line(p0+34,VIEW_H-8,p0+36,VIEW_H-5,gray(.1));
+    P.dith(rect(p0+6,VIEW_H-9,pw-12,9),gray(.12),.22);
+    /* loose stones on the ground at the rim, as a tell */
+    for(const [x,w] of [[p0-9,2],[p0-6,3],[p0-13,2],[p1+4,3],[p1+8,2],[p1+6,2]]){P.rect(x,G-1,w,1,gray(.4));P.dot(x,G-2,gray(.3))}
   }
   /* the lake at the village's left, where the ferryman will come one day: still gray water a little
      under the ground line, a muddy bank down to it, and a jetty out over it, which is the only floor
@@ -481,8 +529,11 @@ if(want("stage")){
   if(level.lake){
     const [l0,l1]=level.lake,[j0,j1]=level.jetty||level.lake,WS=G+7;
     for(let y=G-1;y<VIEW_H;y++)for(let x=Math.max(0,l0);x<l1;x++)fb.d[(y-TOP)*fb.w+x]=0;
-    P.rect(l0,WS,l1-l0,VIEW_H-WS,gray(.31));
-    P.dith(rect(l0,WS,l1-l0,5),gray(.42),.5);
+    P.rect(l0,WS,l1-l0,VIEW_H-WS,gray(.25));
+    /* lighter at the far shore, where the sky lies on it, falling to dark water below: its own value band,
+       not the pavement's */
+    P.rect(l0,WS,l1-l0,5,gray(.46));P.dith(rect(l0,WS+5,l1-l0,6),gray(.38),.5);P.dith(rect(l0,WS+11,l1-l0,8),gray(.31),.35);
+    P.dith(rect(l0,WS,l1-l0,5),gray(.54),.35);
     P.line(l0,WS,l1-1,WS,gray(.6));
     for(let i=0;i<22;i++){const x=l0+hash(i,501)*(l1-l0-8),y=WS+3+Math.floor(hash(i,502)*(VIEW_H-WS-5)),w=2+hash(i,503)*7;P.line(x,y,Math.min(l1-1,x+w),y,i%3?gray(.37):gray(.47))}
     /* the moon's road on the water, broken into dashes */
@@ -495,6 +546,13 @@ if(want("stage")){
     P.line(j0+2,G+4,j0+20,G+12,SHADE);P.line(j0+21,G+4,j0+39,G+12,SHADE);
     P.rect(j0,G,j1-j0,3,ROOF);P.line(j0,G,j1-1,G,RIM);P.line(j0,G+2,j1-1,G+2,BEAM);
     for(let px=j0+5;px<j1-2;px+=6)P.line(px,G,px,G+2,BEAM);
+    /* the planks catch the moon, and the water under the posts is dark where they shade it */
+    for(let px=j0+1,k=0;px<j1-1;px+=6,k++)P.line(px,G+1,Math.min(px+4,j1-2),G+1,k%2?gray(.3):gray(.4));
+    for(const px of [j0+1,j0+20,j0+39,j1-4])if(px<j1){P.rect(px-2,WS+1,6,3,gray(.12));P.dith(rect(px-3,WS+4,8,4),gray(.14),.4)}
+    /* a lantern hung from the mooring post, and its short road of light on the water */
+    P.rect(j0+2,G-12,3,4,gray(.12));P.rect(j0+3,G-11,1,2,gray(.8));P.dot(j0+3,G-14,BEAM);
+    P.dith(rect(j0-6,G-17,17,12),gray(.5),.1);
+    P.line(j0+3,WS+2,j0+3,WS+3,gray(.7));P.line(j0+2,WS+5,j0+4,WS+5,gray(.55));P.line(j0+3,WS+8,j0+3,WS+8,gray(.5));
     /* the mooring post at the end, and the empty boat on its rope, riding low */
     P.rect(j0-1,G-13,3,VIEW_H-G+13,BEAM);P.line(j0,G-13,j0+1,G-13,RIM);
     const bx=l0+6,bw=Math.max(18,j0-bx-6);

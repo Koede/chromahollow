@@ -102,7 +102,7 @@ const bloodPalette=PALETTES.length-1;
 S.STANCES.push(["Rose","#ffe1d8"]);
 const roseEye=S.STANCES.length-1;
 function bearerRamps(fn){
-  const keep=Object.assign({},RAMPS),body=[.02,.06,.14,.32,.75];
+  const keep=Object.assign({},RAMPS),body=[.06,.2,.4,.55,.8];
   const hex=l=>{const v=Math.round(l*255).toString(16).padStart(2,"0");return "#"+v+v+v};
   const set=(names,ls)=>names.forEach(n=>{RAMPS[n]=ls.map(hex).join(" ")});
   set(Object.keys(RAMPS),body);
