@@ -77,9 +77,29 @@ const RED_TRAVEL := 38         # frames a mote of the red takes from the cloth t
 # before it.
 const FAR_BANNER_X := 716
 const FAR_BANNER_POLE := Color("1c0306")
-const FAR_BANNER_RED := Color("ffd9d3")
+const FAR_BANNER_RED := Color("e5453a")
 const FAR_BANNER_FADES := Vector2(2300.0, 2430.0)
 const FAR_BANNER_RISE := Vector2(2060.0, 2120.0)
+# Around the far banner, seen from the tower: the red bearer at the foot of its pole and three
+# others, close in council. They are the thieves of the other colors, and nothing more is told of
+# them; in this kingdom even they are seen in its red, each told by what its own color is beside the
+# others: the yellow the palest and warmest, the blue the darkest and coolest (a wine red leaning to
+# violet), the green, red's opposite, a red with the color gone out of it. Only the bearer is the
+# full red. When she has watched them a while (FAR_COUNCIL_LINGER frames with the banner in full
+# sight) the three turn and walk off, a step every FAR_COUNCIL_STEP frames, until they are behind
+# the far picture's own shapes (the mass left of the pole; past the post on the right, the block at
+# 741-752), which hide them: they are drawn behind the far picture. Each is [color, its sky-lit top,
+# x from the pole, rows facing the pole (X a pixel, D the dark of the face under the hood; right of
+# the pole it is mirrored), the legs in mid-stride, the steps it takes to be out of sight]. The red
+# one holds the pole.
+const FAR_COUNCIL_LINGER := 110
+const FAR_COUNCIL_STEP := 8
+const FAR_COUNCIL := [
+	["e5453a", "f08378", -4, [".XX.", "XXXX", "XXDX", "XXXX", "XXXX", "XXXX", "XXXX", "XXXX", "XX.X"], "XX.X", 0],
+	["8a5550", "a87470", -10, [".XX..", "XXXX.", "XXXXX", "XXXDX", "XXXXX", "XX.XX"], ".XXX.", 6],
+	["f0a59c", "fbd0c8", 7, [".X.", "XXX", "XXD", "XXX", "XXX", "X.X"], ".X.", 20],
+	["5a1a3c", "7d3458", 3, [".X.", "XXX", "XXD", "XXX", "XXX", "XXX", "XXX", "XXX", "X.X"], ".X.", 24],
+]
 
 # Shadows: the figure's own shape laid on the ground, every other pixel left out.
 # The picture is leaned over, so it is read once per art pixel (at the pixel's middle): the shadow's
@@ -132,6 +152,32 @@ void fragment() {
 	vec4 t = texture(TEXTURE, UV);
 	if (t.a < 0.5) { discard; }
 	COLOR = vec4(mix(t.rgb, tint.rgb, flatten), alpha);
+}"
+# The red light of the Red Kingdom on its figures. Everyone there is painted red but Iris, who stays
+# gray: on her (and on any near-black ink) the light lies as a red sheen on the brightest highlights,
+# a faint warmth over the rest, and a red edge wherever she is open to the sky above. Anything
+# already colored (the red figures, the stripe of her scarf, a red eye) is left as it is. `amount`
+# is 0 where there is no red light (Gray Hollow).
+# One switch for all of it: false leaves every figure exactly as its sheets paint it.
+const SHEEN_ON := true
+const SHEEN_SHADER := "
+shader_type canvas_item;
+uniform float amount = 0.0;
+uniform vec3 sheen : source_color = vec3(0.93, 0.27, 0.23);
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	float sat = max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b));
+	if (t.a < 0.5 || sat > 0.12 || amount <= 0.0) {
+		COLOR = t;
+	} else {
+		float l = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+		float shine = smoothstep(0.72, 1.0, l);
+		float open_above = 1.0 - step(0.5, texture(TEXTURE, UV - vec2(0.0, TEXTURE_PIXEL_SIZE.y)).a);
+		vec3 c = t.rgb * mix(vec3(1.0), vec3(1.0, 0.93, 0.92), amount);
+		c = mix(c, mix(sheen, vec3(1.0), 0.35) * l, shine * 0.45 * amount);
+		c = mix(c, sheen * max(l, 0.6), open_above * 0.6 * amount);
+		COLOR = vec4(c, t.a);
+	}
 }"
 # The old blood, spreading out from where the bearer fell. `reach` is how far it has come, in art pixels.
 const BLOOD_SHADER := "
@@ -247,6 +293,8 @@ var banner_view := 0.0        # how far it has risen to take in the whole banner
 var banner_room := 0.0        # the height of the tallest picture of the bearer and its banner
 var far_seen := -1            # frames since she first stood on the watch tower, or -1
 var far_top := -1.0           # the far banner's top on its layer's picture, or -1 until it is worked out
+var council_watch := 0        # frames she has had the far council fully in sight
+var council_feet := {}        # the skyline under each of the council, read from the far picture once
 var front_begun := false      # the fight at the front has begun, this time or an earlier one
 var mate_land := 0            # frames left of Sable coming down from a leap, in the village
 var mate_steps := 0           # frames he has been running, for his footfalls
@@ -299,14 +347,14 @@ func _ready() -> void:
 	shade_look = ShaderMaterial.new()
 	shade_look.shader = Shader.new()
 	shade_look.shader.code = SHADOW_SHADER
-	actors = _layer(_paint_actors, "")
+	actors = _layer(_paint_actors, SHEEN_SHADER)
 	fading = _layer(_paint_fading, FADE_SHADER)
 	# Her afterimages, under her. Each layer draws its picture at its own alpha, and a shader takes
 	# one alpha per layer, so the two ages need two layers.
 	trail_far = _layer(_paint_after.bind(6), TRAIL_SHADER)
 	trail_near = _layer(_paint_after.bind(3), TRAIL_SHADER)
 	# she has a layer of her own, over the banner the red is leaving: nothing of that is drawn on her
-	hero = _layer(_paint_hero, "")
+	hero = _layer(_paint_hero, SHEEN_SHADER)
 	flat = _layer(_paint_flat, FLAT_SHADER)
 	front = _layer(_paint_front, "")
 	over = _layer(_paint_over, "")
@@ -429,6 +477,8 @@ func _begin(stage_name: String, at := "") -> void:
 	banner_view = 0.0
 	far_seen = -1
 	far_top = -1.0
+	council_watch = 0
+	council_feet = {}
 	front_begun = false
 	paused = false
 	run_dist = 0.0
@@ -701,6 +751,9 @@ func _run_clocks() -> void:
 		absorb += 1
 	if far_seen >= 0:
 		far_seen += 1
+	# once the three have begun to go they go on going, whether she watches or not
+	if council_watch >= FAR_COUNCIL_LINGER or _far_alpha() > 0.6:
+		council_watch += 1
 	if blood_reach >= 0.0 and blood_reach < 100000.0:
 		blood_reach += 5.0
 	if game.done:
@@ -1301,9 +1354,9 @@ func _follow() -> void:
 			"sag": randf_range(3.0, 9.0)})
 
 
-## Where the red is in the fallen bearer's banner, measured from the bearer's feet in its
-## picture: read from the picture itself, so that the red is seen to leave the cloth and nothing
-## else. Empty if the picture cannot be read (_cloth_point() then makes do with a box).
+## Where the red is in the fallen bearer, measured from the bearer's feet in its picture: read
+## from the picture itself, so that the red is seen to leave the body and the cloth, and nothing
+## else (not the pale spearhead or eye). Empty if the picture cannot be read (_cloth_point() then makes do with a box).
 func _cloth_points() -> Array:
 	var out := []
 	var d: Dictionary = atlas.clips["bearer_die"]
@@ -1320,24 +1373,10 @@ func _cloth_points() -> Array:
 		for x in int(d.fw):
 			var px := img.get_pixel(left + x, top + y)
 			var at := Vector2(x - float(d.ox), y - float(d.oy))
-			# the pale cloth, and not the bearer's own eye or the pale head of its spear
-			if px.a > 0.5 and px.r > 0.8 and px.g > 0.45 and at.distance_to(eye) > 3.0 and _pale_blob(img, left + x, top + y):
+			# red, and not the bearer's eye
+			if px.a > 0.5 and px.r > 0.3 and px.r > px.g * 1.6 and at.distance_to(eye) > 3.0:
 				out.append(at)
 	return out
-
-
-## Whether a pale pixel has at least five pale neighbours: the body of the cloth, not the thin shaft
-## of the pole or the point of the spear.
-func _pale_blob(img: Image, x: int, y: int) -> bool:
-	var n := 0
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			if dx == 0 and dy == 0 or x + dx < 0 or y + dy < 0 or x + dx >= img.get_width() or y + dy >= img.get_height():
-				continue
-			var q := img.get_pixel(x + dx, y + dy)
-			if q.a > 0.5 and q.r > 0.8 and q.g > 0.45:
-				n += 1
-	return n >= 5
 
 
 ## A place inside the cloth for a mote of the red to start from: above her eye, so that on its
@@ -1390,6 +1429,8 @@ func _redraw() -> void:
 	bm.set_shader_parameter("from_x", blood_from)
 	bm.set_shader_parameter("reach", blood_reach)
 	_lay_shadows()
+	for l: Layer in [actors, hero]:
+		(l.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if SHEEN_ON and stage == "red" else 0.0)
 	for l: Layer in [back, blood, actors, fading, trail_far, trail_near, hero, flat, front, over]:
 		l.queue_redraw()
 
@@ -1551,8 +1592,9 @@ func _foe_pose(f: Sim.Foe) -> Array:
 				"thrust_windup", "thrust", "thrust_recover", "sweep_windup", "sweep", "sweep_recover", "again", "stagger", "plant":
 					return ["bearer_" + f.state, f.t]
 				"dead":
-					# once the red has left it, the cloth is gray
-					return _hold("bearerg_die" if absorb >= 0 or game.has_red else "bearer_die", f.t)
+					# once the red has begun to leave, the gray bearer lies under the red one that is
+					# thinning away (_paint_fading): body and cloth alike
+					return _hold("bearerg_die" if (absorb >= 0 or game.has_red) else "bearer_die", f.t)
 			return _loop("bearer_walk") if f.moving else _loop("bearer_rest")
 	var k := f.kind + "_"
 	if f.kind == "keeper" and f.hp * 2 <= int(f.spec.hp) and atlas.clips.has("keeperc_rest"):
@@ -1746,8 +1788,10 @@ func _paint_back(c: CanvasItem) -> void:
 	var sky: Dictionary = art.sky
 	c.draw_texture(_texture(sky.file),
 		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)))
+	_paint_far_council(c, true)
 	_layer_at(c, art.far)
 	_paint_far_banner(c)
+	_paint_far_council(c, false)
 	_layer_at(c, art.mid)
 	if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
 		# once the red is back, the middle distance is stained too, coming in as the old blood spreads
@@ -1891,6 +1935,58 @@ func _paint_far_banner(c: CanvasItem) -> void:
 	c.draw_rect(Rect2(at.x, at.y, 1, 17), Color(FAR_BANNER_POLE, alpha))
 	for row in widths.size():
 		c.draw_rect(Rect2(at.x + 1, at.y + row, widths[row], 1), Color(FAR_BANNER_RED, alpha))
+
+
+## The council around the far banner (see FAR_COUNCIL), under the banner's alpha, on the far
+## picture's skyline. behind: the three who leave, drawn before the far picture so that its rises
+## hide them as they walk off; otherwise the red one, drawn in front with its banner.
+func _paint_far_council(c: CanvasItem, behind: bool) -> void:
+	var alpha := _far_alpha()
+	if alpha <= 0.0:
+		return
+	var gone := council_watch - FAR_COUNCIL_LINGER
+	var slide := float(art.far.slide)
+	var off := Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide))
+	var rim := Color(FAR_BANNER_POLE, alpha)
+	for k in FAR_COUNCIL.size():
+		var who: Array = FAR_COUNCIL[k]
+		if (k > 0) != behind or (k > 0 and gone >= int(who[5]) * FAR_COUNCIL_STEP):
+			continue
+		var rows: Array = (who[3] as Array).duplicate()
+		var w := String(rows[0]).length()
+		var h := rows.size()
+		var x0 := FAR_BANNER_X + int(who[2])
+		if not council_feet.has(k):
+			# it stands on the lowest of the skyline under it, so no foot hangs over a dip
+			var low := 0.0
+			for i in w:
+				low = maxf(low, _far_skyline(x0 + i))
+			council_feet[k] = low
+		var feet: float = council_feet[k]
+		var mirror := int(who[2]) > 0
+		if k > 0 and gone >= 0:
+			# turned away from the pole, walking: a step every FAR_COUNCIL_STEP frames, legs crossing
+			mirror = not mirror
+			var step := gone / FAR_COUNCIL_STEP + 1
+			x0 += step if int(who[2]) > 0 else -step
+			if step % 2 == 1:
+				rows[h - 1] = who[4]
+		var fill := Color(String(who[0]), alpha)
+		var top := Color(String(who[1]), alpha)
+		for pass_ in 2:
+			for r in h:
+				var line := String(rows[r])
+				for i in w:
+					if line[i] == ".":
+						continue
+					var px := Vector2(x0 + (w - 1 - i if mirror else i), feet - h + r) + off
+					if pass_ == 0:
+						# a dark rim, which stops at the ground: nothing shows under the feet
+						c.draw_rect(Rect2(px.x - 1, px.y - 1, 3, minf(3.0, feet + off.y - px.y + 1.0)), rim)
+					else:
+						# the face is dark; the pixels open to the sky above take the lighter tint
+						var lit := r == 0 or String(rows[r - 1])[i] == "."
+						c.draw_rect(Rect2(px.x, px.y, 1, 1), rim if line[i] == "D" else top if lit else fill)
 
 
 ## Where the words a survivor let slip are hung: over the speaker while the speaker is in sight.
@@ -2119,7 +2215,8 @@ func _paint_after(c: CanvasItem, ago: int) -> void:
 	_sprite(c, a[0], a[1], _screen(a[2], a[3]), a[4], _light_side(a[2], a[3]))
 
 
-## The bearer's banner while the red is leaving it: the red cloth, thinning, over the gray one.
+## The bearer while the red is leaving it: the bearer is the red's thief and wholly red, so the
+## whole red picture (body, pole and cloth) thins away over the whole gray one beneath.
 func _paint_fading(c: CanvasItem) -> void:
 	if stage != "red" or absorb < 0 or game.has_red:
 		return
