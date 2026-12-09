@@ -1,0 +1,84 @@
+# Chroma Hollow
+
+Parry-driven 2D action platformer. Design doc: `docs/Chroma_Hollow_GDD.pdf`. Decisions made since, and what was built from them: `docs/plan.md`.
+
+## Play
+
+The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in Godot and press F5.
+
+| Key | Controller | Action |
+| --- | --- | --- |
+| A / D or arrows | Left stick or d-pad | Move |
+| Space / W | A | Jump, and once more in the air. Hold toward a wall to cling; jump kicks off it |
+| J | X | Gray sword (3-hit chain) |
+| K | Y | Black axe, once she has it. After a landed cut or a parry it needs no reach-back |
+| L | Right bumper | White parry: face the blow |
+| Shift | B | Hop away (back, or the way you hold) |
+| U | Right stick up | Wear red, once she has it. U again goes back to gray |
+| | Click right stick | Back to gray |
+| Esc | Start | Pause. The pause card lists what she can do so far |
+| Hold R | Hold Back | Begin this stage again (a single press does nothing) |
+| F11 | | Full screen |
+| F2 | Left bumper, while paused | Also mark red blows with a shape, for anyone who cannot tell the colors apart |
+
+## What is here
+
+Two stages, played one after the other. A perfect run of each takes about a minute.
+
+Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside.
+
+### Gray Hollow
+
+1. Home rooftops and the bell tower: run, double jump, wall-cling. No fighting.
+2. The field: the first husks. A cut makes a husk flinch, at most once every 1.2 s; after that it comes on, and its knife glints before the blow.
+3. Sable's yard: training. Sable turns her cuts aside with the haft, and swings the axe, whose edge glints before it lands. A blow only knocks her down; nobody loses. Nothing is written here: only if Sable has put her down twice without the shield ever going up does the shield's key show over her head.
+4. After the third clean parry the music stops, and red takes Sable. When the quiet has passed she goes to the axe, kneels and lifts it.
+5. The ruins, alone, with the axe. Two cuts flow straight into it, and a parry opens a husk for that string.
+6. The broken court: the bell keeper. Its bell tolls before each blow lands, and a ring spreads from the bell for the same time, for anyone playing without sound. Sword and axe glance off the bell unless a parry has the keeper reeling. Half down, the bell splits and comes down twice.
+7. The last tree and the first drop of red, which goes on ahead of her.
+
+### The Red Kingdom
+
+1. The beast keeper, and the first war beast: it rakes the ground with its head on her, then charges. Parry the horns, leap it, or let it run into a wall. Close up its horns glint and it tosses its head.
+2. The trenches: a second beast, and a kennel sealed shut. A beast will not charge the wall under someone standing above it.
+3. The siege line: two bolt throwers. A parried bolt flies back into the engine.
+4. The tower, a pit, and a third beast. From the top of the tower the banner shows far off, the only red there is.
+5. The front: the banner bearer. The pole's head glints red before a thrust: parry it. Before the cloth sweeps, a pale line runs along the ground under the bearer: the cloth cannot be parried, so jump it. Blades glance off the bearer unless it reels from a parry, plants its pole, or draws back after a blow.
+6. She kneels at the fallen banner and the red comes to her: the first stripe on her scarf, the red stance, and the old blood shows again across the whole field.
+7. In red, the third cut of the chain is a slash that opens what is sealed: the gate ahead, and the kennel behind. A parry made in red leaves the attacker bleeding.
+
+Five hits of health; every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
+
+## How it is put together
+
+- `godot/sim.gd`: the rules, with no drawing. Tuning numbers are at the top.
+- `godot/level.json`, `godot/red.json`: the stages: walls, ledges, pits, who stands where.
+- `godot/main.gd`: drawing, camera, sound, input.
+- `godot/bot.gd`: plays both stages by simple rules. The tests use it to prove each can be finished.
+- `godot/art/`, `godot/audio/`: generated. Do not edit by hand.
+
+The art is baked from the picks made in the art guide (`docs/pixel-guide.html`, recorded in `docs/studio/build.json`), drawn by the guide's own renderer, one frame per game tick. Things the guide has no picks for (war beasts, the bolt thrower, the banner) are shape models in `docs/studio/tools/models.js`, drawn with the same renderer. The far banner seen from the watch tower is drawn by the game, not baked.
+
+    node docs/studio/tools/bake.js      # every picture: runs bake-gray.js, bake-red.js and bake-red-stage.js
+    node docs/studio/tools/sounds.js    # placeholder sounds
+    godot --headless --path godot --import
+
+The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` none. After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
+
+Tests (the rules of both stages, the bot's full run of each, and random key-mashing from every part of both):
+
+    godot --headless --path godot -s tests/test_sim.gd
+
+Extras when running the game, after `--`: `--stage=red` starts in the Red Kingdom, `--at=yard` starts partway (Gray Hollow: `field`, `yard`, `ruins`, `court`, `spark`; the Red Kingdom: `trench`, `siege`, `tower`, `front`, `after`), and `--bot` lets it play itself.
+
+The earlier browser version (`index.html`, `src/`, `test/`) is kept for reference and is no longer the one to change.
+
+## Not yet
+
+- It has been played by the bot and by tests, not yet by a person. Every number (jump heights, enemy timing, health) is a first guess.
+- No controller has been tried; the controller column above is written, not tested.
+- Sound and music are generated placeholders. Nobody has listened to them yet.
+- Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
+- Only red exists. The other three colors, mixing, and the rest of the color wheel are not in.
+- The companion, the hub, the map between worlds, and anything to find off the main path.
+- See `docs/plan.md` for everything that was guessed and is waiting on a decision.

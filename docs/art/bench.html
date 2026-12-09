@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>bench</title>
+<style>body{margin:0;background:#2a2930;display:flex;flex-wrap:wrap;gap:16px;padding:12px}canvas{image-rendering:pixelated;background:#9a96a0}</style>
+</head><body>
+<script>
+// Hand-placed sprites. One character per pixel; "." is empty.
+const PAL={
+  k:"#141320", // outline, blue-black
+  1:"#22212d", 2:"#33323f", 3:"#474553", 4:"#625e6b", // cloak ramp, cool
+  5:"#88838c", 6:"#ada6a5", 7:"#dcd3c6",             // scarf and steel ramp, warming
+  x:"#0a0910", // inside the hood
+  r:"#ff4b3e", y:"#ffd9a8", e:"#6e1f27",            // the eye
+  a:"#020203", g:"#3a3842"                           // axe, axe edge
+};
+const SPRITES={
+iris:{rows:[
+".5a.....a",
+".5aaa...a",
+"5aaaaaa..a",
+"5aaaaaaaaa..........kkkkk",
+"5aaaaaaaaaa.......kk33344kk",
+"5aaaaaa...a.....kk2333344444k",
+".5aaa......a...k22333334444444k",
+".5a.........a.kk223333444455554k",
+"............kk22223333445566554k........",
+".............k2222333345xx66654k........",
+"............k12222333xxxx66544kk........",
+"............k1222233xxxxx5544xk.........",
+"............k122223xxxxxx554ryk.........",
+"............k112222xxxxxxx54rexk........",
+".............k11222xxxxxxxxxxk..........",
+".............kk11222333xxxxkk...........",
+"...............kk666666666kk............",
+"............kkk56777777766655k..........",
+"..........kk666567766666655334k.........",
+"........kk6655kkkk555555543334k.........",
+"......kk6655k...k112233333433344k.......",
+".....k655k.....k1122233333443344k.......",
+"....k655k......k112223333344334kk.......",
+"...k65k.......k11222333333443k67k",
+"..k65k.......k112222333334443k66k4k",
+"..k5k........k112222333334444k4457k",
+".k5k.k......k1112222333334444kk.k57k",
+".kk.k5k.....k1112222333334444k...k57k",
+"....kk.....k11112222333334444k....k57k",
+"...........k1112k22223k33k444k.....k57k",
+"............kkk.k1222kk.kk.kkk......k7k",
+"................k12k..k4k..........kkk",
+"................k12k..k4k...............",
+"................k22k..k5k...............",
+"................k66k..k6k...............",
+"................k66k..k66k..............",
+"...............k1266k.k666k.............",
+"...............k11111kk1111k............",
+"................kkkkk.kkkkk............."
+]}
+};
+</script>
+<script>
+for(const name of (window.SHOW||Object.keys(SPRITES))){
+  const s=SPRITES[name],rows=s.rows,h=rows.length,w=Math.max(...rows.map(r=>r.length));
+  for(const mode of ["color","sil"]){
+    const c=document.createElement("canvas");c.width=w;c.height=h;
+    const g=c.getContext("2d");
+    rows.forEach((row,y)=>[...row].forEach((ch,x)=>{if(ch==="."||ch===" ")return;g.fillStyle=mode==="sil"?"#000":PAL[ch]||"#f0f";g.fillRect(x,y,1,1)}));
+    c.style.width=w*(window.ZOOM||10)+"px";
+    document.body.appendChild(c);
+  }
+}
+</script>
+</body></html>
