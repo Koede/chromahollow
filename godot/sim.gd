@@ -55,8 +55,15 @@ const DEAD_FRAMES := 70
 const TRAINING_PARRIES := 3     # clean parries before the color comes
 const QUIET_AFTER := 50         # frames from the third parry until the music stops
 const FLASH_AFTER := 110        # ... and until the red flash
-const PICKUP_FRAMES := 116      # kneeling to the axe and slinging it on her back
-const PICKUP_LIFT := 40         # the frame it leaves the ground
+const PICKUP_LIFT := 40         # the frame it leaves the ground (she kneels to it until then)
+# What follows is the baked clip iris_lift, one frame per tick: bake-gray.js reads these five lengths
+# from here and stretches the clip to fit, so the sim and the picture cannot drift apart.
+const PICKUP_RISE := 44         # she rises with it, till it is upright in both hands against her chest
+const PICKUP_HOLD := 156        # and keeps it so: looks at the blade, bows to the haft, two slow breaths (2.6 s)
+const PICKUP_SLING := 34        # it goes back over her shoulder
+const PICKUP_COMPOSE := 66      # the hand comes down, she breathes in and stands as she plays (1.1 s)
+const PICKUP_STOWED := PICKUP_LIFT + PICKUP_RISE + PICKUP_HOLD + PICKUP_SLING  # from here it is on her back
+const PICKUP_FRAMES := PICKUP_STOWED + PICKUP_COMPOSE  # then the player has her back
 # Once the quiet has passed, this close to the axe the game walks her to it. Farther than Sable ever
 # stands from her when it winds up (46, or 60 from a guard), so wherever she took the third parry
 # and stayed, she is near enough.
@@ -693,6 +700,8 @@ func _advance() -> void:
 			if p.t >= SHOVE_FRAMES:
 				p.enter("free")
 		"pickup":
+			# kneeling, the quiet moment with it, the sling and her composure are all this one state:
+			# nothing the player presses counts until it ends, and then she is theirs again
 			if p.t == PICKUP_LIFT:
 				axe_x = -1.0
 				events.append({"type": "lift"})

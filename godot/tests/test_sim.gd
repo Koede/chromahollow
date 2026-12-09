@@ -388,7 +388,7 @@ func gray_tests() -> void:
 	g.iris.x = g.axe_x - 40.0
 	run(g, 90)
 	var not_yet := g.iris.state == "free" and not g.led and not g.has_axe
-	run(g, 150)
+	run(g, Sim.LEAD_FRAMES + Sim.PICKUP_FRAMES)  # she is walked to it, and then it is the whole beat: kneel, hold, sling, composure
 	check("when the quiet has passed she kneels to the axe by herself and takes it",
 		not_yet and g.has_axe and g.axe_x < 0.0 and g.locked.x < 0.0)
 
@@ -1675,7 +1675,7 @@ func kneel_tests() -> void:
 		var flash := g.frame
 		var states := {}
 		var knelt := []
-		for i in 300:
+		for i in 120 + Sim.PICKUP_FRAMES:  # the quiet and the walk to it (under 115), then the whole pickup
 			g.step()
 			if g.led:
 				states[g.iris.state] = true
@@ -1759,7 +1759,7 @@ func kneel_tests() -> void:
 	g.step()
 	g._hurt(0, -1.0, Vector2(g.iris.x, g.iris.y - 20.0), "husk")  # knocked toward the axe
 	var ended := not g.led and g.iris.state == "hurt"
-	run(g, 220)
+	run(g, 220 + Sim.PICKUP_FRAMES)  # up again, walked there, and the whole pickup
 	check("a blow ends the lead, and once she is on her feet it takes her there after all", ended and g.has_axe)
 
 	# somewhere she cannot get to: she kneels where she is when the time is up
@@ -1810,6 +1810,52 @@ func bot_gets_past(g: Sim, x: float, limit: int) -> bool:
 		if g.iris.x > x:
 			return true
 	return false
+
+
+# The axe, beat by beat: she kneels, takes it, rises, keeps it a quiet while, slings it on her back,
+# regains her composure, and only then is the player's again.
+func pickup_tests() -> void:
+	var beats := [Sim.PICKUP_LIFT, Sim.PICKUP_RISE, Sim.PICKUP_HOLD, Sim.PICKUP_SLING, Sim.PICKUP_COMPOSE]
+	check("the pickup's beats add up: kneel, rise, hold, sling, composure",
+		Sim.PICKUP_STOWED == beats[0] + beats[1] + beats[2] + beats[3] and Sim.PICKUP_FRAMES == Sim.PICKUP_STOWED + beats[4])
+	check("... the held moment is a pause of two to three seconds, her composure about one second, and nothing is hurried",
+		Sim.PICKUP_HOLD >= 120 and Sim.PICKUP_HOLD <= 180 and Sim.PICKUP_COMPOSE >= 50 and Sim.PICKUP_COMPOSE <= 75
+		and Sim.PICKUP_RISE >= 30 and Sim.PICKUP_SLING >= 24)
+
+	var g := at_the_flash(-1)
+	var knelt := until_she_kneels(g, {}, 300)
+	var began: int = (knelt[2] - g.iris.t) if knelt.size() == 3 else -1  # the frame she went down on one knee (t counts from it)
+	var spot: float = g.iris.x
+	var everything := {"jump": true, "light": true, "heavy": true, "parry": true, "dodge": true, "left": true, "red": true}
+	var held := g.iris.state == "pickup"
+	var lifted := -1
+	var armed := -1
+	var on_ground_before_lift := true
+	var gone_after_lift := true
+	var steps := 0
+	# every key pressed all the way through: none of it counts until she is let go
+	while g.iris.state == "pickup" and steps < Sim.PICKUP_FRAMES + 20:
+		g.step(everything)
+		steps += 1
+		if saw(g, "lift"):
+			lifted = g.frame - began
+		if saw(g, "axe"):
+			armed = g.frame - began
+		if g.iris.state == "pickup":
+			held = held and g.iris.x == spot and g.iris.on_ground and not g.has_axe and g.iris.hp == Sim.MAX_HP
+			if lifted < 0:
+				on_ground_before_lift = on_ground_before_lift and g.axe_x >= 0.0
+			else:
+				gone_after_lift = gone_after_lift and g.axe_x < 0.0
+	check("she is held in place for the whole pickup, whatever is pressed, and the axe is hers only at the end", held and knelt.size() == 3)
+	check("the axe lies where it fell until PICKUP_LIFT frames after she kneels, and is off the ground from then on",
+		lifted == Sim.PICKUP_LIFT and on_ground_before_lift and gone_after_lift)
+	check("control comes back PICKUP_FRAMES after she knelt, on the frame the axe is hers",
+		armed == Sim.PICKUP_FRAMES and g.has_axe and g.iris.state == "free" and g.locked.x < 0.0)
+	# and it is really theirs: the next key she is given moves her
+	g.step({"right": true})
+	g.step({"right": true})
+	check("... and she goes forward the moment the player asks", g.iris.x > spot and g.iris.facing == 1)
 
 
 func bot_tests() -> void:
@@ -2000,6 +2046,7 @@ func _init() -> void:
 	hand_tests()
 	red_parry_tests()
 	kneel_tests()
+	pickup_tests()
 	bot_tests()
 	play("gray", 60 * 300, ["lantern", "music", "silence", "redflash", "axe", "court", "keeper_down", "spark"])
 	play("red", 60 * 400, ["herd_show", "lantern", "front", "bearer_down", "absorb", "red_returns", "seal_open", "herd_last", "exit"])
