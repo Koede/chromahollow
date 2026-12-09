@@ -53,6 +53,26 @@ const FAR_BANNER_POLE := Color("2f2f2f")
 const FAR_BANNER_RED := Color("e5453a")
 const FAR_BANNER_FADES := Vector2(2300.0, 2430.0)
 const FAR_BANNER_RISE := Vector2(2060.0, 2120.0)
+# Around the far banner, seen from the tower: the red bearer at the foot of its pole and three
+# others, close in council. They are the thieves of the other colors, and nothing more is told of
+# them; in this kingdom even they are seen in its red, each told by what its own color is beside the
+# others: the yellow the palest and warmest, the blue the darkest and coolest (a wine red leaning to
+# violet), the green, red's opposite, a red with the color gone out of it. Only the bearer is the
+# full red. When she has watched them a while (FAR_COUNCIL_LINGER frames with the banner in full
+# sight) the three turn and walk off, a step every FAR_COUNCIL_STEP frames, until they are behind
+# the far picture's own shapes (the mass left of the pole; past the post on the right, the block at
+# 741-752), which hide them: they are drawn behind the far picture. Each is [color, its sky-lit top,
+# x from the pole, rows facing the pole (X a pixel, D the dark of the face under the hood; right of
+# the pole it is mirrored), the legs in mid-stride, the steps it takes to be out of sight]. The red
+# one holds the pole.
+const FAR_COUNCIL_LINGER := 110
+const FAR_COUNCIL_STEP := 8
+const FAR_COUNCIL := [
+	["e5453a", "f08378", -4, [".XX.", "XXXX", "XXDX", "XXXX", "XXXX", "XXXX", "XXXX", "XXXX", "XX.X"], "XX.X", 0],
+	["8a5550", "a87470", -10, [".XX..", "XXXX.", "XXXXX", "XXXDX", "XXXXX", "XX.XX"], ".XXX.", 6],
+	["f0a59c", "fbd0c8", 7, [".X.", "XXX", "XXD", "XXX", "XXX", "X.X"], ".X.", 20],
+	["5a1a3c", "7d3458", 3, [".X.", "XXX", "XXD", "XXX", "XXX", "XXX", "XXX", "XXX", "X.X"], ".X.", 24],
+]
 
 # Shadows: the figure's own shape laid on the ground, every other pixel left out.
 # The picture is leaned over, so it is read once per art pixel (at the pixel's middle): the shadow's
@@ -232,6 +252,8 @@ var banner_view := 0.0        # how far it has risen to take in the whole banner
 var banner_room := 0.0        # the height of the tallest picture of the bearer and its banner
 var far_seen := -1            # frames since she first stood on the watch tower, or -1
 var far_top := -1.0           # the far banner's top on its layer's picture, or -1 until it is worked out
+var council_watch := 0        # frames she has had the far council fully in sight
+var council_feet := {}        # the skyline under each of the council, read from the far picture once
 var front_begun := false      # the fight at the front has begun, this time or an earlier one
 var one_jump := 55.0          # how high one jump takes her, and two
 var two_jumps := 98.0
@@ -393,6 +415,8 @@ func _begin(stage_name: String, at := "") -> void:
 	banner_view = 0.0
 	far_seen = -1
 	far_top = -1.0
+	council_watch = 0
+	council_feet = {}
 	front_begun = false
 	paused = false
 	blood_reach = 100000.0 if game.has_red else -1.0
@@ -600,6 +624,9 @@ func _run_clocks() -> void:
 		absorb += 1
 	if far_seen >= 0:
 		far_seen += 1
+	# once the three have begun to go they go on going, whether she watches or not
+	if council_watch >= FAR_COUNCIL_LINGER or _far_alpha() > 0.6:
+		council_watch += 1
 	if blood_reach >= 0.0 and blood_reach < 100000.0:
 		blood_reach += 5.0
 	if game.done:
@@ -1249,8 +1276,10 @@ func _paint_back(c: CanvasItem) -> void:
 	var sky: Dictionary = art.sky
 	c.draw_texture(_texture(sky.file),
 		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)))
+	_paint_far_council(c, true)
 	_layer_at(c, art.far)
 	_paint_far_banner(c)
+	_paint_far_council(c, false)
 	_layer_at(c, art.mid)
 	if stage == "gray":
 		# pale motes adrift in the moonlight, behind everything she touches
@@ -1316,6 +1345,58 @@ func _paint_far_banner(c: CanvasItem) -> void:
 	for width: int in [3, 4, 3, 2]:
 		c.draw_rect(Rect2(at.x + 1, at.y + row, width, 1), Color(FAR_BANNER_RED, alpha))
 		row += 1
+
+
+## The council around the far banner (see FAR_COUNCIL), under the banner's alpha, on the far
+## picture's skyline. behind: the three who leave, drawn before the far picture so that its rises
+## hide them as they walk off; otherwise the red one, drawn in front with its banner.
+func _paint_far_council(c: CanvasItem, behind: bool) -> void:
+	var alpha := _far_alpha()
+	if alpha <= 0.0:
+		return
+	var gone := council_watch - FAR_COUNCIL_LINGER
+	var slide := float(art.far.slide)
+	var off := Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide))
+	var rim := Color(FAR_BANNER_POLE, alpha)
+	for k in FAR_COUNCIL.size():
+		var who: Array = FAR_COUNCIL[k]
+		if (k > 0) != behind or (k > 0 and gone >= int(who[5]) * FAR_COUNCIL_STEP):
+			continue
+		var rows: Array = (who[3] as Array).duplicate()
+		var w := String(rows[0]).length()
+		var h := rows.size()
+		var x0 := FAR_BANNER_X + int(who[2])
+		if not council_feet.has(k):
+			# it stands on the lowest of the skyline under it, so no foot hangs over a dip
+			var low := 0.0
+			for i in w:
+				low = maxf(low, _far_skyline(x0 + i))
+			council_feet[k] = low
+		var feet: float = council_feet[k]
+		var mirror := int(who[2]) > 0
+		if k > 0 and gone >= 0:
+			# turned away from the pole, walking: a step every FAR_COUNCIL_STEP frames, legs crossing
+			mirror = not mirror
+			var step := gone / FAR_COUNCIL_STEP + 1
+			x0 += step if int(who[2]) > 0 else -step
+			if step % 2 == 1:
+				rows[h - 1] = who[4]
+		var fill := Color(String(who[0]), alpha)
+		var top := Color(String(who[1]), alpha)
+		for pass_ in 2:
+			for r in h:
+				var line := String(rows[r])
+				for i in w:
+					if line[i] == ".":
+						continue
+					var px := Vector2(x0 + (w - 1 - i if mirror else i), feet - h + r) + off
+					if pass_ == 0:
+						# a dark rim, which stops at the ground: nothing shows under the feet
+						c.draw_rect(Rect2(px.x - 1, px.y - 1, 3, minf(3.0, feet + off.y - px.y + 1.0)), rim)
+					else:
+						# the face is dark; the pixels open to the sky above take the lighter tint
+						var lit := r == 0 or String(rows[r - 1])[i] == "."
+						c.draw_rect(Rect2(px.x, px.y, 1, 1), rim if line[i] == "D" else top if lit else fill)
 
 
 ## Where the words a survivor let slip are hung: over the speaker while the speaker is in sight.
