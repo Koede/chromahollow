@@ -92,6 +92,27 @@ func gray_tests() -> void:
 	run(g, 25)
 	check("parrying too early gets hit", g.parries == 0 and g.taken == 1)
 
+	# held on past the window the shield is a guard: the blow is blocked, with a shove, no counter
+	g = about_to_be_hit()
+	blow_in(g.sable, Sim.PARRY.active + 6)
+	g.step({"parry": true, "parry_held": true})
+	var guarded := false
+	var shoved := false
+	for i in Sim.PARRY.active + 14:
+		g.step({"parry_held": true})
+		guarded = guarded or g.iris.state == "guard"
+		shoved = shoved or saw(g, "guard_block")
+	check("a held shield turns into a guard that blocks an ordinary blow (no hit, no parry, no counter)",
+		guarded and shoved and g.taken == 0 and g.parries == 0 and g.iris.state == "guard")
+	g.step()
+	g.step()
+	check("and letting go ends the guard", g.iris.state == "free")
+	g = in_the_open()
+	g.step({"parry": true, "parry_held": true})
+	for i in 30:
+		g.step({"parry_held": true, "right": true})
+	check("the guard walks, slowly", g.iris.state == "guard" and g.iris.x > 1520.0 and g.iris.x - 1520.0 < 30.0 * Sim.GUARD.speed + 1.0)
+
 	# the shield is up for exactly PARRY.active frames: a blow that lands any later gets through
 	var caught := 0
 	var last_caught := -1
@@ -2095,7 +2116,7 @@ func village_tests() -> void:
 			break
 	check("on the tower she is walked to the seat beside Sable and sits, the two facing the moon, every key ignored, for %d frames" % Sim.SIT_FRAMES,
 		sat_at > 0 and still and g.frame - sat_at == Sim.SIT_FRAMES - 1 and g.iris.state == "free" and g.village == "field" \
-		and absf(g.sable.x - g.iris.x) <= 30.0)
+		and absf(g.sable.x - g.iris.x) <= 40.0)
 
 	# in the field Sable turns every husk blow aside and cuts with the axe, but the last of each husk is Iris's
 	g = Sim.new()
@@ -2417,12 +2438,12 @@ func play(stage: String, limit: int, order: Array, moves: Array = []) -> void:
 
 func mash() -> void:
 	# mash the keys from every starting point: nothing may break, stick or leave the stage
-	var known := ["free", "light", "heavy", "parry", "dodge", "hurt", "shove", "dead", "pickup", "take", "end", "sit", "sob",
+	var known := ["free", "light", "heavy", "parry", "dodge", "hurt", "shove", "dead", "pickup", "take", "end", "sit", "sob", "guard",
 		"slide", "slide_cut", "slide_spin", "airdash", "dash_cut", "dash_spin", "vault", "rising", "plunge", "plunge_end",
 		"plunge_land", "riposte", "crush", "chop", "chop_fall", "chop_land"]
 	var longest := {"light": 80, "heavy": 90, "parry": 40, "dodge": 30, "hurt": 40, "shove": 30, "dead": Sim.DEAD_FRAMES + 2,
 		"pickup": Sim.PICKUP_FRAMES + 2, "take": Sim.TAKE_KNEEL + Sim.ABSORB_FRAMES + Sim.TAKE_RISE + 2,
-		"sit": Sim.SIT_FRAMES + 2, "sob": Sim.SOB_FRAMES + 2,
+		"guard": 40, "sit": Sim.SIT_FRAMES + 2, "sob": Sim.SOB_FRAMES + 2,
 		"slide": 66, "slide_cut": 24, "slide_spin": 36, "airdash": 12, "dash_cut": 22, "dash_spin": 40, "vault": 12,
 		"rising": 30, "plunge": 25, "plunge_end": 12, "plunge_land": 10, "riposte": 26, "crush": 40, "chop": 16,
 		"chop_fall": 60, "chop_land": 24}

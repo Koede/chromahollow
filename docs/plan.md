@@ -112,7 +112,7 @@ Every blow that can be parried has the same cue: a glint on the weapon, or the b
 | Beat | In the game |
 |---|---|
 | Look | Gray Hollow's own level, with nobody in it and its title ("GRAY HOLLOW", the stage's own name) again. Everything is gray except small red accents: roofs and doors, the bell tower's frayed rope and a torn flag on its peak, washing across the lanes between houses, small flowers along the grass and berries on the last tree. They are an overlay baked from `level.json`'s geometry (`bake-home.js`), so a longer village needs a re-bake and no other change |
-| Walk | She starts at the village edge on the spark's side (at `level.spark`) with the axe, the red eye and the scarf stripe, and walks left. One lantern (the court's), no foes, nobody can hurt her; the pit still costs one hit |
+| Walk | She starts where the spark was, the far right end of Gray Hollow (at `level.spark`) with the axe, the red eye and the scarf stripe, and walks left. One lantern (the court's), no foes, nobody can hurt her; the pit still costs one hit |
 | End | She stops beside the red cloth tied to the yard's fence post nearest where Sable fell (`level.sable`). The cloth moves in the wind. Nothing is said for about 7 s, then the dark and the last card: "RED HAS COME BACK", begin again |
 
 Also in: five health marks with the three-parry mend counter under them, lanterns as return points (each lights as she passes it), the eye as stance readout (gray, black with the axe out, white behind the shield, red), a pause card that lists what she can do so far, controller buttons with the right stick's up-flick for red and its click for gray, F2 (or the left bumper on the pause card) to mark red blows with a shape, a plate behind the stage titles, shadows that stop at the edge of what they lie on, and a parry that holds the picture on the blow meeting the shield.
@@ -129,7 +129,7 @@ village-sable, red-home, red-boss, cloth-flow, tower-title and axe-hold are merg
 
 - The banner bearer: red-home painted it pale rose in the ramp, red-boss fully red. The table says fully red, the brightest and most saturated red, so red-boss's bearer stands, and red-home's pale rose banner (and the pale far banner) is dropped. The far banner is the bearer's own red with a dark rim, under red-boss's council.
 - The bearer's and keeper's health: red-home kept the old numbers (44, 24), the moves build re-tuned them (76, 36) so a string of blows in one reel still needs the right parries. The moves build's numbers stand, with red-home's `owed` second blow added.
-- The cloth the red leaves: the bearer's whole body and cloth go gray (red-boss), not a dull rose cloth (red-home).
+- The cloth the red leaves: the bearer's body goes gray and the cloth near-black (red-boss), not a dull rose cloth (red-home).
 - The walk home's red accents sit on the longer village, since it reads positions from `level.json`.
 - The moves' tests assumed the old field (flat, 600 to 1080). The village has houses there now, so they run on `flat()`, a cleared copy, and use the village's wall and tower indices.
 
@@ -187,7 +187,7 @@ Your decisions are built as written. Everything below is something I had to choo
 
 - Lighting from the scene: light comes from the moon or the sun, and from a lit lantern when she stands near one. That is all.
 - Sound is generated placeholder. Nobody has listened to it.
-- No person has played any stage, and no controller has been tried. A bot finishes all three stages (about a minute each, the walk home seven seconds) and 217 checks pass (rules, the bot's run of each stage, and random key-mashing), but every number is a first guess.
+- No person has played any stage, and no controller has been tried. A bot finishes all three stages (about a minute and a quarter each, the walk home seven seconds) and 217 checks pass (rules, the bot's run of each stage, and random key-mashing), but every number is a first guess.
 - After a parry's hold, the attacker still snaps to its rest pose.
 - The other three colors, mixing, the map between worlds, the hub, the companion.
 
@@ -203,7 +203,7 @@ Decided so far, from your picks. Nothing here is built yet.
 - **Power:** a blue parry briefly freezes the attacker (a longer stagger for her counters), and the blue stance turns water into ice platforms for a few seconds. Right stick left on a controller, I on the keyboard.
 - **Survivors:** two. The last bell-ringer, still ringing the hours for no one, and a ferryman who still rows the flooded streets.
 - **Look:** monochrome blue, as the Red Kingdom is monochrome red (everything, Iris included, in a blue ramp from near-black deep to pale foam; the weeping keeper the brightest, most saturated blue), plus moving light on the water: caustics and drifting reflections on the walls, drawn as dithered patterns, not glow.
-- **The route:** a map that is the player's choice, built so more colors fit later. The ride to the blue kingdom is by the ferryman, who comes to the lake the starting village is built on, to the village's left. So Gray Hollow's village needs a lake on its left side, with a jetty. (Not built; the village is being lengthened right now.)
+- **The route:** a map that is the player's choice, built so more colors fit later. The ride to the blue kingdom is by the ferryman, who comes to the lake the starting village is built on, to the village's left. So Gray Hollow's village needs a lake on its left side, with a jetty. (Built: the village is lengthened, with the lake at [0, 96] and the jetty at [40, 96].)
 - **Length:** longer, about 2 to 3 minutes: several flooded rooms and a bell puzzle before the boss, since the water rules need room to teach.
 - **Teaching the blue:** by the bell-ringer. They show it without words: ring a bell, the water drops, a puddle freezes under a step; then she tries it at the first flooded gap. A prompt only if she is plainly stuck.
 
@@ -220,6 +220,6 @@ Decided so far, from your picks. Nothing here is built yet.
 - Can the war beasts be spared? The beast keeper raised them. Right now they can only be killed, and the way out waits for the last one.
 - Should white's shield slash strike, and should the hop be able to cancel the axe?
 - Leaping off the top of the tall palisade in the Red Kingdom with a double jump can still carry her into the pit beyond it (plain jumps and wall kicks over it come down short). The new moves will change every arc, so the layout waits for them.
-- The launcher has no target in the Red Kingdom yet, and neither stage has a gap to slide under. The bell tower no longer needs the cling, so the village (being lengthened) has to teach it. Eight rules of the moves are not pinned by a test. The sword snaps at the end of the air dash. Pad input for the aim, the slide and the dash has not been tried.
+- The launcher has no target in the Red Kingdom yet, and neither stage has a gap to slide under. The village is lengthened and teaches the cling (the tower wall is 118 px against a two-jump reach of about 98). Eight rules of the moves are not pinned by a test. The sword snaps at the end of the air dash. Pad input for the aim, the slide and the dash has not been tried.
 - Something to find off the main path in Gray Hollow. The kennel is the only such thing so far.
 - The hidden eye, the release mechanic, the keep-the-color ending.

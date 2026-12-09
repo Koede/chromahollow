@@ -59,7 +59,8 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance"]
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
-const STAGE_TITLE := {"gray": ["CHROMA HOLLOW", "GRAY HOLLOW"], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""]}
+const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
+const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -335,6 +336,7 @@ var over: Layer
 
 
 func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	atlas = JSON.parse_string(FileAccess.get_file_as_string("res://art/atlas.json"))
 	bone = Color(String(atlas.colors.bone))
 	ink = Color(String(atlas.colors.ink))
@@ -511,6 +513,12 @@ func _begin(stage_name: String, at := "") -> void:
 	_redraw()
 
 
+func _notification(what: int) -> void:
+	# tabbed out: the game waits (not on the last card, where there is nothing to wait for)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game != null and not _last_card():
+		paused = true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var code: Key = event.physical_keycode
@@ -576,6 +584,16 @@ func _hold_to_restart() -> void:
 		if hold_r >= HOLD_TO_RESTART:
 			_begin(stage)
 			hold_r = -1  # and nothing more until it is let go
+
+
+## The shield key is down: past the parry's window the shield turns into a guard.
+func _held_parry() -> bool:
+	if Input.is_physical_key_pressed(KEY_L) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		return true
+	for id in Input.get_connected_joypads():
+		if Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_SHOULDER):
+			return true
+	return false
 
 
 func _held(dir: int) -> bool:
@@ -653,6 +671,9 @@ func _physics_process(_delta: float) -> void:
 	# before anything that returns early: a flick made while the picture is held on a hit is kept,
 	# as a key pressed then is
 	_read_wheel()
+	for s in [tune, wind, field]:
+		if s != null:
+			s.stream_paused = paused
 	if paused:
 		_redraw()
 		return
@@ -677,6 +698,7 @@ func _physics_process(_delta: float) -> void:
 	input["up"] = _held_v(-1)
 	input["down"] = _held_v(1)
 	input["aim"] = _aim()
+	input["parry_held"] = _held_parry()
 	if bot != null:
 		input = bot.decide(game)  # its own up and down pass straight through; it sends no aim
 	var was_led := game.led
@@ -910,6 +932,11 @@ func _react() -> void:
 					stuck["bolts"] = int(stuck.get("bolts", 0)) + 1
 				elif e.by == "sable" and game.training == "on":
 					stuck["yard"] = int(stuck.get("yard", 0)) + 1
+			"guard_block":
+				_fx("fx_parry", e.pos)
+				shake = maxi(shake, 3)
+				_play("glance", 0.7)
+				_dust(e.pos, 3, Vector2(-p.facing * 0.5, -0.3), 0.4, Color(bone, 0.6), 0.05, 12)
 			"block":
 				_fx("fx_hurt", e.pos)
 				shake = maxi(shake, 6)
@@ -986,6 +1013,10 @@ func _react() -> void:
 				if e.air and not e.wall:
 					tuck_t = 0
 				_play("jump", 1.25 if e.wall else 1.0)
+				if e.wall:
+					_dust(Vector2(p.x - p.facing * 4.0, p.y - 6.0), 3, Vector2(p.facing * 0.5, -0.2), 0.3, Color(bone, 0.5), 0.04, 14)
+				elif not e.air and p.on_ground:
+					_dust(Vector2(p.x, p.y - 1.0), 2, Vector2(0.0, -0.3), 0.5, Color(bone, 0.5), 0.06, 12, p.y - 1.0)
 				used["double" if e.air and not e.wall else ("cling" if e.wall else "jump")] = true
 				if not e.air and not e.wall:
 					# a jump from the ground: watch whether a wall sends it back (see _leap_ended)
@@ -995,6 +1026,7 @@ func _react() -> void:
 					_play("land")  # (those two landings have sounds of their own)
 				if p.state == "free":
 					land_t = 12
+					_dust(Vector2(p.x, p.y - 1.0), 4, Vector2(0.0, -0.5), 0.8, Color(bone, 0.6), 0.06, 16, p.y - 1.0)
 				_leap_ended()
 			"dodge":
 				_play("dodge")
@@ -1506,6 +1538,8 @@ func _iris_pose() -> Array:
 			return [pre + ("heavy" if p.swap > 0 else "heavy_link"), p.t]
 		"parry":
 			return [pre + "parry", p.t]
+		"guard":
+			return [pre + "parry", int(Sim.PARRY.active) - 3]
 		"dodge":
 			return [pre + ("dodge_fwd" if p.dodge_dir == p.facing else "dodge_back"), p.t]
 		"hurt", "shove":
@@ -1558,7 +1592,7 @@ func _iris_pose() -> Array:
 	if land_t > 0:
 		return [pre + "land", 12 - land_t]
 	# a held direction, or real speed: the drift left over from a ground move is not a run
-	if p.state == "free" and (absf(p.vx) > 1.0 or (p.want != 0 and absf(p.vx) > 0.3)):
+	if p.state == "free" and ((absf(p.vx) > 1.0 and (p.want != 0 or signf(p.vx) == float(p.facing))) or (p.want != 0 and absf(p.vx) > 0.3)):
 		return [pre + "run", int(run_dist / RUN_SPEED) % 112]
 	return [pre + "idle", tick % 131]
 
@@ -2048,10 +2082,11 @@ func _paint_far_council(c: CanvasItem, behind: bool) -> void:
 ## Once the speaker is out of sight they slide up into the band under the top of the screen, out
 ## of the way of whatever she is fighting at the edge (a beast's tell must stay readable).
 func _said_at() -> Vector2i:
+	# Always in the band under the top of the screen, where trees and beasts do not cross it, over
+	# the speaker's column but kept six art pixels from both edges.
 	var at := _screen(said.x, said.y)
-	var off := maxf(12.0 - at.x, at.x - (VIEW.x - 12.0))
-	var up := clampf(off / 40.0, 0.0, 1.0)
-	return Vector2i(int(at.x), roundi(lerpf(clampf(at.y, 18.0, 140.0), 22.0, up)))
+	var half := _words_width(String(said.text), 1) / 2 + 6
+	return Vector2i(clampi(int(at.x), half, int(VIEW.x) - half), 22)
 
 
 ## How strongly the far banner shows now: 0 before she has been on the tower, away from it, or once
@@ -2348,9 +2383,19 @@ func _paint_over(c: CanvasItem) -> void:
 			* clampf((250 - end_t) / 60.0, 0.0, 1.0)
 		var at := _said_at()
 		_words_at(c, said.text, at.x, at.y, bone, 1, fade)
+	if game.iris.state == "sob":
+		# the edges close in while she weeps: nothing near her, so the eye is held on her
+		var vt := smoothstep(0.0, 40.0, float(game.iris.t)) * (1.0 - smoothstep(float(Sim.SOB.down) + float(Sim.SOB.weep) - 20.0, float(Sim.SOB.down) + float(Sim.SOB.weep), float(game.iris.t)))
+		for i in 6:
+			var w := 6.0 + i * 9.0
+			var a := 0.16 * vt * (6 - i) / 6.0
+			c.draw_rect(Rect2(0, 0, w, VIEW.y), Color(ink, a))
+			c.draw_rect(Rect2(VIEW.x - w, 0, w, VIEW.y), Color(ink, a))
+			c.draw_rect(Rect2(0, 0, VIEW.x, w * 0.5), Color(ink, a))
+			c.draw_rect(Rect2(0, VIEW.y - w * 0.5, VIEW.x, w * 0.5), Color(ink, a))
 	_paint_moon_title(c)
 	# while the restart bar is filling, the rows it uses are its own: no title under it
-	if title_t > 0 and hold_r <= 8:
+	if title_t > 0 and hold_r <= 8 and not paused:
 		var fade := clampf(title_t / 70.0, 0.0, 1.0) * clampf((320 - title_t) / 40.0, 0.0, 1.0)
 		# Along the bottom, under her feet: she never passes in front of it. Once she climbs, that
 		# strip is no longer bare ground but house fronts and lit windows, so the words stand on
@@ -2399,7 +2444,7 @@ func _paint_moon_title(c: CanvasItem) -> void:
 	if shown <= 0.0:
 		return
 	var at := Vector2(MOON.x - roundf(eye_cam.x * float(art.sky.slide)), MOON.y - roundf(eye_cam.y * 0.1))
-	var words := String(STAGE_TITLE[stage][0]).split(" ")
+	var words := GAME_NAME.split(" ")
 	var top := roundi(at.y - (words.size() * 14 + (words.size() - 1) * 6) / 2.0)
 	for i in words.size():
 		_words_at(c, words[i], roundi(at.x), top + i * 20, ink, 2, shown, Color(ink, 0.0))
@@ -2418,6 +2463,7 @@ func _paint_pause(c: CanvasItem) -> void:
 		[NAMES.up[k] + "+" + NAMES.light[k], "RISING CUT" if stage == "red" else "RISING CUT, LIFTS SMALL FOES"],
 		[NAMES.down[k] + "+" + NAMES.light[k], "IN THE AIR, A PLUNGING CUT"],
 		[NAMES.parry[k], "SHIELD, THEN %s ANSWERS" % answer],
+		["HOLD " + NAMES.parry[k], "GUARD: SLOW, NO ANSWER"],
 		[NAMES.dodge[k], "HOP BACK, SLIDE, AIR DASH"]]
 	if game.has_axe:
 		rows.append([NAMES.heavy[k], "THE AXE, IN THE AIR A CHOP"])
@@ -2428,7 +2474,7 @@ func _paint_pause(c: CanvasItem) -> void:
 	elif game.has_red:
 		rows.append([NAMES.red[k], "RED, AND BACK TO GRAY"])
 	# the more rows, the closer they sit: ten still end (at 122) above GO ON
-	var gap := 11 if rows.size() <= 7 else (10 if rows.size() == 8 else 9)
+	var gap := 11 if rows.size() <= 8 else (10 if rows.size() == 9 else (9 if rows.size() == 10 else 8))
 	var y := 34
 	for r: Array in rows:
 		var w := _words_width(r[0], 1)
@@ -2439,8 +2485,17 @@ func _paint_pause(c: CanvasItem) -> void:
 	_words(c, "HOLD %s  BEGIN THIS STAGE AGAIN" % ("BACK" if on_pad else "R"), 138, bone, 1, 0.6)
 	if hold_r > 8:
 		return  # the restart bar is filling: it takes the two rows below
-	_words(c, "F11  FULL SCREEN", 150, bone, 1, 0.6)
-	_words(c, "%s  SHAPES ON COLORED BLOWS: %s" % [NAMES.shapes[k], "ON" if shapes else "OFF"], 162, bone, 1, 0.6)
+	var low: Array[String] = []
+	if not on_pad:
+		low.append("F11  FULL SCREEN")
+		low.append("MOUSE  LEFT STRIKES, RIGHT SHIELDS")
+	# the shapes only matter once a colored blow can come
+	if stage == "red" or game.has_red:
+		low.append("%s  SHAPES ON COLORED BLOWS: %s" % [NAMES.shapes[k], "ON" if shapes else "OFF"])
+	var ly := 150
+	for line in low:
+		_words(c, line, ly, bone, 1, 0.6)
+		ly += 11
 
 
 ## Sable teaches by doing, and the game adds no words. Only if Sable has put her down twice in
@@ -2646,6 +2701,7 @@ func _paint_end_gray(c: CanvasItem) -> void:
 		c.draw_rect(Rect2(s.x - 1, s.y - 1, 1, 1), Color("ff9088"))
 	if end_t > 300:
 		_words(c, "GRAY HOLLOW", 58, bone, 2, clampf((end_t - 300) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
+		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
 
 
 func _paint_end_red(c: CanvasItem) -> void:
@@ -2655,6 +2711,7 @@ func _paint_end_red(c: CanvasItem) -> void:
 	_paint_eye(c)
 	if end_t > 250:
 		_words(c, "THE RED KINGDOM", 58, bone, 2, clampf((end_t - 250) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
+		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
 
 
 ## The walk home ends with nothing said: she has stopped beside the red cloth, and the cloth moves in
@@ -2663,9 +2720,9 @@ func _paint_end_home(c: CanvasItem) -> void:
 	if end_t > HOME_QUIET:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, clampf((end_t - HOME_QUIET) / 170.0, 0.0, 1.0)))
 	if end_t > HOME_QUIET + 60:
-		_words(c, "RED HAS COME BACK", 84, RED, 1, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
+		_words(c, "RED HAS COME BACK", 80, RED, 2, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
 	if end_t > HOME_CARD:
-		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.5 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
+		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
 
 
 func _paint_eye(c: CanvasItem) -> void:
