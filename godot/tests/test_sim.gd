@@ -2001,9 +2001,10 @@ func home_tests() -> void:
 	var alive := 0
 	for f: Sim.Foe in g.foes:
 		alive += 0 if f.state == "gone" or f.state == "dead" else 1
-	check("the walk home: Gray Hollow's level with nobody in it, one lantern; she comes in at the village edge on the spark's side with the axe and the red (x %.0f)" % g.iris.x,
+	check("the walk home: Gray Hollow's level with nobody in it, one lantern; she comes in on the spark's side, past the yard and the court, with the axe and the red (x %.0f)" % g.iris.x,
 		alive == 0 and g.lanterns.size() == 1 and absf(g.iris.x - float(lv.spark)) < 1.0 and g.has_axe and g.has_red and g.stripes == 1 and g.iris.facing == -1)
-	check("... and the cloth is tied where Sable fell, in the yard (x %.0f)" % g.home_x, g.home_x >= float(lv.yard[0]) and g.home_x <= float(lv.yard[1]))
+	check("... and she walks all the way back through the village, to the cloth now tied on the tower she once sat on with Sable (x %.0f)" % g.home_x,
+		g.home_x >= float(lv.race.seat[0]) - 1.0 and g.home_x <= float(lv.race.seat[0]) + 1.0 and g.home_x < float(lv.yard[0]))
 	seed(77)
 	var hurt := false
 	for i in 3000:
@@ -2014,13 +2015,18 @@ func home_tests() -> void:
 	check("... mashing keys on the walk home never hurts her", not hurt)
 	check("... and she comes in red-eyed (the red stance), as the Red Kingdom left her", Sim.new("home").iris.stance == "red")
 	# a jump that carries her over the whole stop band: she is not left on the far side. Walking back
-	# into the band ends the walk beside the cloth.
+	# into the band ends the walk beside the cloth. The cloth is on the tower now, past a wall only a
+	# wall-cling clears, so the bot's own climb stands in for the press of a plain key.
 	g = Sim.new("home")
 	g.iris.x = g.home_x - 50.0
 	g.iris.y = g.stand_y(g.iris.x)
 	g.iris.facing = 1
+	var climber := Bot.new()
 	run(g, 3, {})
-	run(g, 400, {"right": true})
+	for i in 400:
+		if g.done:
+			break
+		g.step(climber.decide(g))
 	check("... and from beyond the cloth, walking back to it ends the walk too (x %.0f, cloth %.0f)" % [g.iris.x, g.home_x],
 		g.done and absf(g.iris.x - g.home_x) <= Sim.HOME_STOP + 1.0)
 	g = Sim.new("home")

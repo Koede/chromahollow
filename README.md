@@ -23,7 +23,7 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 
 ## What is here
 
-Two stages and a short walk home, played one after the other. A perfect run of each stage takes about a minute and a half. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
+Two stages and a short walk home, played one after the other. A perfect run of each of the first two stages takes about a minute and a quarter; the walk home, about fifteen seconds. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
 
 Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside. The bell keeper (worn down) and the planted banner bearer always follow their first blow with a second, parried or not.
 
@@ -51,7 +51,7 @@ The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, bac
 
 ### The walk home
 
-A short walk back into Gray Hollow, still gray except for small red accents: roofs and doors, the bell tower's rope and a torn flag on it, washing across the lanes, flowers in the grass, berries on the last tree. She comes in where the spark was, at the far right end of Gray Hollow, and walks left to the yard, where a red cloth is tied where Sable fell. No fighting, no words: she stops, the cloth moves in the wind, and the last card comes.
+A short walk back into Gray Hollow, still gray except for small red accents: roofs and doors, the bell tower's rope and a torn flag on it, washing across the lanes, flowers in the grass, berries on the last tree. She comes in where the spark was, at the far right end of Gray Hollow, and walks left the whole way home: past the yard, the ruins and the court, then up the village itself (its roofs, and the bell tower, climbed the same way she once wall-clung it with Sable) to a red cloth now tied on the tower, where they once sat. No fighting, no words: she stops, the cloth moves in the wind, and the last card comes.
 
 Five hits of health; every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
 

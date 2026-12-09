@@ -487,10 +487,13 @@ func _setup_gray(lv: Dictionary) -> void:
 	keeper.hi = lv.arena[1] - 16.0
 
 
-## The walk home: Gray Hollow's own level, with nobody in it. She comes in from the village edge
-## on the spark's side with everything the Red Kingdom gave her, and walks left to the yard, to the
-## red cloth tied where Sable fell. One lantern (the court's, nearest the way she came in). Where
-## things are comes from the level file only, so a longer village needs nothing changed here.
+## The walk home: Gray Hollow's own level, with nobody in it. She comes in from the spark, on the
+## far side of the yard and the court, and walks left the whole way back through the village
+## itself (its roofs, the bell tower's frayed rope and torn flag) to the red cloth, now tied on
+## the tower she once sat on with Sable, so the village she passes is the one that gets its red
+## back, not just the yard. One lantern (the court's, nearest the way she came in). Where things
+## are comes from the level file only, so a longer village needs nothing changed here but a
+## matching move of the cloth's own tie-point in bake-home.js.
 func _setup_home(lv: Dictionary) -> void:
 	has_axe = true
 	has_red = true
@@ -500,7 +503,7 @@ func _setup_home(lv: Dictionary) -> void:
 	lantern_y = [stand_y(float(lanterns[0]))]
 	lit = 0
 	spark_x = lv.spark
-	home_x = float(lv.sable)
+	home_x = mate_seat()
 	iris.x = spark_x
 	iris.y = stand_y(iris.x)
 	iris.facing = -1
@@ -611,10 +614,11 @@ func skip_to(beat: String) -> void:
 		f.y = stand_y(f.home) if f.state != "dead" else f.y
 		f.vy = 0.0
 	if stage == "home":
-		# "yard": the last few steps; "court": halfway
+		# "court": near the way she came in; "yard": well along, in the yard, with the climb to
+		# the tower and the village still ahead of her
 		var lv := level(stage)
 		if beat == "yard":
-			iris.x = home_x + 80.0
+			iris.x = float(lv.yard[0]) + 80.0
 		elif beat == "court":
 			iris.x = float(lv.arena[0]) + 20.0
 		iris.y = stand_y(iris.x)
