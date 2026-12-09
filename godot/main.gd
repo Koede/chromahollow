@@ -936,9 +936,9 @@ func _follow() -> void:
 			"sag": randf_range(3.0, 9.0)})
 
 
-## Where the red is in the fallen bearer's banner, measured from the bearer's feet in its
-## picture: read from the picture itself, so that the red is seen to leave the cloth and nothing
-## else. Empty if the picture cannot be read (_cloth_point() then makes do with a box).
+## Where the red is in the fallen bearer, measured from the bearer's feet in its picture: read
+## from the picture itself, so that the red is seen to leave the body and the cloth, and nothing
+## else (not the pale spearhead or eye). Empty if the picture cannot be read (_cloth_point() then makes do with a box).
 func _cloth_points() -> Array:
 	var out := []
 	var d: Dictionary = atlas.clips["bearer_die"]
@@ -955,7 +955,7 @@ func _cloth_points() -> Array:
 		for x in int(d.fw):
 			var px := img.get_pixel(left + x, top + y)
 			var at := Vector2(x - float(d.ox), y - float(d.oy))
-			# red, and not the bearer's own red eye
+			# red, and not the bearer's eye
 			if px.a > 0.5 and px.r > 0.3 and px.r > px.g * 1.6 and at.distance_to(eye) > 3.0:
 				out.append(at)
 	return out
@@ -1090,7 +1090,8 @@ func _foe_pose(f: Sim.Foe) -> Array:
 				"thrust_windup", "thrust", "thrust_recover", "sweep_windup", "sweep", "sweep_recover", "again", "stagger", "plant":
 					return ["bearer_" + f.state, f.t]
 				"dead":
-					# once the red has left it, the cloth is gray
+					# once the red has begun to leave, the gray bearer lies under the red one that is
+					# thinning away (_paint_fading): body and cloth alike
 					return ["bearerg_die" if absorb >= 0 or game.has_red else "bearer_die", f.t]
 			return _loop("bearer_walk") if f.moving else _loop("bearer_rest")
 	var k := f.kind + "_"
@@ -1482,7 +1483,8 @@ func _paint_hero(c: CanvasItem) -> void:
 		_sprite(c, "bolt", 0, _screen(b.x, b.y), 1 if b.vx > 0.0 else -1, 1 if b.vx > 0.0 else -1)
 
 
-## The bearer's banner while the red is leaving it: the red cloth, thinning, over the gray one.
+## The bearer while the red is leaving it: the bearer is the red's thief and wholly red, so the
+## whole red picture (body, pole and cloth) thins away over the whole gray one beneath.
 func _paint_fading(c: CanvasItem) -> void:
 	if stage != "red" or absorb < 0 or game.has_red:
 		return
