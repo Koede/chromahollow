@@ -1,24 +1,34 @@
 {
   "note": "Gray Hollow. Distances are art pixels; the screen shows 320 x 180 and the ground line is y = 150. docs/studio/tools/bake-gray.js paints the stage from this same file, so the picture and the collisions always agree.",
-  "width": 2560,
+  "width": 2970,
   "ground": 150,
   "top": -200,
   "solids": [
-    [78, 104, 72, "house"],
-    [128, 90, 12, "chimney"],
-    [176, 58, 74, "house"],
-    [292, -60, 44, "tower"],
-    [336, 40, 90, "house"],
-    [470, 97, 60, "house"],
-    [1640, 104, 22, "wall"]
+    [100, 104, 64, "house"],
+    [140, 92, 12, "chimney"],
+    [190, 82, 58, "house"],
+    [276, 56, 62, "house"],
+    [366, -22, 64, "house"],
+    [500, 0, 74, "house"],
+    [616, -118, 44, "tower"],
+    [660, -18, 90, "house"],
+    [794, 39, 60, "house"],
+    [900, 92, 56, "house"],
+    [2050, 104, 22, "wall"]
   ],
-  "platforms": [[1560, 116, 48], [1736, 112, 52], [1820, 84, 54], [1906, 112, 48]],
-  "pits": [[1460, 1540]],
-  "lanterns": [44, 600, 1070, 1410, 2030],
-  "husks": [730, 890, 1590, 1720, 1880],
-  "yard": [1080, 1380],
-  "sable": 1290,
-  "arena": [2040, 2380],
-  "keeper": 2270,
-  "spark": 2452
+  "platforms": [[1970, 116, 48], [2146, 112, 52], [2230, 84, 54], [2316, 112, 48]],
+  "pits": [[1870, 1950]],
+  "lanterns": [44, 1010, 1480, 1820, 2440],
+  "husks": [1140, 1300, 2000, 2130, 2290],
+  "yard": [1490, 1790],
+  "sable": 1700,
+  "race": {
+    "note": "Sable in the village. He starts beside Iris and runs the roofs ahead of her, stopping past each hard spot to look back until Iris has made it too: past the first jumps, past the double jump, and on the bell tower, where he sits. stops: [x, the top of the roof it is on]. seat: where Sable sits on the tower, and where Iris sits beside him.",
+    "start": 84,
+    "stops": [[236, 82], [404, -22]],
+    "seat": [652, 626]
+  },
+  "arena": [2450, 2790],
+  "keeper": 2680,
+  "spark": 2862
 }
