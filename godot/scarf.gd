@@ -74,14 +74,10 @@ func step(neck: Vector2, v: Vector2, f: int, back: float, floor_y: float, aloft:
 	tm += 1
 	last = neck
 	if f != face:
-		# a turn: the cloth stays where it is in the world and the chain is read from the other
-		# side, which is the same angles the other way round. The bounds loosen for a moment so it
-		# swings round behind her instead of jumping.
+		# a turn: the chain is mirrored about her body in one step, so the cloth keeps its place
+		# behind her instead of swinging round the front; the tick cap then eases it into the new air
 		face = f
-		for i in SEGS:
-			ang[i] = -ang[i]
-			spin[i] = -spin[i]
-		turning = 16
+		turning = 0
 	sv += (v - sv) * 0.5
 	var breeze := 0.42 + 0.22 * sin(tm / 41.0) + 0.12 * sin(tm / 13.7)
 	air.append(Vector2(-breeze - sv.x * face, -sv.y))
@@ -100,6 +96,7 @@ func step(neck: Vector2, v: Vector2, f: int, back: float, floor_y: float, aloft:
 		turning -= 1
 	var floor_at := floor_y - 5.0
 	var p := neck
+	var lying := 0.0
 	pts[0] = neck
 	for i in SEGS:
 		var u := i / float(SEGS - 1)
@@ -130,6 +127,12 @@ func step(neck: Vector2, v: Vector2, f: int, back: float, floor_y: float, aloft:
 		spin[i] = clampf(spin[i], -SLEW, SLEW)
 		if p.y + cos(ang[i]) * SEG_LEN > floor_at:
 			var need := acos(clampf((floor_at - p.y) / SEG_LEN, -1.0, 1.0))
+			# cloth on the floor never lies as a ruler: each length on it lifts a little more, the
+			# more so when she is still, so it rests in a droop or an S
+			var curl := 0.4 + 0.6 * (1.0 - clampf(sv.length() / 1.2, 0.0, 1.0))
+			if i > 0:
+				need += curl * (0.34 + 0.07 * minf(lying, 4.0))
+				lying += 1.0
 			ang[i] = minf(hi, maxf(ang[i], need))
 			spin[i] = 0.0
 		var q := Vector2(p.x - sin(ang[i]) * face * SEG_LEN, minf(floor_at, p.y + cos(ang[i]) * SEG_LEN))

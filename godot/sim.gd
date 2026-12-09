@@ -37,7 +37,7 @@ const SLIDE := {"frames": 24, "boost": 0.8, "boost_until": 7, "fall_to": 17, "ri
 # the sideways part of every diagonal and the down part of a down diagonal; diag_up the up part of
 # an up diagonal.
 const AIRDASH := {"frames": 10, "speed": 5.0, "up": 4.0, "down": 5.0, "diag": 3.5, "diag_up": 2.8,
-	"safe_from": 1, "safe_to": 5, "end_vy_up": -1.0, "end_vy_down": 3.0}
+	"safe_from": 1, "safe_to": 5, "end_vy_up": -1.0, "end_vy_side": -0.6, "end_vy_down": 3.0}
 # The ledge vault: coming up no more than `reach` short of a top, she pulls up over it. She rises on
 # the first `rise` frames and steps `ahead` over the edge on the rest. Never with a lifted foe within
 # `clear` px, which she would rather cut.
@@ -53,6 +53,9 @@ const HEAVY := {"swap": 12, "startup": 36, "active": 6, "recovery": 24, "reach":
 # The shield is up for `active` frames from the press, then she is held for `recovery` more.
 # Its length is what lets a press as early as 10 frames after a cue still turn the blow (see CUE).
 const PARRY := {"active": 14, "recovery": 14}
+# Held past the window the shield becomes a guard: ordinary (uncolored, not cloth) blows are blocked with
+# a small shove and no counter, she walks slowly, and it ends when the key is let go.
+const GUARD := {"speed": 0.7, "shove": 1.8, "safe": 10, "min": 4}
 # The hop: a short safe step back, or (beside a wall, or out of a cut) a longer one the way she holds.
 const DODGE := {"frames": 18, "speed": 4.4, "back_speed": 2.6, "safe_from": 2, "safe_to": 14, "cooldown": 12}
 # In red, the third cut of the chain is the slash: the line that took Sable, hers now.
@@ -115,7 +118,7 @@ const CHAIN_WINDOW := 12        # a cut pressed this long after a first or secon
 const SWORD_CUTS := ["light", "rising", "riposte", "slide_cut", "dash_cut"]
 const AXE_MOVES := ["heavy", "crush", "chop", "chop_fall", "chop_land", "slide_spin", "dash_spin"]
 # On the ground these stop at a pit's lip rather than carry her in, as the hop always has.
-const PLANTED := ["slide", "slide_cut", "slide_spin", "light", "heavy", "rising", "parry", "chop_land",
+const PLANTED := ["slide", "slide_cut", "slide_spin", "light", "heavy", "rising", "parry", "guard", "chop_land",
 	"plunge_land", "dash_cut", "dash_spin"]
 
 # --- health ---
@@ -271,6 +274,8 @@ class Iris extends Actor:
 	var want := 0             # the direction held this frame
 	var held_up := false      # up and down held this frame
 	var held_down := false
+	var held_parry := false   # the shield key is still down (a parry held on becomes a guard)
+	var guard_push := 0.0     # the shove of a blocked blow, running out
 	var aim := Vector2i.ZERO  # the pad's eight-way aim this frame, for the dash (zero: read the keys)
 	var wall := 0             # a wall she is pressed against: -1 on her left, 1 on her right
 	var cling := 0            # the wall she is holding on to
@@ -312,7 +317,7 @@ class Iris extends Actor:
 	func enter(next: String) -> void:
 		super.enter(next)
 		match next:
-			"parry", "dodge", "riposte", "crush", "chop_land", "hurt", "shove", "dead", "pickup", "take":
+			"parry", "guard", "dodge", "riposte", "crush", "chop_land", "hurt", "shove", "dead", "pickup", "take":
 				momentum = 0.0
 			"light", "heavy", "rising", "slide_cut", "slide_spin":
 				if on_ground:
@@ -1073,6 +1078,7 @@ func _control(input: Dictionary) -> void:
 	p.want = dir
 	p.held_up = bool(input.get("up", false))
 	p.held_down = bool(input.get("down", false))
+	p.held_parry = bool(input.get("parry_held", false))
 	var aimed: Variant = input.get("aim", Vector2i.ZERO)
 	p.aim = aimed if aimed is Vector2i else Vector2i.ZERO
 	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "take" or p.state == "sit" or p.state == "sob":
@@ -1098,6 +1104,8 @@ func _control(input: Dictionary) -> void:
 			_act_slide(dir)
 		"airdash":
 			_act_dash()
+		"guard":
+			_act_guard(dir)
 		_:
 			if SWORD_CUTS.has(p.state):
 				_act_cut(dir)
@@ -1105,6 +1113,13 @@ func _control(input: Dictionary) -> void:
 				_act_axe(dir)
 			# everything else (the shield, the hop, the vault, the plunge, a knock-down) is
 			# committed: what she presses is remembered by its buffer and comes out after it
+
+
+## The guard: she keeps facing the way she stands and creeps where she is steering.
+func _act_guard(dir: int) -> void:
+	var p := iris
+	p.vx = dir * float(GUARD.speed) + p.guard_push
+	p.guard_push *= 0.8
 
 
 ## Free to do anything: on the ground or in the air, clinging to a wall or not.
@@ -1406,7 +1421,13 @@ func _advance() -> void:
 			elif p.t >= lead + int(spec.active) + int(spec.recovery):
 				_end_cut()
 		"parry":
-			if p.t >= PARRY.active + PARRY.recovery:
+			if p.t >= PARRY.active and p.held_parry and p.on_ground:
+				p.guard_push = 0.0
+				p.enter("guard")
+			elif p.t >= PARRY.active + PARRY.recovery:
+				p.enter("free")
+		"guard":
+			if not p.held_parry and p.t >= int(GUARD.min):
 				p.enter("free")
 		"dodge":
 			if p.t >= DODGE.frames:
@@ -1419,7 +1440,7 @@ func _advance() -> void:
 				_end_slide("done")
 		"airdash":
 			if p.t >= AIRDASH.frames:
-				p.vy = float(AIRDASH.end_vy_up) if p.dash_dir.y < 0 else (float(AIRDASH.end_vy_down) if p.dash_dir.y > 0 else 0.0)
+				p.vy = float(AIRDASH.end_vy_up) if p.dash_dir.y < 0 else (float(AIRDASH.end_vy_down) if p.dash_dir.y > 0 else float(AIRDASH.end_vy_side))
 				p.enter("free")
 		"vault":
 			if p.t >= VAULT.frames:
@@ -2596,6 +2617,10 @@ func _bolt_meets_iris(b: Bolt) -> void:
 		p.safe = 8
 		_count_parry(null)
 		return
+	if p.state == "guard" and b.vx * p.facing < 0.0:
+		b.live = false
+		_guard_blocks(int(signf(b.vx)), Vector2(b.x, b.y))
+		return
 	b.live = false
 	_hurt(1, signf(b.vx) * 2.6, Vector2(b.x, b.y), "bolt")
 
@@ -2743,6 +2768,9 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		return
 	var facing_it := (f.x - p.x) * p.facing >= -8.0  # and whatever she is standing in
 	f.hit_done = true
+	if not cloth and p.state == "guard" and facing_it and f.color == "":
+		_guard_blocks(f.facing, Vector2((p.x + f.x) / 2.0, p.y - 24.0))
+		return
 	if not cloth and p.state == "parry" and p.t < PARRY.active and facing_it:
 		if p.stance != "" and f.color != "" and f.color != p.stance:
 			# the wrong color: the shield holds, but she is thrown back and nothing mends
@@ -2771,6 +2799,14 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
 	_hurt(maxi(0, int(f.spec.damage) - (1 if f.echo else 0)), f.facing * push, Vector2(p.x, p.y - 22.0), f.kind)
+
+
+## The guard takes an ordinary blow: a small shove away from it, a moment of safety, no counter.
+func _guard_blocks(from_dir: int, at: Vector2) -> void:
+	var p := iris
+	p.guard_push = from_dir * float(GUARD.shove)
+	p.safe = int(GUARD.safe)
+	events.append({"type": "guard_block", "pos": at})
 
 
 ## A blow, or a block in the wrong color, ends whatever held her up and the answer to a parry.
