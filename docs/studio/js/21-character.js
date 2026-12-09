@@ -303,17 +303,25 @@ function buildBody(P,look,time,isSable,sim){
   const scarfWidth=Math.max(.9,M.bulk*2.2);
 
   /* ---------------- cloak ---------------- */
-  const cloakBack=(along,side)=>{
+  const cloakBack=(along,side,fl)=>{
     const p=body(along,side);
-    p[0]-=flare*along*.5*(side<0?1:.22);
-    p[1]=Math.min(p[1]-flare*(side<0?along*.22:0),-1);
+    if(fl===undefined)fl=sim&&sim.hem?flare*.55+.15:flare;
+    /* moving cloth hangs close to her at the shoulders and swings out toward its hem, like a
+       pendulum, so its edge is a curve and not a ruler */
+    const k=clamp(along/(TL*1.3),0,1.4),g=sim&&sim.hem?Math.pow(k,1.6)*.95:1;
+    p[0]-=fl*along*.5*g*(side<0?1:.22);
+    p[1]=Math.min(p[1]-fl*(side<0?along*(sim&&sim.hem?.03:.22)*g:0),-1);
     return p;
   };
   const sway=i=>Math.sin(time/10-i*1.35)*(.35+flare*1.1);
   const HEMS=CLOAK_HEMS;
   const cloak=type=>{
     const len=cloakLength(type,M,real,look.tune);
-    const hem=HEMS[type].map(([a,s],i)=>cloakBack(len*a+(i?sway(i)*.5:0),w*s));
+    /* moving cloth is soft: the notches of the picked hem are eased toward their neighbours, the hem
+       ripples along its length, and the curve through its points is smoothed */
+    const raw=HEMS[type],soft=sim&&sim.hem,relax=(k,i)=>{const a=raw[i][k];return i&&i<raw.length-1?a*.4+(raw[i-1][k]+raw[i+1][k])*.3:a};
+    let hem=raw.map((h,i)=>cloakBack(len*(soft?relax(0,i):h[0])+(i?sway(i)*(soft?.9:.5):0),w*(soft?relax(1,i):h[1]),soft?clamp(flare*.3+sim.hem[i]*(i?.6:.2),0,1.05):undefined));
+    if(soft)hem=smooth(hem,3);
     const collar=[body(-TL*.02,-w*1.15),body(-TL*.12,-w*.2),body(-TL*.05,w*.88),body(TL*.13,w*1.22),cloakBack(len*.46,w*1.16)];
     const rear=[cloakBack(len*.62,-w*2.28),cloakBack(len*.3,-w*1.78)];
     if(type===2){
