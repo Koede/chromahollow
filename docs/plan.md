@@ -18,13 +18,17 @@ Updated 2026-12-09. The design doc is `Chroma_Hollow_GDD.pdf`; your art picks ar
 | Sound for now | Placeholder bell and hit sounds and a short training tune, made by Claude |
 | Health and death | Five hits. Every third clean parry gives one back. If you fall, you return to the last lantern you lit and lose nothing |
 | Getting to know Sable | The village is longer and opens with Iris and Sable together: a rooftop race where Sable does each move first and waits at the hard spots, then a quiet moment side by side on the bell tower roof, looking at the moon. Sable then fights the field husks beside her, and they walk on to the yard for training (2026-12-09) |
-| The Red Kingdom's look | Monochrome red, as Gray Hollow is monochrome gray: ground, sky and backdrops in a ramp from near-black blood to pale rose; beasts, engines and the bearer in dark ink; Iris stays gray, the only gray thing there (2026-12-09) |
+| The Red Kingdom's look | Monochrome red, as Gray Hollow is monochrome gray, with no gray anywhere in it except Iris: ground, sky, backdrops, foreground, beasts, engines and every figure but Iris are all in a ramp from near-black blood to pale rose; Iris stays gray, lit by the red environment with a red sheen, with red accents (war banners, red hints on the war beasts, red cloth and stains) before the boss. The banner bearer is fully red, the brightest and most saturated red in the world, as the thief of it all (settled by the user 2026-12-09: Iris gray with red sheen, everything else painted red) |
 | Taking the red | Liberating the red restores it to the base kingdom. The Red Kingdom itself stays red, and the old blood still shows across the field (2026-12-09) |
 | Red comes home | After the Red Kingdom, a short walk home into Gray Hollow, which has red accents back: roofs and doors, cloth and flags (washing, the bell rope, a torn flag on the tower), small flowers and berries on the last tree, and a red cloth tied where Sable fell in the yard (2026-12-09) |
 | More fluid combat and movement | New moves: the dodge-slide (Shift while running: low, keeps speed, under blows and gaps, jump out at full speed), one air dash per jump in 8 directions (refreshed by landing, a wall or a parry in the air), a ledge vault, and momentum (running builds speed that jumps, slides and kicks keep). Combat: up + J a rising launcher cut, down + J in the air a plunging pogo cut, the sword chain in the air with a heavy downward axe chop to end it, a riposte after a clean parry (J a lunge through the foe, K a crushing axe counter), and attacks out of a slide or dash (J a sweeping cut, K a spinning axe swing). Cancels stay tight: only what is there now plus jump and hop out of a landed sword cut (2026-12-09) |
 | Up and jump keys | W and S (and the arrows) aim up and down for the new moves; only Space jumps (2026-12-09) |
 | The last war beast | The way out past the gate stays shut until the last beast is down (2026-12-09) |
 | Follow-up blows | Once worn down, the bell keeper always swings twice and the banner bearer always sweeps the cloth after a thrust, parried or not (2026-12-09) |
+| Mouse | Left click strikes with the sword (J), right click is the parry (L) (2026-12-09; in the stable build) |
+| Sword hold | The sword is held more sharply, pointed up a little from where it hung, in idle and run (2026-12-09; baked once the moves round is in) |
+| Held guard | Holding the parry key past the parry window turns it into a guard: ordinary blows are blocked (a small shove, no counter, slower movement); it never parries, and does not stop cloth or red blows. A tap is still the parry (2026-12-09) |
+| Sable's death scene | When red takes Sable, Iris tries to parry, then kneels where Sable fell and sobs, silently, head bowed, shoulders shaking (about 6 to 8 seconds, no words, no music), before getting up and silently lifting the axe (2026-12-09) |
 | Companion | Not in Gray Hollow. After Sable, Iris is completely alone until the red world |
 
 ## Red
@@ -105,6 +109,12 @@ Every blow that can be parried has the same cue: a glint on the weapon, or the b
 
 Also in: five health marks with the three-parry mend counter under them, lanterns as return points (each lights as she passes it), the eye as stance readout (gray, black with the axe out, white behind the shield, red), a pause card that lists what she can do so far, controller buttons with the right stick's up-flick for red and its click for gray, F2 (or the left bumper on the pause card) to mark red blows with a shape, a plate behind the stage titles, shadows that stop at the edge of what they lie on, and a parry that holds the picture on the blow meeting the shield.
 
+### Moves (built 2026-12-09)
+
+Movement: a slide (Shift or ; with a direction: low, passes under a bolt, jump out of it at full speed), an air dash in eight directions (refreshed by landing, a wall, a vault or a parry in the air), a ledge vault, and momentum that builds while she runs. Combat: a rising cut (up + J) that lifts husks, a plunging cut (down + J in the air) that bounces off what it hits and gives the air jump back, the sword chain in the air with an axe chop to end it, a riposte after a clean parry (J a lunge through the foe, K a crushing axe), and a sweeping cut or a spinning axe out of a slide or dash. Cancels stay tight. Left click strikes and right click parries. The sword is held more sharply, pointed up a little. The boss fights are longer (bell keeper 36 health, banner bearer 76) so the riposte and air string do not shorten the parry lessons.
+
+**Guesses in the moves:** the hop still cuts short a missed cut and comes out of the axe's recovery; a pogo foe is bounced twice per time off the ground, and only the first harms; no move forces her down over a pit; a held-back air dash keeps her facing; the riposte homes across the bearer's full thrust reach; only husks are lifted; only the bearer's thrust is high enough to slide under; the slide nets no more ground than running; running does not build speed, and loses it, while an awake war beast has her in sight (so walking or running past one is no answer); the keeper's and bearer's health.
+
 ## How the choices were met, and what was guessed
 
 Your decisions are built as written. Everything below is something I had to choose to make them playable. None of it was picked by you, so treat each as a suggestion.
@@ -152,9 +162,25 @@ Your decisions are built as written. Everything below is something I had to choo
 
 - Lighting from the scene: light comes from the moon or the sun, and from a lit lantern when she stands near one. That is all.
 - Sound is generated placeholder. Nobody has listened to it.
-- No person has played either stage, and no controller has been tried. A bot finishes both (about a minute each) and 115 checks pass (rules, the bot's run of each stage, and random key-mashing), but every number is a first guess.
+- No person has played either stage, and no controller has been tried. A bot finishes both (about a minute each) and 178 checks pass (rules, the bot's run of each stage, and random key-mashing), but every number is a first guess.
 - After a parry's hold, the attacker still snaps to its rest pose.
 - The other three colors, mixing, the map between worlds, the hub, the companion.
+
+## The blue world (planning, 2026-12-09)
+
+Decided so far, from your picks. Nothing here is built yet.
+
+- **Name and theme:** the Azure Drowned Cathedral, the design doc's blue world. Blue: water physics, slow and heavy combat, freeze water into platforms, a blue parry that freezes the attacker.
+- **Story:** grief that flooded it. The blue Chromarch hoarded blue as sorrow, and the city drowned in its tears.
+- **How it plays:** water levels. Each flooded room has a tide that rises and falls on a cycle. In water she is slower and floaty and her blows are delayed. She can freeze the surface into ice platforms to cross (the blue stance), or drain a room by ringing a bell.
+- **Foes:** a mix. Mourners in veils who wail (a sound wave to parry), pallbearers carrying heavy coffins (slow, heavy slams), bell-ringers whose toll is the cue, and sea things (eels, jellyfish, crabs, anglers) in the deep water.
+- **Boss:** the weeping keeper, a towering veiled figure on the cathedral's altar who weeps the tide itself: slow overhead slams, a sweeping tide wave to jump or freeze, tears that fall in lines you read. Taking the blue drains the water.
+- **Power:** a blue parry briefly freezes the attacker (a longer stagger for her counters), and the blue stance turns water into ice platforms for a few seconds. Right stick left on a controller, I on the keyboard.
+- **Survivors:** two. The last bell-ringer, still ringing the hours for no one, and a ferryman who still rows the flooded streets.
+- **Look:** monochrome blue, as the Red Kingdom is monochrome red (everything, Iris included, in a blue ramp from near-black deep to pale foam; the weeping keeper the brightest, most saturated blue), plus moving light on the water: caustics and drifting reflections on the walls, drawn as dithered patterns, not glow.
+- **The route:** a map that is the player's choice, built so more colors fit later. The ride to the blue kingdom is by the ferryman, who comes to the lake the starting village is built on, to the village's left. So Gray Hollow's village needs a lake on its left side, with a jetty. (Not built; the village is being lengthened right now.)
+- **Length:** longer, about 2 to 3 minutes: several flooded rooms and a bell puzzle before the boss, since the water rules need room to teach.
+- **Teaching the blue:** by the bell-ringer. They show it without words: ring a bell, the water drops, a puddle freezes under a step; then she tries it at the first flooded gap. A prompt only if she is plainly stuck.
 
 ## Next, in the order I would take them
 
@@ -169,5 +195,6 @@ Your decisions are built as written. Everything below is something I had to choo
 - Can the war beasts be spared? The beast keeper raised them. Right now they can only be killed, and the way out waits for the last one.
 - Should white's shield slash strike, and should the hop be able to cancel the axe?
 - Leaping off the top of the tall palisade in the Red Kingdom with a double jump can still carry her into the pit beyond it (plain jumps and wall kicks over it come down short). The new moves will change every arc, so the layout waits for them.
+- The launcher has no target in the Red Kingdom yet, and neither stage has a gap to slide under. The bell tower no longer needs the cling, so the village (being lengthened) has to teach it. Eight rules of the moves are not pinned by a test. The sword snaps at the end of the air dash. Pad input for the aim, the slide and the dash has not been tried.
 - Something to find off the main path in Gray Hollow. The kennel is the only such thing so far.
 - The hidden eye, the release mechanic, the keep-the-color ending.

@@ -8,12 +8,12 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 
 | Key | Controller | Action |
 | --- | --- | --- |
-| A / D or arrows | Left stick or d-pad | Move |
-| Space / W | A | Jump, and once more in the air. Hold toward a wall to cling; jump kicks off it |
-| J | X | Gray sword (3-hit chain) |
-| K | Y | Black axe, once she has it. After a landed cut or a parry it needs no reach-back |
-| L | Right bumper | White parry: face the blow |
-| Shift | B | Hop away (back, or the way you hold) |
+| A / D or arrows | Left stick or d-pad | Move, and aim (W / S or up / down aim the rising cut, the plunge and the air dash). W no longer jumps |
+| Space | A | Jump, and once more in the air. Hold toward a wall to cling; jump kicks off it. Coming up just short of a ledge while holding toward it, she vaults it |
+| J or left click | X | Gray sword (3-hit chain), in the air too. W + J: a rising cut that lifts husks. S + J in the air: a plunging cut that bounces off what it hits |
+| K | Y | Black axe, once she has it. After a landed cut or a parry it needs no reach-back. In the air, a chop |
+| L or right click | Right bumper | White parry: face the blow. After a clean parry, J answers with a lunge through the foe and K with a crushing axe |
+| Shift or ; | B | Alone: hop back. With a direction: slide that way (J or K out of it are a sweeping cut or a spinning axe). In the air: dash in any of eight directions. Use ; if five quick Shift presses bring up Windows' Sticky Keys |
 | U | Right stick up | Wear red, once she has it. U again goes back to gray |
 | | Click right stick | Back to gray |
 | Esc | Start | Pause. The pause card lists what she can do so far |
@@ -23,7 +23,7 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 
 ## What is here
 
-Two stages, played one after the other. A perfect run of each takes about a minute.
+Two stages, played one after the other. A perfect run of each takes about a minute. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
 
 Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside.
 

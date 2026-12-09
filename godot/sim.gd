@@ -8,6 +8,10 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json"}
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
+const RUN_TOP := 2.9            # ... once she has run for MOMENTUM_BUILD frames
+const MOMENTUM_BUILD := 60      # frames of running that take her from RUN_SPEED to RUN_TOP
+const MOMENTUM_GRACE := 6       # frames she may stand holding nothing and still keep her speed
+const CARRY_BLEED := 0.02       # how fast speed kept from a slide fades in the air, each frame
 const GRAVITY := 0.31
 const JUMP_VEL := -6.0          # about 55 px high
 const DOUBLE_JUMP_VEL := -5.3   # about 43 px more
@@ -20,6 +24,24 @@ const WALL_JUMP_VEL := -5.6
 const WALL_KICK := 3.0          # sideways speed off the wall
 const KICK_FRAMES := 9          # frames before she can steer again
 
+# The slide: Shift with a direction held, on the ground. She is low (SLIDE.tall) on frames low_from
+# to low_to and safe from blows on safe_from to safe_to. Her speed is run speed plus a boost that is
+# +boost up to frame boost_until, falls evenly to -boost at fall_to, then is rise_boost to the end.
+# Over the whole slide the boosts sum to -1 px, so a slide never covers more ground than running:
+# only the jump out of it gains.
+const SLIDE := {"frames": 24, "boost": 0.8, "boost_until": 7, "fall_to": 17, "rise_boost": -1.1,
+	"low_from": 2, "low_to": 20, "safe_from": 2, "safe_to": 14, "tall": 16.0, "min_speed": 1.6,
+	"jump_from": 2, "cooldown": 8, "near_wall": 8.0}
+# The air dash: once a jump, in any of eight directions, with gravity off for its frames. diag is
+# the sideways part of every diagonal and the down part of a down diagonal; diag_up the up part of
+# an up diagonal.
+const AIRDASH := {"frames": 10, "speed": 5.0, "up": 4.0, "down": 5.0, "diag": 3.5, "diag_up": 2.8,
+	"safe_from": 1, "safe_to": 5, "end_vy_up": -1.0, "end_vy_down": 3.0}
+# The ledge vault: coming up no more than `reach` short of a top, she pulls up over it. She rises on
+# the first `rise` frames and steps `ahead` over the edge on the rest. Never with a lifted foe within
+# `clear` px, which she would rather cut.
+const VAULT := {"reach": 16.0, "frames": 10, "rise": 6, "ahead": 12.0, "min_vy": -1.5, "clear": 60.0}
+
 # --- how she fights ---
 const LIGHT := [
 	{"startup": 4, "active": 4, "recovery": 11, "reach": 34.0, "damage": 1},
@@ -30,10 +52,51 @@ const HEAVY := {"swap": 12, "startup": 36, "active": 6, "recovery": 24, "reach":
 # The shield is up for `active` frames from the press, then she is held for `recovery` more.
 # Its length is what lets a press as early as 10 frames after a cue still turn the blow (see CUE).
 const PARRY := {"active": 14, "recovery": 14}
-# The hop: a short safe step back, or a longer one through whatever she holds toward.
+# The hop: a short safe step back, or (beside a wall, or out of a cut) a longer one the way she holds.
 const DODGE := {"frames": 18, "speed": 4.4, "back_speed": 2.6, "safe_from": 2, "safe_to": 14, "cooldown": 12}
 # In red, the third cut of the chain is the slash: the line that took Sable, hers now.
 const SLASH := {"startup": 7, "active": 5, "recovery": 18, "reach": 64.0, "damage": 3}
+# up + J on the ground: a rising cut. It reaches from 10 px below her feet to `up` above them, and
+# lifts a husk that could flinch.
+const RISING := {"startup": 5, "active": 5, "recovery": 16, "reach": 30.0, "up": 56.0, "damage": 1}
+const LAUNCH_VEL := -5.5        # a lifted husk goes up about 46 px
+const JUGGLE_VEL := -1.4        # ... and a sword cut in the air keeps it up beside her
+const FOE_GRAVITY := 0.31
+const DOWNED := 36              # frames a husk lies where it came down
+const LAUNCH_DRIFT := 0.5       # px a frame a lifted husk drifts the way she faced, until cut again
+# The chain in the air: quicker and shorter than on the ground. In red the third is the slash.
+const AIR_LIGHT := [
+	{"startup": 3, "active": 4, "recovery": 8, "reach": 30.0, "damage": 1},
+	{"startup": 3, "active": 4, "recovery": 8, "reach": 30.0, "damage": 1},
+	{"startup": 5, "active": 5, "recovery": 12, "reach": 36.0, "damage": 2},
+]
+const AIR_SLASH := {"startup": 5, "active": 5, "recovery": 12, "reach": 64.0, "damage": 3}
+const AIR_HANG := 10            # frames a landed air cut holds her where she is
+const AIR_CUTS := 3             # air cuts in one time off the ground
+# down + J in the air: the blade points down, from `above` her feet to `below` them and `reach`
+# either side. Over floor the fall is driven (at least `fall`); `drift` frames of its 0.9 drag are
+# the farthest she can still slide sideways, which decides that (see _start_plunge).
+const PLUNGE := {"startup": 3, "active": 20, "recovery": 10, "land": 8, "fall": 4.0, "reach": 12.0,
+	"above": 4.0, "below": 22.0, "damage": 1, "drift": 10.0}
+const POGO_VEL := -5.6          # thrown up off what the plunge struck: about 48 px
+# K in the air: the axe raised (with a reach-back unless linked), then driven down at `fall` until
+# the floor. Falling it reaches fall_behind to `reach` across and `below` up and down; landing it
+# strikes `behind` to land_reach for `land` frames, then `recovery`.
+const CHOP := {"swap": 8, "startup": 6, "fall": 7.5, "land": 3, "recovery": 18, "reach": 34.0,
+	"below": 30.0, "land_reach": 44.0, "behind": 16.0, "fall_behind": 12.0, "damage": 5}
+# After a clean parry, J: a lunge through the foe that always lands on it if it stands within
+# `range`, ending `pass` beyond its far side (or `plain` px forward with nothing to go through).
+const RIPOSTE := {"startup": 3, "active": 6, "recovery": 14, "range": 120.0, "pass": 16.0, "plain": 36.0,
+	"reach": 30.0, "damage": 3}
+# ... and K: the axe from the shield, stepping in up to `step` px a frame to stand `close` short of it.
+const CRUSH := {"startup": 10, "active": 5, "recovery": 22, "reach": 50.0, "close": 24.0, "range": 120.0,
+	"step": 10.0, "damage": 8}
+const SLIDE_CUT := {"startup": 2, "active": 6, "recovery": 12, "reach": 36.0, "damage": 2, "drag": 0.90}
+const SLIDE_SPIN := {"startup": 4, "active": 10, "recovery": 18, "reach": 40.0, "behind": 30.0, "damage": 5, "drag": 0.93}
+const DASH_CUT := {"startup": 2, "active": 6, "recovery": 10, "reach": 36.0, "damage": 2, "drag": 0.85}
+const DASH_SPIN := {"startup": 4, "active": 10, "recovery": 14, "reach": 40.0, "behind": 30.0, "damage": 5,
+	"drag": 0.90, "gravity": 0.15}
+
 const JUMP_BUFFER := 6          # a press made a little early still counts
 const PARRY_BUFFER := 8
 const DODGE_BUFFER := 6
@@ -41,9 +104,18 @@ const ATTACK_BUFFER := 6        # ... the sword and the axe too: out of a hop, a
 const HURT_FRAMES := 24
 const SHOVE_FRAMES := 16        # thrown back by a blow she blocked in the wrong color
 const SAFE_AFTER_HURT := 40
-const FREE_WINDOW := 30         # after a parry, the axe needs no reach-back for this long
-const LINK_WINDOW := 14         # ... and for this long after a cut that landed has finished
+const FREE_WINDOW := 30         # after a parry, J or K answers it (the riposte) for this long
+const LINK_WINDOW := 14         # ... and for this long after a cut that landed has finished the axe needs no reach-back
 const CHAIN_WINDOW := 12        # a cut pressed this long after a first or second cut has ended is still the next of the chain
+
+# What she can be doing. A sword cut can be cut short by the hop (the dash in the air), keeps the
+# shield press to its end, and keeps the sword and axe presses as the chain does. An axe move is
+# committed until its recovery.
+const SWORD_CUTS := ["light", "rising", "riposte", "slide_cut", "dash_cut"]
+const AXE_MOVES := ["heavy", "crush", "chop", "chop_fall", "chop_land", "slide_spin", "dash_spin"]
+# On the ground these stop at a pit's lip rather than carry her in, as the hop always has.
+const PLANTED := ["slide", "slide_cut", "slide_spin", "light", "heavy", "rising", "parry", "chop_land",
+	"plunge_land", "dash_cut", "dash_spin"]
 
 # --- health ---
 const MAX_HP := 5
@@ -101,9 +173,10 @@ const FOES := {
 		"range": 26.0, "rest": 20, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 38.0, "die": 40,
 		"cue": 21, "lands": 2, "poise": 70},
 	# the bell keeper: neither sword nor axe bites unless it reels from a parry, and its bell costs
-	# two (worn down it swings twice, and the second of the pair costs one)
+	# two (worn down it swings twice, and the second of the pair costs one). Its health is set so
+	# that the longest string that fits in one reel still needs three parries.
 	"keeper": {"speed": 0.5, "windup": 64, "active": 7, "recovery": 50, "stagger": 80, "reach": 62.0,
-		"range": 50.0, "rest": 40, "hp": 24, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
+		"range": 50.0, "rest": 40, "hp": 36, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
 		"toll": 20, "again": 44, "lands": 3},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
@@ -116,11 +189,12 @@ const FOES := {
 		"wind": 54, "loose": 5, "settle": 26, "bolt_speed": 5.2, "reflect_damage": 3,
 		"stagger": 40, "die": 40, "corpse": true},
 	# the banner bearer: the pole can be turned aside, the cloth cannot. Sword and axe glance off
-	# it except while it reels, plants the pole, or draws back after a thrust or a sweep.
-	"bearer": {"speed": 0.55, "hp": 44, "damage": 1, "sight": 0.0, "rest": 44, "range": 70.0, "tall": 66.0, "girth": 6.0,
+	# it except while it reels, plants the pole, or draws back after a thrust or a sweep. Its thrust
+	# is high: a slide passes under it. Its health is set as the keeper's is, for five parries.
+	"bearer": {"speed": 0.55, "hp": 76, "damage": 1, "sight": 0.0, "rest": 44, "range": 70.0, "tall": 66.0, "girth": 6.0,
 		"thrust_windup": 40, "thrust": 6, "thrust_recover": 36, "thrust_reach": 108.0,
 		"sweep_windup": 46, "sweep": 16, "sweep_recover": 40, "sweep_reach": 118.0, "again": 26,
-		"stagger": 70, "plant": 60, "die": 120, "corpse": true},
+		"stagger": 70, "plant": 60, "die": 120, "corpse": true, "high_thrust": true},
 }
 
 static var _levels: Dictionary = {}
@@ -152,21 +226,25 @@ class Iris extends Actor:
 	var combo := 0
 	var queued := false       # J was pressed during a cut: the next cut of the chain follows it
 	var queued_axe := false   # K was pressed during a cut: the axe follows as soon as it can
+	var queued_end := false   # J (or up or down + J) was pressed during a cut: it is pressed again when the cut ends
 	var link := 0             # frames left in which a landed cut still flows into the axe
 	var chain := 0            # frames left in which J makes the next cut of the chain, not the first
 	var weapon := "sword"
-	var swap := 0             # frames this heavy swing spends reaching for the axe
+	var swap := 0             # frames this heavy swing (or air chop) spends reaching for the axe
 	var dodge_cooldown := 0
 	var dodge_dir := 1
 	var safe := 0
 	var hp := MAX_HP
 	var want := 0             # the direction held this frame
+	var held_up := false      # up and down held this frame
+	var held_down := false
+	var aim := Vector2i.ZERO  # the pad's eight-way aim this frame, for the dash (zero: read the keys)
 	var wall := 0             # a wall she is pressed against: -1 on her left, 1 on her right
 	var cling := 0            # the wall she is holding on to
 	var kick := 0             # frames left of a wall kick
 	var struck: Array = []    # who this swing has already hit
 	var landed_hit := false   # this swing has hit something
-	var free := 0             # frames left of the window after a parry
+	var free := 0             # frames left of the riposte window after a parry
 	var stance := ""          # the color she wears: "" is the gray she was born with
 	var buf_jump := 0         # frames a jump press is still remembered
 	var buf_parry := 0
@@ -174,6 +252,38 @@ class Iris extends Actor:
 	var buf_light := 0
 	var buf_heavy := 0
 	var coyote := 0           # frames since she walked off an edge in which she may still jump as from the ground
+	var stood := 0.0          # the height of the floor she last stood on
+	var momentum := 0.0       # 0 to 1: how much of a second's running she has built up
+	var carry := 0.0          # speed above run speed kept from a slide jump or a slide off an edge
+	var still := 0            # frames she has stood on the ground holding nothing
+	var dash_ready := true
+	var dash_dir := Vector2i.ZERO   # the direction of the current or last air dash
+	var dash_v := Vector2.ZERO      # ... and its velocity
+	var air_cuts := 0         # air cuts started this time off the ground
+	var aloft := false        # the current sword cut began in the air
+	var hang := 0             # frames left of being held in place by a landed air cut
+	var hung := false         # this air cut has held her already
+	var riposte_foe: Foe = null   # the foe the last clean parry turned (null for a bolt)
+	var target: Foe = null    # what this lunge or crush is going for
+	var lunge_from := 0.0
+	var lunge_step := 0.0
+	var vault_top := 0.0      # the height she is vaulting to
+	var vault_from := Vector2.ZERO
+	var vault_ahead := 0.0
+	var drive := false        # this chop drives her down
+	var forced := false       # this plunge's fall is driven
+	var pogoed: Array = []    # foes bounced on this time off the ground, once for each bounce
+
+	# Running speed is kept through the air, slides, the dash and the vault, and lost to anything
+	# that plants her: the shield, the hop, the answers to a parry, an attack on the ground, a blow.
+	func enter(next: String) -> void:
+		super.enter(next)
+		match next:
+			"parry", "dodge", "riposte", "crush", "chop_land", "hurt", "shove", "dead", "pickup", "take":
+				momentum = 0.0
+			"light", "heavy", "rising", "slide_cut", "slide_spin":
+				if on_ground:
+					momentum = 0.0
 
 
 class Foe extends Actor:
@@ -200,6 +310,9 @@ class Foe extends Actor:
 	var bleed := 0            # health it will still lose to a red parry
 	var bleed_t := 0
 	var poise := 0            # frames in which a cut will not make it flinch again
+	var vy := 0.0             # a husk thrown up, or one falling dead
+	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
+	var ducked := false       # this thrust has already passed over her once
 
 
 class Bolt:
@@ -210,6 +323,7 @@ class Bolt:
 	var turned := false       # she parried it: now it flies for her
 	var bleeds := false       # ... and she wore red when she did: what it strikes is left bleeding
 	var live := true
+	var under := false        # it has passed over her as she slid
 
 
 var stage := "gray"
@@ -224,9 +338,10 @@ var landed := 0
 
 var ground := 150.0
 var width := 2560.0
-var blocks: Array = []             # every wall and roof: {rect, kind, open}
+var blocks: Array = []             # every wall and roof: {rect, kind, open, hanging}
 var solids: Array[Rect2] = []      # the ones that are standing
 var smooth: Array[bool] = []       # ... and whether each gives no hold (a gate)
+var hanging: Array[bool] = []      # ... and whether each stops short of the ground (she can pass under)
 var platforms: Array[Rect2] = []
 var pits: Array = []
 var lanterns: Array = []
@@ -270,7 +385,10 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	ground = lv.ground
 	width = lv.width
 	for s: Array in lv.solids:
-		blocks.append({"rect": Rect2(s[0], s[1], s[2], ground - s[1]), "kind": String(s[3]), "open": false})
+		# an optional fifth number is the block's bottom, for one that does not reach the ground
+		var bottom: float = float(s[4]) if s.size() > 4 else ground
+		blocks.append({"rect": Rect2(s[0], s[1], s[2], bottom - float(s[1])), "kind": String(s[3]), "open": false,
+			"hanging": bottom < ground - 0.5})
 	_stand_blocks()
 	for f: Array in lv.platforms:
 		platforms.append(Rect2(f[0], f[1], f[2], 4))
@@ -322,10 +440,19 @@ func _setup_red(lv: Dictionary) -> void:
 func _stand_blocks() -> void:
 	solids.clear()
 	smooth.clear()
+	hanging.clear()
 	for b: Dictionary in blocks:
 		if not b.open:
 			solids.append(b.rect)
 			smooth.append(b.kind == "gate")
+			hanging.append(bool(b.get("hanging", false)))
+
+
+## A block that hangs above the ground (a beam, a fallen chimney): she can stand on it, is stopped by
+## it at her height, and can slide under it. For trying the slide; no stage has one yet.
+func add_block(x: float, top: float, w: float, bottom: float, kind := "beam") -> void:
+	blocks.append({"rect": Rect2(x, top, w, bottom - top), "kind": kind, "open": false, "hanging": bottom < ground - 0.5})
+	_stand_blocks()
 
 
 ## Where something placed at x stands: the ground, or the raised ground under it.
@@ -345,6 +472,7 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	f.hp = f.spec.hp
 	f.x = at
 	f.y = stand_y(at)
+	f.vy = 0.0
 	f.home = at
 	f.facing = -1
 	f.state = "idle"
@@ -362,7 +490,10 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 			f.lo = maxf(f.lo, p[1] + short)
 		elif p[0] >= at:
 			f.hi = minf(f.hi, p[0] - short)
-	for s in solids:
+	for i in solids.size():
+		var s := solids[i]
+		if hanging[i]:
+			continue  # nothing is placed under a hanging block
 		var under := absf(s.position.y - f.y) < 1.0 and at >= s.position.x and at <= s.end.x
 		if under:
 			f.lo = maxf(f.lo, s.position.x + room)
@@ -382,6 +513,10 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 ##  Gray Hollow: "field", "yard", "ruins", "court", "spark".
 ##  The Red Kingdom: "trench", "siege", "tower", "front", "after".
 func skip_to(beat: String) -> void:
+	# whatever was thrown up comes down where it stands
+	for f: Foe in foes:
+		f.y = stand_y(f.home) if f.state != "dead" else f.y
+		f.vy = 0.0
 	if stage == "gray":
 		var lv := level(stage)
 		var n := ["rooftops", "field", "yard", "ruins", "court", "spark"].find(beat)
@@ -426,53 +561,320 @@ func skip_to(beat: String) -> void:
 			iris.stance = "red"
 
 
+# ---------------------------------------------------------------- what she is doing
+
+## Her height against walls, ceilings and bolts: TALL, or SLIDE.tall while she is low. It takes the
+## body so that anyone moved by these rules can be asked.
+static func height(body: Actor) -> float:
+	if body.state == "slide" and body.t >= int(SLIDE.low_from) and body.t <= int(SLIDE.low_to):
+		return float(SLIDE.tall)
+	if body.state == "slide_cut" and body.t < int(SLIDE_CUT.startup) + int(SLIDE_CUT.active):
+		return float(SLIDE.tall)
+	return TALL
+
+
+## How fast she runs: RUN_SPEED from a stand, RUN_TOP once she has built her momentum.
+static func run_speed(body: Iris) -> float:
+	return RUN_SPEED + (RUN_TOP - RUN_SPEED) * body.momentum
+
+
+## The slide's speed over running speed on frame t (see SLIDE).
+static func slide_boost(t: int) -> float:
+	var b: float = SLIDE.boost
+	if t <= int(SLIDE.boost_until):
+		return b
+	if t <= int(SLIDE.fall_to):
+		return b - 2.0 * b * float(t - int(SLIDE.boost_until)) / float(int(SLIDE.fall_to) - int(SLIDE.boost_until))
+	return float(SLIDE.rise_boost)
+
+
+## A stick turned into the dash's eight ways, in equal 45 degree sectors (y down). Zero when it is
+## barely pushed. The view reads the pad this way for input "aim".
+static func aim_of(stick: Vector2, dead := 0.5) -> Vector2i:
+	if stick.length() <= dead:
+		return Vector2i.ZERO
+	var sector := int(roundf(stick.angle() / (PI / 4.0)))
+	var d := Vector2.RIGHT.rotated(sector * PI / 4.0)
+	return Vector2i(int(roundf(d.x)), int(roundf(d.y)))
+
+
 func is_slash() -> bool:
 	return iris.state == "light" and iris.combo == 2 and iris.stance == "red"
 
 
 func attack_spec() -> Dictionary:
-	if is_slash():
-		return SLASH
-	if iris.state == "light":
-		return LIGHT[iris.combo]
-	if iris.state == "heavy":
-		return HEAVY
+	var p := iris
+	match p.state:
+		"light":
+			if is_slash():
+				return AIR_SLASH if p.aloft else SLASH
+			return AIR_LIGHT[p.combo] if p.aloft else LIGHT[p.combo]
+		"heavy":
+			return HEAVY
+		"rising":
+			return RISING
+		"riposte":
+			return RIPOSTE
+		"crush":
+			return CRUSH
+		"slide_cut":
+			return SLIDE_CUT
+		"slide_spin":
+			return SLIDE_SPIN
+		"dash_cut":
+			return DASH_CUT
+		"dash_spin":
+			return DASH_SPIN
+		"plunge":
+			return PLUNGE
+		"chop":
+			return CHOP
+		"chop_land":
+			return {"startup": 0, "active": CHOP.land, "recovery": CHOP.recovery, "reach": CHOP.land_reach,
+				"damage": CHOP.damage}
 	return {}
 
 
 func _lead(spec: Dictionary) -> int:
-	return spec.startup + (iris.swap if iris.state == "heavy" else 0)
+	return int(spec.startup) + (iris.swap if iris.state == "heavy" or iris.state == "chop" else 0)
 
 
 ## "windup", "active", "recovery" or "" when not attacking.
 func phase() -> String:
+	if iris.state == "chop":
+		return "windup"   # the raise: it strikes only once it drives down
+	if iris.state == "chop_fall":
+		return "active"
 	var spec := attack_spec()
 	if spec.is_empty():
 		return ""
 	if iris.t < _lead(spec):
 		return "windup"
-	return "active" if iris.t < _lead(spec) + spec.active else "recovery"
+	return "active" if iris.t < _lead(spec) + int(spec.active) else "recovery"
+
+
+## The name a swing goes by in its event.
+func _move() -> String:
+	match iris.state:
+		"light":
+			return "air" if iris.aloft else "cut"
+		"heavy":
+			return "axe"
+		"riposte":
+			return "lunge"
+		"chop", "chop_fall", "chop_land":
+			return "chop"
+	return iris.state
+
+
+func _heavy_move() -> bool:
+	return AXE_MOVES.has(iris.state)
+
+
+## Every swing starts the same way: nothing struck yet, nothing asked for after it.
+func _begin_attack(state: String, weapon: String) -> void:
+	var p := iris
+	p.weapon = weapon
+	p.enter(state)
+	p.struck = []
+	p.landed_hit = false
+	p.queued = false
+	p.queued_axe = false
+	p.queued_end = false
+	p.hung = false
+	p.target = null
 
 
 func _start_light(index: int) -> void:
-	iris.weapon = "sword"
-	iris.enter("light")
+	_begin_attack("light", "sword")
 	iris.combo = index
-	iris.queued = false
-	iris.queued_axe = false
-	iris.struck = []
-	iris.landed_hit = false
+	iris.aloft = not iris.on_ground
+	if iris.aloft:
+		iris.air_cuts += 1
 
 
 ## linked: she comes straight from a landed cut or a parry, so the axe is already moving.
 func _start_heavy(linked: bool) -> void:
 	iris.swap = 0 if linked else int(HEAVY.swap)
-	iris.weapon = "axe"
-	iris.queued_axe = false
 	iris.link = 0
-	iris.enter("heavy")
-	iris.struck = []
-	iris.landed_hit = false
+	_begin_attack("heavy", "axe")
+
+
+func _start_rising() -> void:
+	_begin_attack("rising", "sword")
+	iris.combo = 0
+	iris.aloft = false
+
+
+## The plunge. Its fall is driven only if there is floor under every place her drift could take
+## her: over a pit, or near a pit's lip, she keeps the arc she had, as every press in the air does.
+func _start_plunge() -> void:
+	var p := iris
+	_begin_attack("plunge", "sword")
+	p.aloft = false
+	p.forced = true
+	var span: float = float(PLUNGE.drift) * p.vx
+	var n := int(ceilf(absf(span))) + 1
+	for i in n + 1:
+		var x := p.x + span * float(i) / float(n)
+		if floor_at(x, p.y) == INF:
+			p.forced = false
+
+
+## The foe she answers with a lunge or a crush: the one she parried, if it still stands within reach.
+func _riposte_target(reach: float) -> Foe:
+	var p := iris
+	var f: Foe = p.riposte_foe
+	p.riposte_foe = null
+	p.free = 0
+	if f == null or f.state == "dead" or f.state == "gone" or absf(f.x - p.x) > reach:
+		return null
+	if absf(f.x - p.x) > 0.5:
+		p.facing = 1 if f.x > p.x else -1
+	return f
+
+
+## J in the riposte window: the lunge. It counts as the first cut of the chain.
+func _start_riposte() -> void:
+	var p := iris
+	var f := _riposte_target(float(RIPOSTE.range))
+	_begin_attack("riposte", "sword")
+	p.target = f
+	p.combo = 0
+	p.aloft = not p.on_ground
+	if p.aloft:
+		p.air_cuts += 1
+	events.append({"type": "riposte", "heavy": false, "pos": Vector2(p.x, p.y), "foe": f.kind if f != null else ""})
+
+
+## K in the riposte window on the ground: the crush.
+func _start_crush() -> void:
+	var p := iris
+	var f := _riposte_target(float(CRUSH.range))
+	p.swap = 0
+	p.link = 0
+	_begin_attack("crush", "axe")
+	p.target = f
+	events.append({"type": "riposte", "heavy": true, "pos": Vector2(p.x, p.y), "foe": f.kind if f != null else ""})
+
+
+## K in the air. Over a pit nothing holds her or drives her down: she keeps her arc.
+func _start_chop(linked: bool) -> void:
+	var p := iris
+	if p.free > 0:
+		p.free = 0
+		p.riposte_foe = null
+	p.swap = 0 if linked else int(CHOP.swap)
+	p.link = 0
+	p.cling = 0
+	_begin_attack("chop", "axe")
+	p.drive = floor_at(p.x, p.y) != INF
+
+
+func _start_slide_cut() -> void:
+	iris.dodge_cooldown = SLIDE.cooldown
+	_end_slide_event("cut")
+	_begin_attack("slide_cut", "sword")
+	iris.combo = 0
+	iris.aloft = false
+
+
+func _start_slide_spin() -> void:
+	iris.dodge_cooldown = SLIDE.cooldown
+	_end_slide_event("spin")
+	_begin_attack("slide_spin", "axe")
+
+
+func _start_dash_cut() -> void:
+	_begin_attack("dash_cut", "sword")
+	iris.combo = 0
+	iris.aloft = false
+
+
+func _start_dash_spin() -> void:
+	_begin_attack("dash_spin", "axe")
+
+
+## The hop: with no direction held she hops back, away from what she faces.
+func _start_hop(dir: int) -> void:
+	var p := iris
+	p.dodge_dir = dir if dir != 0 else -p.facing
+	p.cling = 0
+	p.kick = 0
+	p.buf_jump = 0
+	p.buf_parry = 0
+	p.buf_dodge = 0
+	p.weapon = "sword"
+	p.aloft = false
+	p.enter("dodge")
+	events.append({"type": "dodge"})
+
+
+## The slide, the way she holds. Turning round for it costs her speed.
+func _start_slide(dir: int) -> void:
+	var p := iris
+	if dir != p.facing:
+		p.facing = dir
+		p.momentum = 0.0
+	p.buf_dodge = 0
+	p.cling = 0
+	p.kick = 0
+	p.aloft = false
+	p.enter("slide")
+	events.append({"type": "slide", "pos": Vector2(p.x, p.y), "facing": p.facing})
+
+
+func _end_slide_event(why: String) -> void:
+	events.append({"type": "slide_end", "pos": Vector2(iris.x, iris.y), "why": why})
+
+
+## The slide ends into standing or running. why: done, wall, lip or edge.
+func _end_slide(why: String) -> void:
+	var p := iris
+	p.dodge_cooldown = SLIDE.cooldown
+	_end_slide_event(why)
+	p.enter("free")
+	if why == "done":
+		p.vx = p.facing * run_speed(p) if p.want == p.facing else 0.0
+	elif why != "edge":
+		p.vx = 0.0
+
+
+## The air dash: the eight ways she holds (the pad's aim if it has one), straight back with nothing
+## held. It never turns her round, so a dash away from what she faces keeps the hop's lip rule.
+func _start_dash() -> void:
+	var p := iris
+	var d := p.aim
+	if d == Vector2i.ZERO:
+		d = Vector2i(p.want, int(p.held_down) - int(p.held_up))
+	if p.cling != 0:
+		# off a wall she first turns away from it, as the kick does
+		p.facing = -p.cling
+		if d == Vector2i(p.cling, 0):
+			d = Vector2i(-p.cling, 0)
+		p.cling = 0
+	if d == Vector2i.ZERO:
+		d = Vector2i(-p.facing, 0)
+	var v := Vector2.ZERO
+	if d.y == 0:
+		v = Vector2(d.x * float(AIRDASH.speed), 0.0)
+	elif d.x == 0:
+		v = Vector2(0.0, -float(AIRDASH.up) if d.y < 0 else float(AIRDASH.down))
+	elif d.y > 0:
+		v = Vector2(d.x * float(AIRDASH.diag), float(AIRDASH.diag))
+	else:
+		v = Vector2(d.x * float(AIRDASH.diag), -float(AIRDASH.diag_up))
+	p.dash_dir = d
+	p.dash_v = v
+	p.dash_ready = false
+	p.kick = 0
+	p.buf_dodge = 0
+	p.hang = 0
+	p.aloft = false
+	p.vx = v.x
+	p.vy = v.y
+	p.enter("airdash")
+	events.append({"type": "airdash", "pos": Vector2(p.x, p.y), "dir": d})
 
 
 ## Color is a layer over the sword, axe and shield. It can change at any moment, mid-swing too:
@@ -543,7 +945,10 @@ func _follow_lead() -> void:
 		p.enter("take")
 
 
-## Held keys: left, right. Pressed this frame: jump, light, heavy, parry, dodge, red, gray.
+# ---------------------------------------------------------------- her hands
+
+## Held keys: left, right, up, down, and aim (a Vector2i, for the air dash only, when a pad gives it).
+## Pressed this frame: jump, light, heavy, parry, dodge, red, gray.
 func _control(input: Dictionary) -> void:
 	var p := iris
 	if led:
@@ -551,6 +956,10 @@ func _control(input: Dictionary) -> void:
 		return
 	var dir := int(input.get("right", false)) - int(input.get("left", false))
 	p.want = dir
+	p.held_up = bool(input.get("up", false))
+	p.held_down = bool(input.get("down", false))
+	var aimed: Variant = input.get("aim", Vector2i.ZERO)
+	p.aim = aimed if aimed is Vector2i else Vector2i.ZERO
 	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "take":
 		return
 	if input.get("jump", false):
@@ -563,64 +972,46 @@ func _control(input: Dictionary) -> void:
 		p.buf_light = ATTACK_BUFFER
 	if input.get("heavy", false) and has_axe:
 		p.buf_heavy = ATTACK_BUFFER
-	var jump: bool = p.buf_jump > 0
 	if input.get("red", false):
 		_swap_stance("red")
 	elif input.get("gray", false) and p.stance != "":
 		_swap_stance(p.stance)
-	var ph := phase()
-	# A hop cancels any light swing, but the heavy only once it has landed or missed.
-	var can_dodge: bool = p.dodge_cooldown == 0 and (
-		p.state == "free" or p.state == "light" or (p.state == "heavy" and ph == "recovery"))
+	match p.state:
+		"free":
+			_act_free(dir)
+		"slide":
+			_act_slide(dir)
+		"airdash":
+			_act_dash()
+		_:
+			if SWORD_CUTS.has(p.state):
+				_act_cut(dir)
+			elif AXE_MOVES.has(p.state):
+				_act_axe(dir)
+			# everything else (the shield, the hop, the vault, the plunge, a knock-down) is
+			# committed: what she presses is remembered by its buffer and comes out after it
 
-	if p.buf_dodge > 0 and can_dodge:
-		# with no direction held she hops back, away from what she faces
-		p.dodge_dir = dir if dir != 0 else -p.facing
-		p.cling = 0
-		p.kick = 0
-		p.buf_jump = 0
-		p.buf_parry = 0
-		p.buf_dodge = 0
-		if p.state == "heavy":
-			p.weapon = "sword"
-		p.enter("dodge")
-		events.append({"type": "dodge"})
-		return
-	if p.state == "light":
-		# presses made during a cut are kept until it ends, the axe as well as the next cut
-		if p.buf_light > 0 and p.combo < 2:
-			p.queued = true
-			p.buf_light = 0
-		if p.buf_heavy > 0:
-			p.queued_axe = true
-			p.buf_heavy = 0
-	if p.state == "light" and ph == "recovery":
-		if p.buf_parry > 0:
-			# the shield can cut a sword's recovery short, as the hop can
-			if p.landed_hit:
-				p.link = LINK_WINDOW
-			p.queued = false
-			p.queued_axe = false
-			p.enter("free")
-		elif p.queued:
-			# with both asked for, the cut comes first and the axe follows it: J J K pressed
-			# faster than the cuts come out is still two cuts and the axe
-			var axe_after := p.queued_axe
-			if dir != 0:
-				p.facing = dir
-			_start_light(p.combo + 1)
-			p.queued_axe = axe_after
-			return
-		elif p.queued_axe:
-			_start_heavy(p.landed_hit or p.free > 0)
-			return
-		elif p.landed_hit and jump and p.jumps > 0:
-			# a cut that landed can be carried into the air
-			p.enter("free")
-	if p.state != "free":
-		return
 
-	if jump and p.cling != 0 and not p.on_ground:
+## Free to do anything: on the ground or in the air, clinging to a wall or not.
+func _act_free(dir: int) -> void:
+	var p := iris
+	var air := not p.on_ground
+	var jump: bool = p.buf_jump > 0
+	if p.buf_dodge > 0:
+		if air:
+			# in the air Shift is the dash; with it spent the press is only remembered
+			if p.dash_ready:
+				_start_dash()
+				return
+		elif p.dodge_cooldown == 0:
+			if dir == 0 or _blocked_near(dir):
+				# nothing held: the hop back. Right against a wall or a locked edge she hops that way
+				# instead, and the wall stops it: its safe frames are what she gets.
+				_start_hop(dir)
+			else:
+				_start_slide(dir)
+			return
+	if jump and p.cling != 0 and air:
 		# kick off the wall she is holding; it gives her air jump back
 		p.buf_jump = 0
 		p.vy = WALL_JUMP_VEL
@@ -629,12 +1020,12 @@ func _control(input: Dictionary) -> void:
 		p.kick = KICK_FRAMES
 		p.jumps = 1
 		p.cling = 0
+		p.air_cuts = 0
+		p.pogoed.clear()
 		events.append({"type": "jump", "wall": true, "air": true})
 	else:
 		if p.kick == 0:
-			if dir != 0:
-				p.facing = dir
-			p.vx = dir * RUN_SPEED
+			_steer(dir)
 		if jump and p.jumps > 0:
 			p.buf_jump = 0
 			var from_ground: bool = p.on_ground or p.coyote > 0
@@ -646,18 +1037,239 @@ func _control(input: Dictionary) -> void:
 			p.kick = 0
 	if p.buf_parry > 0:
 		p.buf_parry = 0
+		p.cling = 0
 		p.enter("parry")
-	elif p.buf_light > 0:
+	elif p.buf_light > 0 and _press_light():
+		pass
+	elif p.buf_heavy > 0:
+		_press_heavy()
+
+
+## Running or steering in the air: turning round loses her speed, letting go of the keys in the air
+## loses what a slide gave her.
+func _steer(dir: int) -> void:
+	var p := iris
+	if dir != 0 and dir == -p.facing:
+		p.momentum = 0.0
+		p.carry = 0.0
+	if dir == 0:
+		p.carry = 0.0
+	if dir != 0:
+		p.facing = dir
+	p.vx = dir * (run_speed(p) + p.carry)
+
+
+## J, free. In the riposte window it is the lunge, whatever else is held. Returns false when J
+## can do nothing yet (the air cuts are spent), so that it is only remembered.
+func _press_light() -> bool:
+	var p := iris
+	var air := not p.on_ground
+	var axe_after: bool = p.buf_heavy > 0
+	if p.free > 0:
+		p.buf_light = 0
+		_start_riposte()
+	elif not air and p.held_up:
+		p.buf_light = 0
+		_start_rising()
+	elif air and p.held_down:
+		p.buf_light = 0
+		p.cling = 0
+		_start_plunge()
+		return true  # an axe pressed with it waits for the plunge to end
+	elif air:
+		if p.air_cuts >= AIR_CUTS:
+			return false  # remembered by its buffer: pressed just before she lands, it is a ground cut
+		p.buf_light = 0
+		p.cling = 0
+		_start_light(p.combo + 1 if p.chain > 0 else 0)
+	else:
 		# the next cut of the chain if the last one has only just ended, or else the first.
 		# If the axe is waiting too, the cut still comes first and the axe follows it.
-		var axe_after := p.buf_heavy > 0
 		p.buf_light = 0
-		p.buf_heavy = 0
 		_start_light(p.combo + 1 if p.chain > 0 else 0)
+	if axe_after:
+		p.buf_heavy = 0
+		p.queued_axe = true
+	return true
+
+
+## K, free: the crush in the riposte window on the ground, the chop in the air, else the axe.
+func _press_heavy() -> void:
+	var p := iris
+	p.buf_heavy = 0
+	if p.free > 0 and p.on_ground:
+		_start_crush()
+	elif not p.on_ground:
+		_start_chop(p.free > 0 or p.link > 0)
+	else:
+		_start_heavy(p.link > 0)
+
+
+## During any sword cut: what she presses is kept to its end or its recovery, and the hop (the dash
+## in the air) cuts it short at any frame.
+func _act_cut(dir: int) -> void:
+	var p := iris
+	var air := not p.on_ground
+	if p.buf_dodge > 0 and p.state != "dash_cut":
+		if air:
+			if p.dash_ready:
+				_start_dash()
+				return
+		elif p.dodge_cooldown == 0:
+			_start_hop(dir)
+			return
+	if p.buf_light > 0:
+		# up + J on the ground, or down + J in the air, waits for the cut to end and is then the
+		# rising cut or the plunge. So does any J during a cut that is not a link of the chain.
+		var special := (not air and p.held_up) or (air and p.held_down)
+		if special or p.state == "rising" or p.state == "slide_cut" or p.state == "dash_cut":
+			p.queued_end = true
+			p.buf_light = 0
+		elif p.combo < 2 and not (air and p.air_cuts >= AIR_CUTS):
+			p.queued = true
+			p.buf_light = 0
+	if p.buf_heavy > 0:
+		p.queued_axe = true
+		p.buf_heavy = 0
+	if phase() != "recovery":
+		return
+	var jump: bool = p.buf_jump > 0
+	if p.buf_parry > 0:
+		# the shield can cut a sword's recovery short, as the hop can
+		if p.landed_hit:
+			p.link = LINK_WINDOW
+		p.queued = false
+		p.queued_axe = false
+		p.queued_end = false
+		p.aloft = false
+		p.weapon = "sword"
+		p.enter("free")
+	elif p.queued:
+		# with both asked for, the cut comes first and the axe follows it: J J K pressed
+		# faster than the cuts come out is still two cuts and the axe
+		var axe_after := p.queued_axe
+		if dir != 0:
+			p.facing = dir
+		_start_light(p.combo + 1)
 		p.queued_axe = axe_after
+		return
+	elif p.queued_axe:
+		# a landed cut, or the lunge, flows into the axe with no reach-back
+		var linked: bool = p.landed_hit or p.state == "riposte" or p.free > 0
+		if air:
+			_start_chop(linked)
+		else:
+			_start_heavy(linked)
+		return
+	elif p.landed_hit and jump and p.jumps > 0:
+		# a cut that landed can be carried into the air
+		if p.queued_end:
+			p.buf_light = ATTACK_BUFFER
+		p.queued_end = false
+		p.aloft = false
+		p.weapon = "sword"
+		p.enter("free")
+	if p.state != "free":
+		return
+	_act_free(dir)
+
+
+## During an axe move only its recovery can be cut short, and only by the hop.
+func _act_axe(dir: int) -> void:
+	var p := iris
+	if p.buf_dodge == 0 or p.dodge_cooldown > 0 or phase() != "recovery":
+		return
+	if p.state == "chop" or p.state == "chop_fall" or (p.state == "dash_spin" and not p.on_ground):
+		return
+	_start_hop(dir)
+
+
+## The slide: from its third frame a jump, J or K comes straight out of it, once she has room to stand.
+func _act_slide(dir: int) -> void:
+	var p := iris
+	if p.t < int(SLIDE.jump_from) or not _fits(p.x, p.y, TALL):
+		return
+	if p.buf_jump > 0:
+		# the slide's speed over running is kept in the air
+		p.carry = maxf(0.0, slide_boost(p.t))
+		p.buf_jump = 0
+		p.dodge_cooldown = SLIDE.cooldown
+		_end_slide_event("jump")
+		p.enter("free")
+		events.append({"type": "jump", "wall": false, "air": false})
+		p.vy = JUMP_VEL
+		p.jumps = 1
+		p.coyote = 0
+		p.on_ground = false
+		p.kick = 0
+		_steer(dir)
+	elif p.buf_light > 0:
+		p.buf_light = 0
+		_start_slide_cut()
 	elif p.buf_heavy > 0:
 		p.buf_heavy = 0
-		_start_heavy(p.free > 0 or p.link > 0)
+		_start_slide_spin()
+
+
+## The air dash: from its second frame J is the dash cut (down + J the plunge), K the spin.
+func _act_dash() -> void:
+	var p := iris
+	if p.t < 1:
+		return
+	if p.buf_light > 0:
+		p.buf_light = 0
+		if p.held_down:
+			_start_plunge()  # it keeps the dash's velocity to begin with
+		else:
+			_start_dash_cut()
+	elif p.buf_heavy > 0:
+		p.buf_heavy = 0
+		_start_dash_spin()
+
+
+## Whether a wall or the edge of a locked fight stands within `gap` px of her the way she holds.
+func _blocked_near(dir: int) -> bool:
+	var p := iris
+	var h := height(p)
+	var to := p.x + dir * float(SLIDE.near_wall)
+	for s in solids:
+		if not (p.y > s.position.y + 0.01 and p.y - h < s.end.y):
+			continue
+		if dir > 0 and s.position.x - HALF >= p.x - 0.01 and s.position.x - HALF < to:
+			return true
+		if dir < 0 and s.end.x + HALF <= p.x + 0.01 and s.end.x + HALF > to:
+			return true
+	var lo := HALF + 2.0
+	var hi := width - HALF - 2.0
+	if locked.x >= 0.0:
+		lo = locked.x
+		hi = locked.y
+	return to < lo or to > hi
+
+
+## Whether a body of height h standing at (x, y) is clear of every block.
+func _fits(x: float, y: float, h: float) -> bool:
+	for s in solids:
+		if x + HALF > s.position.x and x - HALF < s.end.x and y > s.position.y + 0.01 and y - h < s.end.y - 0.01:
+			return false
+	return true
+
+
+func _end_cut() -> void:
+	var p := iris
+	if p.landed_hit and SWORD_CUTS.has(p.state):
+		p.link = LINK_WINDOW
+	if (p.state == "light" and p.combo < 2) or p.state == "riposte":
+		# an unhurried J is still the next cut: the chain need not be pressed out fast
+		p.chain = CHAIN_WINDOW
+	if p.queued_end:
+		p.buf_light = ATTACK_BUFFER  # the J she pressed during it is pressed now
+	p.queued = false
+	p.queued_axe = false
+	p.queued_end = false
+	p.aloft = false
+	p.weapon = "sword"  # the axe goes back over her shoulder
+	p.enter("free")
 
 
 func _advance() -> void:
@@ -669,16 +1281,15 @@ func _advance() -> void:
 		return
 	p.t += 1
 	match p.state:
-		"light", "heavy":
+		"light", "heavy", "rising", "riposte", "crush", "slide_cut", "slide_spin", "dash_cut", "dash_spin":
 			var spec := attack_spec()
-			if p.t >= _lead(spec) + spec.active + spec.recovery:
-				if p.state == "light" and p.landed_hit:
-					p.link = LINK_WINDOW
-				if p.state == "light" and p.combo < 2:
-					# an unhurried J is still the next cut: the chain need not be pressed out fast
-					p.chain = CHAIN_WINDOW
-				p.weapon = "sword"  # the axe goes back over her shoulder
-				p.enter("free")
+			var lead := _lead(spec)
+			if p.state == "riposte" and p.t == lead + int(spec.active):
+				_lunge_ends()
+			if p.state == "slide_cut" and p.t == lead + int(spec.active) and not _fits(p.x, p.y, TALL):
+				p.t -= 1  # still under something: she stays low and glides on until she can stand
+			elif p.t >= lead + int(spec.active) + int(spec.recovery):
+				_end_cut()
 		"parry":
 			if p.t >= PARRY.active + PARRY.recovery:
 				p.enter("free")
@@ -686,6 +1297,34 @@ func _advance() -> void:
 			if p.t >= DODGE.frames:
 				p.enter("free")
 				p.dodge_cooldown = DODGE.cooldown
+		"slide":
+			if p.t == int(SLIDE.low_to) + 1 and not _fits(p.x, p.y, TALL):
+				p.t = SLIDE.low_to  # under something: she stays low until she can stand
+			elif p.t >= SLIDE.frames:
+				_end_slide("done")
+		"airdash":
+			if p.t >= AIRDASH.frames:
+				p.vy = float(AIRDASH.end_vy_up) if p.dash_dir.y < 0 else (float(AIRDASH.end_vy_down) if p.dash_dir.y > 0 else 0.0)
+				p.enter("free")
+		"vault":
+			if p.t >= VAULT.frames:
+				p.enter("free")
+		"plunge":
+			if p.t >= int(PLUNGE.startup) + int(PLUNGE.active):
+				p.enter("plunge_end")
+		"plunge_end":
+			if p.t >= PLUNGE.recovery:
+				p.enter("free")
+		"plunge_land":
+			if p.t >= PLUNGE.land:
+				p.enter("free")
+		"chop":
+			if p.t >= p.swap + int(CHOP.startup):
+				p.enter("chop_fall")
+		"chop_land":
+			if p.t >= int(CHOP.land) + int(CHOP.recovery):
+				p.weapon = "sword"
+				p.enter("free")
 		"hurt":
 			if p.t >= HURT_FRAMES:
 				p.enter("free")
@@ -718,6 +1357,15 @@ func _advance() -> void:
 				_respawn()
 
 
+## The lunge has gone through: she turns to face what she passed.
+func _lunge_ends() -> void:
+	var p := iris
+	events.append({"type": "through", "from": Vector2(p.lunge_from, p.y), "to": Vector2(p.x, p.y)})
+	p.vx = 0.0
+	if p.target != null and (p.target.x - p.x) * p.facing < 0.0:
+		p.facing = -p.facing
+
+
 ## The floor under a point: the ground, a roof or a ledge. `before` is where her feet were last
 ## frame, because roofs and ledges only catch her from above. INF over a pit.
 func floor_at(x: float, before: float) -> float:
@@ -735,10 +1383,43 @@ func floor_at(x: float, before: float) -> float:
 	return floor_y
 
 
+## Whether she keeps to this side of every pit's lip this frame. A blow lifts her off her feet, so
+## that holds in the air too, as long as she is near the ground. A hop backward is the safe step away
+## from a blow, so it holds at any height: a foe may be winding up as she comes down from the jump
+## over the pit, and a step back from it must not drop her in; a dash away from what she faces is
+## the same step in the air. Nothing she does standing on the ground carries her over a lip, and the
+## answers to a parry never do, at any height: a counter is never a fall. A hop or dash forward in
+## the air is hers to make.
+func _keeps_to_lips() -> bool:
+	var p := iris
+	match p.state:
+		"hurt", "shove", "dead":
+			return p.y > ground - 24.0
+		"dodge":
+			return (p.on_ground and absf(p.y - ground) < 0.5) or p.dodge_dir != p.facing
+		"riposte", "crush":
+			return true
+		"airdash":
+			return p.dash_dir.x == -p.facing
+	if (p.state == "dash_cut" or p.state == "dash_spin") and p.vx * p.facing < 0.0:
+		return true
+	return PLANTED.has(p.state) and p.on_ground and absf(p.y - ground) < 0.5
+
+
 func _physics() -> void:
 	var p := iris
+	var from_x := p.x
+	var was_free := p.state == "free"  # only running builds or loses speed this way
 	if p.kick > 0:
 		p.kick -= 1
+	if p.state == "vault":
+		_vault_step()
+		return
+	if p.state != "light":
+		p.hang = 0
+	var grav := GRAVITY
+	var cap := MAX_FALL
+	var over_pit := floor_at(p.x, p.y) == INF
 	match p.state:
 		"free":
 			pass
@@ -748,69 +1429,173 @@ func _physics() -> void:
 			p.vx *= 0.88
 		"pickup", "end", "take":
 			p.vx = 0.0
+		"slide":
+			var speed := run_speed(p) + slide_boost(p.t)
+			if p.t == int(SLIDE.low_to) and not _fits(p.x, p.y, TALL):
+				speed = maxf(speed, SLIDE.min_speed)  # gliding on under something
+			p.vx = p.facing * speed
+		"slide_cut", "slide_spin":
+			p.vx *= float(SLIDE_CUT.drag if p.state == "slide_cut" else SLIDE_SPIN.drag)
+			if p.state == "slide_cut" and p.t == int(SLIDE_CUT.startup) + int(SLIDE_CUT.active) - 1 \
+					and not _fits(p.x, p.y, TALL):
+				p.vx = p.facing * maxf(absf(p.vx), SLIDE.min_speed)
+		"airdash":
+			p.vx = p.dash_v.x
+			p.vy = p.dash_v.y
+			grav = 0.0
+		"dash_cut", "dash_spin":
+			var spec := attack_spec()
+			# over a pit nothing slows her: a press there never drops her in
+			if p.on_ground:
+				p.vx *= 0.7
+			elif not over_pit:
+				p.vx *= float(spec.drag)
+			if p.state == "dash_spin" and p.t < int(DASH_SPIN.startup) + int(DASH_SPIN.active):
+				grav = DASH_SPIN.gravity
+		"riposte":
+			var s := RIPOSTE
+			var going: bool = p.t < int(s.startup) + int(s.active)
+			if p.t == int(s.startup):
+				_aim_lunge()
+			if p.t < int(s.startup):
+				p.vx = 0.0
+			elif going:
+				p.vx = p.lunge_step
+			elif p.on_ground:
+				p.vx *= 0.7
+			if going and not p.on_ground:
+				p.vy = 0.0
+				grav = 0.0
+		"crush":
+			if p.t < int(CRUSH.startup):
+				p.vx = _crush_step()
+			elif p.on_ground:
+				p.vx *= 0.7
+		"plunge":
+			if p.forced and p.t >= int(PLUNGE.startup):
+				p.vx *= 0.9
+		"plunge_land":
+			p.vx = 0.0
+		"chop":
+			if p.drive:
+				p.vx = 0.0
+				p.vy = 0.0
+				grav = 0.0
+		"chop_fall":
+			if p.drive:
+				p.vx = 0.0
+				p.vy = CHOP.fall
+				grav = 0.0
+				cap = INF
 		_:
 			# a cut, a swing or the shield plants her feet. In the air it costs her nothing:
 			# she keeps the speed she left the ground with, so a press over a pit does not drop her.
 			if p.on_ground:
 				p.vx *= 0.7
+	if p.hang > 0:
+		# a landed air cut holds her where she is
+		p.hang -= 1
+		p.vx = 0.0
+		p.vy = 0.0
+		grav = 0.0
+	p.vy = minf(p.vy + grav, cap)
+	if p.state == "plunge" and p.forced:
+		if p.t < int(PLUNGE.startup):
+			p.vy = minf(p.vy, 1.0)
+		else:
+			p.vy = minf(maxf(p.vy, PLUNGE.fall), MAX_FALL)
 
+	# her head against the underside of a block that hangs above the ground
+	var h := height(p)
+	if p.vy < 0.0:
+		for i in solids.size():
+			var s := solids[i]
+			if hanging[i] and p.x + HALF > s.position.x and p.x - HALF < s.end.x \
+					and p.y - h >= s.end.y - 0.01 and p.y + p.vy - h < s.end.y:
+				p.y = s.end.y + h
+				p.vy = 0.0
 	var before := p.y
-	p.vy = minf(p.vy + GRAVITY, MAX_FALL)
 
-	# sideways, stopping at walls
+	# sideways, stopping at walls: every block on the way is tested, so nothing fast goes through one
 	var nx := p.x + p.vx
 	p.wall = 0
+	var wall_i := -1
 	var no_hold := false
+	var a := minf(p.x, nx) - HALF
+	var b := maxf(p.x, nx) + HALF
 	for i in solids.size():
 		var s := solids[i]
-		if p.y > s.position.y + 0.01 and p.y - TALL < s.end.y \
-				and nx + HALF > s.position.x and nx - HALF < s.end.x:
+		if p.y > s.position.y + 0.01 and p.y - h < s.end.y and b > s.position.x and a < s.end.x:
 			if p.x < s.position.x + s.size.x * 0.5:
-				nx = s.position.x - HALF
-				p.wall = 1
-			else:
+				if nx > s.position.x - HALF:
+					nx = s.position.x - HALF
+					p.wall = 1
+					wall_i = i
+					no_hold = smooth[i]
+			elif nx < s.end.x + HALF:
 				nx = s.end.x + HALF
 				p.wall = -1
-			no_hold = smooth[i]
+				wall_i = i
+				no_hold = smooth[i]
 	var lo := HALF + 2.0
 	var hi := width - HALF - 2.0
 	if locked.x >= 0.0:
 		lo = locked.x
 		hi = locked.y
+	var lip_lo := -INF
+	var lip_hi := INF
 	if p.y > ground + 0.5:
 		# below the ground line she is in a pit, and a pit has sides
 		for pit: Array in pits:
 			if p.x > pit[0] and p.x < pit[1]:
 				lo = float(pit[0]) + HALF
 				hi = float(pit[1]) - HALF
-	else:
-		# A blow or a hop does not carry her over a lip she was beside. A blow lifts her off her
-		# feet, so that one holds in the air too, as long as she is near the ground. A hop
-		# backward is the safe step away from a blow, so it holds at any height: a foe may be
-		# winding up as she comes down from the jump over the pit, and a step back from it
-		# must not drop her in. A hop forward in the air is hers to make.
-		var knocked: bool = (p.state == "hurt" or p.state == "shove" or p.state == "dead") and p.y > ground - 24.0
-		var hopping: bool = p.state == "dodge" and ((p.on_ground and absf(p.y - ground) < 0.5) or p.dodge_dir != p.facing)
-		if knocked or hopping:
-			for pit: Array in pits:
-				if p.x <= float(pit[0]):
-					hi = minf(hi, float(pit[0]) - 1.0)
-				elif p.x >= float(pit[1]):
-					lo = maxf(lo, float(pit[1]) + 1.0)
-	var went := clampf(nx, lo, hi)
-	if absf(went - (p.x + p.vx)) > 0.01:
+	elif _keeps_to_lips():
+		for pit: Array in pits:
+			if p.x <= float(pit[0]):
+				lip_hi = minf(lip_hi, float(pit[0]) - 1.0)
+			elif p.x >= float(pit[1]):
+				lip_lo = maxf(lip_lo, float(pit[1]) + 1.0)
+	var walled := clampf(nx, lo, hi)
+	var went := clampf(nx, maxf(lo, lip_lo), minf(hi, lip_hi))
+	var stopped := absf(went - (p.x + p.vx)) > 0.01
+	var at_lip := absf(went - walled) > 0.01
+	if stopped:
 		p.vx = 0.0  # stopped by something: she is not running any more
+		p.carry = 0.0
 	p.x = went
+	if p.state == "slide" and stopped:
+		if at_lip:
+			_end_slide("lip")  # she stops at the lip with her speed kept: a jump takes her on
+		elif _fits(p.x, p.y, TALL):
+			p.momentum = 0.0
+			_end_slide("wall")
+		else:
+			p.facing = -p.facing  # she cannot stand here: she glides back out the way she came
 
-	# holding toward a wall while falling: she catches it and slides
+	# a wall or a ledge just above her: she pulls up over it rather than fall back
 	p.cling = 0
+	if not p.on_ground and (p.state == "free" or p.state == "airdash"):
+		if p.wall != 0 and not no_hold:
+			var toward: bool = (p.state == "free" and p.want == p.wall) or (p.state == "airdash" and p.dash_dir.x == p.wall)
+			if toward and _vault_wall(wall_i):
+				return
+		if _vault_ledge():
+			return
+	# holding toward a wall while falling: she catches it and slides
 	if p.state == "free" and not p.on_ground and p.wall != 0 and p.want == p.wall \
 			and p.vy > 0.0 and p.kick == 0 and not no_hold:
 		p.cling = p.wall
 		p.vy = minf(p.vy, CLING_SLIDE)
 		p.facing = p.wall
 		p.jumps = maxi(p.jumps, 1)
+		p.air_cuts = 0
+		p.pogoed.clear()
+		if not p.dash_ready:
+			p.dash_ready = true
+			events.append({"type": "dash_refresh", "pos": Vector2(p.x, p.y), "by": "wall"})
 
+	var was_ground := p.on_ground
 	p.y += p.vy
 	if p.state == "dead" and p.y > ground + 74.0:
 		# she fell into a pit as she went down: no need to fall forever
@@ -820,19 +1605,192 @@ func _physics() -> void:
 	if p.y >= floor_y:
 		p.y = floor_y
 		p.vy = 0.0
-		if not p.on_ground:
-			events.append({"type": "land"})
 		p.on_ground = true
 		p.jumps = 2
 		p.cling = 0
+		p.stood = p.y
+		if not was_ground:
+			events.append({"type": "land"})
+			_landed()
 	else:
-		if p.on_ground:
+		if was_ground:
 			p.coyote = COYOTE  # walked off an edge: for a moment the ground jump is still hers
 		elif p.coyote > 0:
 			p.coyote -= 1
 			if p.coyote == 0:
 				p.jumps = mini(p.jumps, 1)
 		p.on_ground = false
+		p.carry = maxf(0.0, p.carry - CARRY_BLEED)
+		if was_ground and p.state == "slide":
+			# off a roof's edge: she keeps the slide's speed over running in the air
+			p.carry = maxf(0.0, absf(p.vx) - run_speed(p))
+			_end_slide("edge")
+
+	# running builds her speed; standing, turning or meeting a wall loses it
+	if was_free and p.state == "free" and p.on_ground:
+		if p.want == 0:
+			p.still += 1
+			if p.still > MOMENTUM_GRACE:
+				p.momentum = 0.0
+		else:
+			p.still = 0
+			if stopped or _beast_on_her():
+				p.momentum = 0.0
+			elif p.want == p.facing and absf(p.x - from_x) > 0.01 and p.momentum < 1.0 and not _beast_on_her():
+				p.momentum = minf(1.0, p.momentum + 1.0 / MOMENTUM_BUILD)
+				if p.momentum > 0.9999:
+					p.momentum = 1.0
+					events.append({"type": "full_speed", "pos": Vector2(p.x, p.y), "facing": p.facing})
+
+
+## A war beast is awake and has her in sight. Her speed is lost then and does not build: at full
+## speed she could run under its head and past it before its toss, and walking past a beast is no answer.
+func _beast_on_her() -> bool:
+	for f: Foe in foes:
+		if f.kind == "beast" and f.hp > 0 and f.state != "idle" and f.state != "dead" \
+				and absf(iris.x - f.x) < float(f.spec.sight):
+			return true
+	return false
+
+
+## Down on a floor from the air.
+func _landed() -> void:
+	var p := iris
+	p.dash_ready = true
+	p.air_cuts = 0
+	p.carry = 0.0
+	p.pogoed.clear()
+	match p.state:
+		"light":
+			# an air cut goes on if it is still swinging, and ends at once in its recovery
+			if p.aloft and phase() == "recovery":
+				_end_cut()
+		"dash_cut":
+			if p.t >= int(DASH_CUT.startup) + int(DASH_CUT.active):
+				_end_cut()
+		"airdash", "plunge_end":
+			p.enter("free")
+		"plunge":
+			p.vx = 0.0
+			p.enter("plunge_land")
+			events.append({"type": "plunge_land", "pos": Vector2(p.x, p.y)})
+		"chop", "chop_fall":
+			p.vx = 0.0
+			p.enter("chop_land")
+
+
+## The lunge's way: through the foe to its far side, or a short way forward with nothing to go
+## through. Walls, locks and lips stop it frame by frame (see _physics).
+func _aim_lunge() -> void:
+	var p := iris
+	p.lunge_from = p.x
+	var to := p.x + p.facing * float(RIPOSTE.plain)
+	var f := p.target
+	if f != null and f.state != "dead" and f.state != "gone":
+		to = f.x + p.facing * (float(f.spec.get("girth", 0.0)) + float(RIPOSTE.pass))
+		if (to - p.x) * p.facing < 8.0:
+			to = p.x + p.facing * 8.0
+	p.lunge_step = (to - p.x) / float(RIPOSTE.active)
+
+
+## The crush steps in so that it falls `close` short of its target, no faster than `step` a frame.
+func _crush_step() -> float:
+	var p := iris
+	var f := p.target
+	if f == null or f.state == "dead" or f.state == "gone":
+		return 0.0
+	var to := f.x - p.facing * (float(CRUSH.close) + float(f.spec.get("girth", 0.0)))
+	return clampf(to - p.x, -float(CRUSH.step), float(CRUSH.step))
+
+
+## A wall she is pressed against, whose top is just above her feet: she vaults it if there is room up there.
+func _vault_wall(i: int) -> bool:
+	var p := iris
+	var s := solids[i]
+	var rise := p.y - s.position.y
+	if rise <= 0.0 or rise > float(VAULT.reach) or p.vy <= float(VAULT.min_vy):
+		return false
+	var to := p.x + p.wall * float(VAULT.ahead)
+	if absf(floor_at(to, s.position.y) - s.position.y) > 0.01 or not _fits(to, s.position.y, TALL):
+		return false
+	if locked.x >= 0.0 and (to < locked.x or to > locked.y):
+		return false
+	p.facing = p.wall
+	var corner := Vector2(s.position.x if p.wall > 0 else s.end.x, s.position.y)
+	_begin_vault(s.position.y, p.wall * float(VAULT.ahead), corner)
+	return true
+
+
+## A ledge just above her at the top of her jump, with a direction or up held: she pulls up onto it.
+## With nothing held she does not: a jump under a ledge is often for something else. Nor with a
+## lifted foe near, which she means to cut. Nor onto the ledge she has just walked off.
+func _vault_ledge() -> bool:
+	var p := iris
+	if (p.want == 0 and not p.held_up) or absf(p.vy) > -float(VAULT.min_vy):
+		return false
+	for f in platforms:
+		if p.x < f.position.x or p.x > f.end.x:
+			continue
+		var rise := p.y - f.position.y
+		if rise <= 0.0 or rise > float(VAULT.reach) or not _fits(p.x, f.position.y, TALL) \
+				or absf(p.stood - f.position.y) < 0.5:
+			continue
+		for foe: Foe in foes:
+			if foe.state == "launched" and absf(foe.x - p.x) < float(VAULT.clear):
+				return false
+		_begin_vault(f.position.y, 0.0, Vector2(p.x, f.position.y))
+		return true
+	return false
+
+
+func _begin_vault(top: float, ahead: float, corner: Vector2) -> void:
+	var p := iris
+	var rise := p.y - top
+	p.vault_from = Vector2(p.x, p.y)
+	p.vault_top = top
+	p.vault_ahead = ahead
+	p.cling = 0
+	p.kick = 0
+	p.hang = 0
+	p.enter("vault")
+	events.append({"type": "vault", "pos": corner, "facing": p.facing, "rise": rise})
+	_vault_step()
+
+
+## One frame of the vault: up the face, then over the edge, standing from its seventh frame.
+func _vault_step() -> void:
+	var p := iris
+	var rise_frames := int(VAULT.rise)
+	p.vx = 0.0
+	p.vy = 0.0
+	if p.t < rise_frames:
+		p.x = p.vault_from.x
+		p.y = lerpf(p.vault_from.y, p.vault_top, float(p.t + 1) / float(rise_frames))
+		return
+	p.y = p.vault_top
+	p.x = p.vault_from.x + p.vault_ahead * float(p.t - rise_frames + 1) / float(int(VAULT.frames) - rise_frames)
+	if p.t == rise_frames:
+		# on her feet: a vault is a landing of its own, with no land event
+		p.on_ground = true
+		p.jumps = 2
+		p.dash_ready = true
+		p.air_cuts = 0
+		p.carry = 0.0
+		p.pogoed.clear()
+
+
+# ---------------------------------------------------------------- her blows
+
+## Whether a wall stands between two places whose top is more than 12 px above the higher of them.
+## A block that hangs above the ground does not stop a blade.
+func _wall_between(a: float, b: float, top: float) -> bool:
+	var lo := minf(a, b)
+	var hi := maxf(a, b)
+	for i in solids.size():
+		var s := solids[i]
+		if not hanging[i] and s.position.x >= lo and s.end.x <= hi and s.position.y < top - 12.0:
+			return true
+	return false
 
 
 ## Whether `to` is within a blow from `from`. A long body is easier to reach than its middle.
@@ -841,61 +1799,180 @@ func _in_reach(from: Actor, to: Actor, reach: float, girth := 0.0) -> bool:
 	if dx <= -8.0 - girth or dx >= reach + girth or absf(to.y - from.y) >= 34.0:
 		return false
 	# a wall between them stops a blade both ways
-	var lo := minf(from.x, to.x)
-	var hi := maxf(from.x, to.x)
-	for s in solids:
-		if s.position.x >= lo and s.end.x <= hi and s.position.y < minf(from.y, to.y) - 12.0:
+	return not _wall_between(from.x, to.x, minf(from.y, to.y))
+
+
+## How tall a foe stands for a blade: a husk thrown up is curled, one lying down is low.
+func _foe_tall(f: Foe) -> float:
+	if f.state == "launched":
+		return 30.0
+	if f.state == "downed":
+		return 12.0
+	return float(f.spec.tall)
+
+
+## A blade from her that reaches `ahead` in front and `behind` behind, and from `above` her feet
+## (positive is up) down to `below` them, against a foe's body. feet: test only where its feet are,
+## as the ground cuts always have.
+func _blade(f: Foe, ahead: float, behind: float, above: float, below: float, feet := true) -> bool:
+	var p := iris
+	var girth: float = f.spec.get("girth", 0.0)
+	var dx := (f.x - p.x) * p.facing
+	if dx <= -behind - girth or dx >= ahead + girth:
+		return false
+	if feet:
+		if f.y <= p.y - above or f.y >= p.y + below:
 			return false
-	return true
+	elif f.y <= p.y - above or f.y - _foe_tall(f) >= p.y + below:
+		return false
+	return not _wall_between(p.x, f.x, minf(p.y, f.y))
+
+
+func _swing_event() -> void:
+	var p := iris
+	events.append({"type": "swing", "heavy": _heavy_move(), "color": p.stance, "slash": is_slash(),
+		"pos": Vector2(p.x + p.facing * 30.0, p.y - 26.0), "facing": p.facing, "move": _move()})
 
 
 func _iris_hits() -> void:
+	var p := iris
+	match p.state:
+		"plunge":
+			_plunge_hits()
+			return
+		"chop_fall":
+			if p.t == 0:
+				events.append({"type": "chop_drive", "pos": Vector2(p.x, p.y)})
+				_swing_event()
+			for f: Foe in foes:
+				if _can_strike(f) and _blade(f, CHOP.reach, CHOP.fall_behind, CHOP.below, CHOP.below, false):
+					_strike(f, int(CHOP.damage), true, "chop")
+			return
+		"chop_land":
+			if p.t < int(CHOP.land):
+				for f: Foe in foes:
+					if _can_strike(f) and _blade(f, CHOP.land_reach, CHOP.behind, 34.0, 34.0):
+						_strike(f, int(CHOP.damage), true, "chop")
+				if p.t == 0:
+					events.append({"type": "chop_land", "pos": Vector2(p.x, p.y), "struck": p.struck.size()})
+			return
 	if phase() != "active":
 		return
 	var spec := attack_spec()
-	var heavy := iris.state == "heavy"
-	if iris.t == _lead(spec):
+	var heavy := _heavy_move()
+	var move := _move()
+	if p.t == _lead(spec):
 		# Every cut made on the ground steps in a little, unless something already stands right
 		# in front of her. In the air there is no step: she keeps the speed she has.
-		if iris.on_ground:
+		if p.on_ground and ((p.state == "light" and not p.aloft) or p.state == "heavy"):
 			var crowded := false
 			for f: Foe in foes:
-				var gap: float = (f.x - iris.x) * iris.facing - float(f.spec.get("girth", 0.0))
-				if f.state != "dead" and f.state != "gone" and gap > -10.0 and gap < 14.0 and absf(f.y - iris.y) < 34.0:
+				var gap: float = (f.x - p.x) * p.facing - float(f.spec.get("girth", 0.0))
+				if f.state != "dead" and f.state != "gone" and gap > -10.0 and gap < 14.0 and absf(f.y - p.y) < 34.0:
 					crowded = true
-			iris.vx = 0.0 if crowded else iris.facing * (2.0 if heavy or iris.combo == 2 else 1.3)
-		events.append({"type": "swing", "heavy": heavy, "color": iris.stance, "slash": is_slash(),
-			"pos": Vector2(iris.x + iris.facing * 30.0, iris.y - 26.0), "facing": iris.facing})
+			p.vx = 0.0 if crowded else p.facing * (2.0 if heavy or p.combo == 2 else 1.3)
+		_swing_event()
+		# the answer to a parry lands on what she parried, wherever it stands within its range
+		var f := p.target
+		if (p.state == "riposte" or p.state == "crush") and f != null and _can_strike(f) \
+				and not _wall_between(p.x, f.x, minf(p.y, f.y)):
+			_strike(f, int(spec.damage), heavy, move)
 	for f: Foe in foes:
-		if f.state == "dead" or f.state == "gone" or iris.struck.has(f):
+		if not _can_strike(f):
 			continue
-		if not _in_reach(iris, f, spec.reach, f.spec.get("girth", 0.0)):
-			continue
-		iris.struck.append(f)
-		var at := Vector2(clampf(iris.x + iris.facing * 26.0, f.x - 30.0, f.x + 30.0), f.y - f.spec.tall * 0.55)
-		if _turned_aside(f, heavy):
-			# it met the blade and sent it back: nothing lands
-			iris.vx = -iris.facing * 2.2
-			events.append({"type": "glance", "foe": f.kind, "pos": at})
-			continue
-		iris.landed_hit = true
-		landed += 1
-		f.flash = 8
-		events.append({"type": "hit", "heavy": heavy, "foe": f.kind, "pos": at})
-		_damage(f, int(spec.damage), heavy)
+		var reach: float = spec.reach
+		var hits := false
+		match p.state:
+			"rising":
+				hits = _blade(f, reach, 8.0, RISING.up, 10.0)
+			"slide_spin", "dash_spin":
+				hits = _blade(f, reach, spec.behind, 34.0, 34.0)
+			_:
+				hits = _in_reach(p, f, reach, f.spec.get("girth", 0.0))
+		if hits:
+			_strike(f, int(spec.damage), heavy, move)
 	# the red she took from the banner: the slash opens what is sealed
 	if is_slash():
 		for s: Dictionary in seals:
-			var ahead: float = (s.x - iris.x) * iris.facing
+			var ahead: float = (s.x - p.x) * p.facing
 			# She has to stand on the floor the door stands on, which is the lower of the two
 			# sides of it: the kennel's door is down in the trench, not up on the bank over it.
 			var door_floor := maxf(stand_y(s.x - 1.0), stand_y(s.x + 1.0))
-			if not s.open and ahead > -12.0 and ahead < SEAL_REACH and absf(door_floor - iris.y) < 20.0:
+			if not s.open and ahead > -12.0 and ahead < SEAL_REACH and absf(door_floor - p.y) < 20.0:
 				s.open = true
 				if s.block >= 0:
 					blocks[s.block].open = true
 					_stand_blocks()
-				events.append({"type": "seal_open", "id": s.id, "pos": Vector2(s.x, iris.y - 24.0)})
+				events.append({"type": "seal_open", "id": s.id, "pos": Vector2(s.x, p.y - 24.0)})
+
+
+func _can_strike(f: Foe) -> bool:
+	return f.state != "dead" and f.state != "gone" and not iris.struck.has(f)
+
+
+## One blow meets one foe: it lands, or is turned aside. Returns whether it landed.
+func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
+	var p := iris
+	p.struck.append(f)
+	var at := Vector2(clampf(p.x + p.facing * 26.0, f.x - 30.0, f.x + 30.0), f.y - _foe_tall(f) * 0.55)
+	if _turned_aside(f, heavy):
+		# it met the blade and sent it back: nothing lands
+		if p.state == "light" or p.state == "heavy" or p.on_ground:
+			p.vx = -p.facing * 2.2
+		events.append({"type": "glance", "foe": f.kind, "pos": at})
+		return false
+	p.landed_hit = true
+	landed += 1
+	f.flash = 8
+	events.append({"type": "hit", "heavy": heavy, "foe": f.kind, "pos": at})
+	var was_up := f.state == "launched"
+	_damage(f, damage, heavy, move)
+	if was_up and f.state == "launched":
+		# a husk in the air: a cut keeps it up beside her, the plunge pushes it down, the chop slams it
+		f.drift = 0
+		if move == "plunge":
+			f.vy = 3.0
+		elif move == "chop":
+			f.vy = 7.0
+		elif not heavy:
+			f.vy = JUGGLE_VEL
+	if move == "air" and not p.hung and floor_at(p.x, p.y) != INF:
+		# the first cut of each that lands holds her there a moment; never over a pit
+		p.hung = true
+		p.hang = AIR_HANG
+		events.append({"type": "hang", "pos": Vector2(p.x, p.y)})
+	return true
+
+
+## The plunge's blade meets whatever it comes down on, and she is thrown up off it. A foe takes its
+## damage once each time she is off the ground, so bouncing on one is never a way to kill it, and
+## it throws her up at most twice, so bouncing on one is never a way to wait out a fight either.
+func _plunge_hits() -> void:
+	var p := iris
+	if p.t < int(PLUNGE.startup):
+		return
+	if p.t == int(PLUNGE.startup):
+		_swing_event()
+	for f: Foe in foes:
+		if not _can_strike(f) or not _blade(f, PLUNGE.reach, PLUNGE.reach, PLUNGE.above, PLUNGE.below, false):
+			continue
+		var times := p.pogoed.count(f)
+		if times >= 2:
+			continue  # bounced on twice already: the blade goes on down past it
+		var harmless := times > 0
+		var glanced := false
+		p.pogoed.append(f)
+		if harmless:
+			p.struck.append(f)
+		else:
+			glanced = not _strike(f, int(PLUNGE.damage), false, "plunge")
+		p.enter("free")
+		p.vy = POGO_VEL
+		p.jumps = maxi(p.jumps, 1)
+		p.air_cuts = 0
+		p.buf_jump = 0  # a jump pressed during the plunge is forgotten: the bounce is never spent by accident
+		events.append({"type": "bounce", "pos": Vector2(p.x, p.y + 18.0), "foe": f.kind, "glance": glanced, "harmless": harmless})
+		return
 
 
 ## Some things do not let a cut land.
@@ -918,7 +1995,8 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 	return false
 
 
-func _damage(f: Foe, amount: int, heavy: bool) -> void:
+## move: the swing's name (see _move), for what only some swings do to a husk.
+func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 	match f.kind:
 		"sable":
 			# training: nothing she does can hurt Sable, but the axe would still stagger them
@@ -929,14 +2007,29 @@ func _damage(f: Foe, amount: int, heavy: bool) -> void:
 			f.awake = true
 			if f.hp <= 0:
 				_kill(f)
+			elif f.state == "launched" or f.state == "downed":
+				pass  # in the air or on the ground it only takes the damage
+			elif move == "rising" and f.poise == 0 and f.state != "windup" and f.state != "strike":
+				# the rising cut lifts it, as long as it could have been made to flinch. Once its arm
+				# is back, nothing but killing it stops the blow.
+				f.enter("launched")
+				f.vy = LAUNCH_VEL
+				f.drift = iris.facing
+				events.append({"type": "launch", "foe": f.kind, "pos": Vector2(f.x, f.y)})
 			elif f.poise == 0 and f.state != "windup" and f.state != "strike" and f.state != "stagger" and f.state != "recover":
 				# A cut makes it flinch, and then it comes on: it will not flinch again for `poise`
 				# frames. Once its arm is back nothing but killing it stops the blow. And a cut
 				# never pulls it out of its reeling after a parry or its recovery after a swing:
 				# those are her openings, and a flinch there would end them and start its answer.
-				f.enter("hit")
-				f.poise = int(f.spec.poise)
-				f.x = clampf(f.x + iris.facing * 5.0, f.lo, f.hi)
+				if move == "slide_cut":
+					# a cut at its feet from a slide takes them from under it
+					f.enter("downed")
+					f.vy = 0.0
+					events.append({"type": "downed", "foe": f.kind, "pos": Vector2(f.x, f.y)})
+				else:
+					f.enter("hit")
+					f.poise = int(f.spec.poise)
+					f.x = clampf(f.x + iris.facing * 5.0, f.lo, f.hi)
 		"keeper":
 			# only reached while it reels from a parry: the bell turns everything else aside
 			var before := f.hp
@@ -1011,6 +2104,14 @@ func _foe_think(f: Foe) -> void:
 	if f.poise > 0:
 		f.poise -= 1
 	if f.state == "dead":
+		# one killed in the air comes down where it was
+		var fl := stand_y(f.x)
+		if f.y < fl - 0.01 or f.vy < 0.0:
+			f.vy += FOE_GRAVITY
+			f.y += f.vy
+			if f.y >= fl:
+				f.y = fl
+				f.vy = 0.0
 		return
 	if f.bleed > 0:
 		# what a red parry leaves behind
@@ -1042,6 +2143,25 @@ func _think_melee(f: Foe) -> void:
 	var s := f.spec
 	var dx := iris.x - f.x
 	match f.state:
+		"launched":
+			# thrown up by the rising cut: it cannot wind up, strike or turn until it is down again
+			f.vy += FOE_GRAVITY
+			f.y += f.vy
+			if f.drift != 0:
+				f.x = clampf(f.x + f.drift * LAUNCH_DRIFT, f.lo, f.hi)
+			var fl := stand_y(f.x)
+			if f.y >= fl and f.vy > 0.0:
+				f.y = fl
+				f.vy = 0.0
+				f.drift = 0
+				f.enter("downed")
+				events.append({"type": "downed", "foe": f.kind, "pos": Vector2(f.x, f.y)})
+		"downed":
+			# Up again, it waits its rest and winds up before anything can lift, trip or make it
+			# flinch again: the rest and the wind-up together are less than its poise.
+			if f.t >= DOWNED:
+				f.enter("approach")
+				f.poise = int(s.poise)
 		"idle":
 			if _awake(f) and iris.state != "dead":
 				f.enter("approach")
@@ -1299,8 +2419,13 @@ func _bolts_fly() -> void:
 							f.bleed = BLEED_TICKS
 							f.bleed_t = 0
 					break
-		elif absf(b.x - p.x) < 7.0 and b.y > p.y - 42.0 and b.y < p.y - 2.0:
-			_bolt_meets_iris(b)
+		elif absf(b.x - p.x) < 7.0 and b.y < p.y - 2.0:
+			if b.y > p.y - height(p):
+				_bolt_meets_iris(b)
+			elif b.y > p.y - TALL and not b.under and p.state != "dead":
+				# she is low: it flies over her
+				b.under = true
+				events.append({"type": "under", "pos": Vector2(b.x, b.y), "by": "bolt"})
 	bolts = bolts.filter(func(b: Bolt) -> bool: return b.live)
 
 
@@ -1308,8 +2433,7 @@ func _bolt_meets_iris(b: Bolt) -> void:
 	var p := iris
 	if p.state == "dead" or p.state == "pickup" or p.state == "end":
 		return
-	var dodging: bool = p.state == "dodge" and p.t >= DODGE.safe_from and p.t <= DODGE.safe_to
-	if dodging or p.safe > 0:
+	if _dodging() or p.safe > 0:
 		return
 	if p.state == "parry" and p.t < PARRY.active and b.vx * p.facing < 0.0:
 		b.vx = -b.vx * 1.25
@@ -1318,14 +2442,38 @@ func _bolt_meets_iris(b: Bolt) -> void:
 		b.from_x = b.x
 		parries += 1
 		events.append({"type": "parry", "foe": "bolt", "color": p.stance, "pos": Vector2(b.x, b.y)})
-		p.enter("free")
-		p.free = FREE_WINDOW
+		_parried(null)
 		p.safe = 8
-		p.buf_parry = 0  # a second press made before the bolt arrived must not raise a second shield now
 		_count_parry(null)
 		return
 	b.live = false
 	_hurt(1, signf(b.vx) * 2.6, Vector2(b.x, b.y), "bolt")
+
+
+## Whether she is in the safe frames of the hop, the slide or the air dash.
+func _dodging() -> bool:
+	var p := iris
+	match p.state:
+		"dodge":
+			return p.t >= DODGE.safe_from and p.t <= DODGE.safe_to
+		"slide":
+			return p.t >= int(SLIDE.safe_from) and p.t <= int(SLIDE.safe_to)
+		"airdash":
+			return p.t >= int(AIRDASH.safe_from) and p.t <= int(AIRDASH.safe_to)
+	return false
+
+
+## A clean parry: she is free, and J or K answers it for FREE_WINDOW frames. In the air it gives her
+## dash back.
+func _parried(f: Foe) -> void:
+	var p := iris
+	p.enter("free")
+	p.free = FREE_WINDOW
+	p.riposte_foe = f
+	p.buf_parry = 0  # a second press made before the blow must not raise a second shield now
+	if not p.on_ground and not p.dash_ready:
+		p.dash_ready = true
+		events.append({"type": "dash_refresh", "pos": Vector2(p.x, p.y), "by": "parry"})
 
 
 ## Through a wind-up of `length` frames the bearer keeps its front to her until the last 6: going
@@ -1383,6 +2531,7 @@ func _think_bearer(f: Foe) -> void:
 			if f.t >= s.thrust_windup:
 				f.enter("thrust")
 				f.hit_done = false
+				f.ducked = false
 				events.append({"type": "thrust"})
 		"thrust":
 			if not f.hit_done and _in_reach(f, p, s.thrust_reach):
@@ -1434,8 +2583,13 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 	var p := iris
 	if p.state == "dead" or p.state == "pickup" or p.state == "end":
 		return
-	var dodging: bool = p.state == "dodge" and p.t >= DODGE.safe_from and p.t <= DODGE.safe_to
-	if dodging or p.safe > 0:
+	if not cloth and f.spec.get("high_thrust", false) and f.state == "thrust" and height(p) < 20.0:
+		# the pole goes over her as she slides; if she stands up while it is still out, it catches her
+		if not f.ducked:
+			f.ducked = true
+			events.append({"type": "under", "pos": Vector2(p.x, p.y - 30.0), "by": "thrust"})
+		return
+	if _dodging() or p.safe > 0:
 		return
 	var facing_it := (f.x - p.x) * p.facing >= -8.0  # and whatever she is standing in
 	f.hit_done = true
@@ -1443,6 +2597,7 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		if p.stance != "" and f.color != "" and f.color != p.stance:
 			# the wrong color: the shield holds, but she is thrown back and nothing mends
 			events.append({"type": "block", "pos": Vector2((p.x + f.x) / 2.0, p.y - 24.0)})
+			_lose_hold()
 			p.enter("shove")
 			p.vx = f.facing * 4.2
 			p.vy = -1.4
@@ -1454,10 +2609,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			"pos": Vector2(p.x + p.facing * 12.0, p.y - 24.0)})
 		f.second = false
 		f.enter("stagger")
-		p.enter("free")  # the free combo window
-		p.free = FREE_WINDOW
+		_parried(f)
 		p.safe = 12
-		p.buf_parry = 0  # a second press made before the blow must not raise a second shield now
 		if p.stance == "red" and int(f.spec.hp) > 0:
 			# a red parry leaves the attacker bleeding, whatever color its blow was
 			# (Sable has no health to lose: nothing done in the yard can hurt them)
@@ -1469,12 +2622,25 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 	_hurt(maxi(0, int(f.spec.damage) - (1 if f.echo else 0)), f.facing * push, Vector2(p.x, p.y - 22.0), f.kind)
 
 
+## A blow, or a block in the wrong color, ends whatever held her up and the answer to a parry.
+func _lose_hold() -> void:
+	var p := iris
+	p.hang = 0
+	p.drive = false
+	p.aloft = false
+	p.carry = 0.0
+	p.free = 0
+	p.riposte_foe = null
+	p.target = null
+
+
 ## by: what struck her, a foe's kind or "bolt".
 func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 	var p := iris
 	taken += 1
 	events.append({"type": "hurt", "pos": at, "by": by})
 	led = false  # a blow ends a lead; if she is still near enough when she is up, it begins again
+	_lose_hold()
 	p.weapon = "sword"
 	p.enter("hurt")
 	p.vx = push
@@ -1518,6 +2684,18 @@ func _to_lantern() -> void:
 	p.kick = 0
 	p.weapon = "sword"
 	p.safe = 60
+	p.momentum = 0.0
+	p.carry = 0.0
+	p.hang = 0
+	p.air_cuts = 0
+	p.aloft = false
+	p.riposte_foe = null
+	p.target = null
+	p.drive = false
+	p.vault_top = 0.0
+	p.pogoed.clear()
+	p.dash_ready = true
+	p.free = 0
 	led = false
 	p.enter("free")
 
@@ -1532,6 +2710,9 @@ func _respawn() -> void:
 		if f.state == "dead" or f.state == "gone":
 			continue
 		f.x = f.home
+		f.y = stand_y(f.home)  # one thrown up stands on its floor again
+		f.vy = 0.0
+		f.drift = 0
 		f.awake = false
 		f.second = false
 		f.echo = false
@@ -1567,6 +2748,12 @@ func _story_common(from_x: float) -> void:
 			_to_lantern()
 
 
+## What she can be doing when the red flash comes and still throw up her shield at it: anything but
+## an axe swing, a vault, the shield itself or being down.
+const FLASH_FROM := ["free", "light", "rising", "riposte", "slide_cut", "dash_cut", "slide", "airdash",
+	"plunge", "plunge_end", "plunge_land"]
+
+
 func _story_gray() -> void:
 	var p := iris
 	var lv := level(stage)
@@ -1592,9 +2779,12 @@ func _story_gray() -> void:
 			sable.enter("gone")
 			events.append({"type": "redflash", "pos": Vector2(sable.x, sable.y - 28.0), "facing": sable.facing})
 			# she tries to parry it anyway. There is nothing there to turn aside.
-			if p.state == "free" or p.state == "light":
+			if FLASH_FROM.has(p.state):
 				if absf(sable.x - p.x) > 1.0:
 					p.facing = 1 if sable.x > p.x else -1
+				p.hang = 0
+				p.aloft = false
+				p.weapon = "sword"
 				p.enter("parry")
 	# The axe is the only thing she takes from the village. Once the quiet has passed she has only
 	# to be near it, moving or not: she is walked to the right side of it, turned and knelt.
@@ -1663,26 +2853,36 @@ func _story_red() -> void:
 func step(input: Dictionary = {}) -> void:
 	frame += 1
 	events = []
-	var from_x := iris.x
-	if iris.dodge_cooldown > 0:
-		iris.dodge_cooldown -= 1
-	if iris.safe > 0:
-		iris.safe -= 1
-	if iris.free > 0:
-		iris.free -= 1
-	if iris.link > 0:
-		iris.link -= 1
-	if iris.buf_jump > 0:
-		iris.buf_jump -= 1
-	if iris.buf_parry > 0 and iris.state != "light":
+	var p := iris
+	var from_x := p.x
+	if p.dodge_cooldown > 0:
+		p.dodge_cooldown -= 1
+	if p.safe > 0:
+		p.safe -= 1
+	if p.free > 0:
+		p.free -= 1
+		if p.free == 0:
+			p.riposte_foe = null
+	if p.link > 0:
+		p.link -= 1
+	# A jump, J or K pressed in a slide while something is over her is kept until she can stand.
+	var waiting: bool = p.state == "slide" and p.t >= int(SLIDE.jump_from) and not _fits(p.x, p.y, TALL)
+	# A jump pressed in the air dash, or in a sword cut before its recovery, is kept as well: the dash
+	# ends in the double jump and a landed cut in the jump at its first recovery frame. In a cut's
+	# recovery it counts down again, so a cut that missed never lets it out.
+	var held_jump: bool = waiting or p.state == "airdash" \
+			or (SWORD_CUTS.has(p.state) and phase() != "recovery")
+	if p.buf_jump > 0 and not held_jump:
+		p.buf_jump -= 1
+	if p.buf_parry > 0 and not SWORD_CUTS.has(p.state):
 		# a shield pressed during a cut is kept to the cut's end, as the next cut and the axe are
-		iris.buf_parry -= 1
-	if iris.buf_dodge > 0:
-		iris.buf_dodge -= 1
-	if iris.buf_light > 0:
-		iris.buf_light -= 1
-	if iris.buf_heavy > 0:
-		iris.buf_heavy -= 1
+		p.buf_parry -= 1
+	if p.buf_dodge > 0:
+		p.buf_dodge -= 1
+	if p.buf_light > 0 and not waiting:
+		p.buf_light -= 1
+	if p.buf_heavy > 0 and not waiting:
+		p.buf_heavy -= 1
 	_control(input)
 	_physics()
 	_iris_hits()
