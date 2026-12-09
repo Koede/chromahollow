@@ -1800,6 +1800,182 @@ func kneel_tests() -> void:
 	check("at the banner she kneels beside the pole, clear of the body and facing the pole, from either side", beside)
 
 
+# ---------------------------------------------------------------- follow-ups, the last beast, the walk home
+
+# A worn-down keeper's first blow, parried or not, and what comes after: the frames of each toll,
+# parry and blow, how long it reeled, and her health.
+func keeper_pair(worn: bool, parry_first: bool, parry_second: bool) -> Dictionary:
+	var g := Sim.new()
+	g.skip_to("court")
+	g.court_on = true
+	var k := g.keeper
+	if worn:
+		k.hp = int(k.spec.hp) / 2
+	k.facing = -1
+	k.enter("approach")
+	k.t = 999
+	g.iris.x = k.x - 30.0
+	var tolls := []
+	var parries := []
+	var hurts := []
+	var reeled := 0
+	for i in 400:
+		var n := tolls.size()
+		var press := (n == 1 and parry_first and g.frame + 1 == int(tolls[0]) + 14) \
+			or (n == 2 and parry_second and g.frame + 1 == int(tolls[1]) + 14)
+		g.step({"parry": press})
+		if saw(g, "toll"):
+			tolls.append(g.frame)
+		if saw(g, "parry"):
+			parries.append(g.frame)
+		if saw(g, "hurt"):
+			hurts.append(g.frame)
+		if k.state == "stagger":
+			reeled += 1
+		if tolls.size() >= 2 and g.frame > int(tolls[1]) + (40 if worn else 6):
+			break
+	return {"tolls": tolls, "parries": parries, "hurts": hurts, "reeled": reeled, "hp": g.iris.hp}
+
+
+func follow_up_tests() -> void:
+	# the keeper, worn down: a parried first blow is still followed by the second, out of a stagger
+	# that is cut short, and its toll still comes CUE frames before it lands
+	var r := keeper_pair(true, true, false)
+	var tolls: Array = r.tolls
+	var ok: bool = tolls.size() == 2 and r.parries.size() == 1 and r.hurts.size() == 1
+	var gap: int = int(r.hurts[0]) - int(tolls[1]) if ok else -1
+	check("a worn-down keeper whose first blow is parried still swings a second: its toll comes %d frames before it lands, it reeled %d frames, it costs one (%s)" %
+		[gap, r.reeled, str(r)], ok and gap == Sim.CUE and r.reeled == int(Sim.FOES.keeper.owed) and r.hp == Sim.MAX_HP - 1)
+	r = keeper_pair(true, true, true)
+	check("... and the second blow, shield up 14 frames after its toll, is turned aside too; there is no third (%s)" % str(r),
+		r.parries.size() == 2 and r.hurts.is_empty() and r.tolls.size() == 2 and r.hp == Sim.MAX_HP)
+	r = keeper_pair(true, false, false)
+	check("unparried, the worn-down keeper still swings twice, three together (hits %s)" % str(r.hurts), r.hurts.size() == 2 and r.hp == Sim.MAX_HP - 3)
+	r = keeper_pair(false, true, false)
+	check("a keeper not yet worn down, parried, reels its whole %d frames (%d) and no second blow follows (tolls %d)" %
+		[int(Sim.FOES.keeper.stagger), r.reeled, r.tolls.size()],
+		r.parries.size() == 1 and r.hurts.is_empty() and r.reeled == int(Sim.FOES.keeper.stagger) and r.tolls.size() == 2)
+
+	# the bearer, once the pole is planted: a parried thrust is still followed by the cloth, its
+	# warning line CUE frames before it lands
+	var pair := facing("bearer", 80.0)
+	var g: Sim = pair[0]
+	var b: Sim.Foe = pair[1]
+	g.front_on = true
+	b.facing = -1
+	b.planted = true
+	b.count = 0
+	b.enter("approach")
+	b.t = 999
+	var couch_at := -1
+	var lash_at := -1
+	var hurt_at := -1
+	var reel := 0
+	for i in 300:
+		g.step({"parry": couch_at >= 0 and g.frame + 1 == couch_at + 14 and lash_at < 0})
+		if saw(g, "couch") and couch_at < 0:
+			couch_at = g.frame
+		if saw(g, "lash") and lash_at < 0:
+			lash_at = g.frame
+		if saw(g, "hurt") and hurt_at < 0:
+			hurt_at = g.frame
+		if b.state == "stagger":
+			reel += 1
+		if hurt_at >= 0:
+			break
+	check("a planted bearer's parried thrust is still followed by the cloth: warned %d frames before it reaches her (23 before it can first touch), after a stagger of %d frames (parries %d)" %
+		[hurt_at - lash_at, reel, g.parries],
+		g.parries == 1 and lash_at > 0 and hurt_at - lash_at >= Sim.CUE and hurt_at - lash_at <= Sim.CUE + 8 and reel == int(Sim.FOES.bearer.owed))
+	# before it is planted, a parried thrust is only a parried thrust
+	pair = facing("bearer", 80.0)
+	g = pair[0]
+	b = pair[1]
+	g.front_on = true
+	b.facing = -1
+	b.count = 0
+	b.enter("approach")
+	b.t = 999
+	couch_at = -1
+	var lashed := false
+	reel = 0
+	for i in 200:
+		g.step({"parry": couch_at >= 0 and g.frame + 1 == couch_at + 14})
+		if saw(g, "couch") and couch_at < 0:
+			couch_at = g.frame
+		lashed = lashed or (saw(g, "lash") and couch_at >= 0 and g.frame < couch_at + int(Sim.FOES.bearer.stagger))
+		if b.state == "stagger":
+			reel += 1
+	check("an unplanted bearer parried on its thrust reels the whole %d frames and sends no cloth (reeled %d)" % [int(Sim.FOES.bearer.stagger), reel],
+		g.parries == 1 and reel == int(Sim.FOES.bearer.stagger) and not lashed)
+
+
+func last_beast_tests() -> void:
+	# at the gate with the red hers, the way out stays shut while the last beast lives, and opens when it is down
+	var g := Sim.new("red")
+	g.skip_to("after")
+	g.iris.x = g.exit_x + 6.0
+	g.iris.y = g.stand_y(g.iris.x)
+	var last: Sim.Foe = null
+	for f: Sim.Foe in g.foes:
+		if f.wakes == "red":
+			last = f
+	var alive := last != null and last.state != "dead" and not g.last_beast_down()
+	last.x = g.exit_x + 400.0  # out of her way
+	run(g, 60)
+	var fired := g.done or saw(g, "exit")
+	var quiet := not g.done and g.iris.state != "end"
+	g._kill(last)
+	run(g, 5)
+	check("with red worn but the last war beast alive the exit does not fire (alive %s, fired %s, still free %s); once it is down it does (%s)" %
+		[str(alive), str(fired), str(quiet), str(g.done)], alive and not fired and quiet and g.last_beast_down() and g.done)
+	g = Sim.new("red")
+	g.skip_to("after")
+	var bot := Bot.new()
+	var killed_before_exit := false
+	for i in 60 * 120:
+		g.step(bot.decide(g))
+		if g.done:
+			killed_before_exit = g.last_beast_down()
+			break
+	check("the bot leaves the Red Kingdom only after killing the last beast", g.done and killed_before_exit)
+
+
+func home_tests() -> void:
+	var g := Sim.new("home")
+	var lv := Sim.level("home")
+	var alive := 0
+	for f: Sim.Foe in g.foes:
+		alive += 0 if f.state == "gone" or f.state == "dead" else 1
+	check("the walk home: Gray Hollow's level with nobody in it, one lantern; she comes in at the village edge on the spark's side with the axe and the red (x %.0f)" % g.iris.x,
+		alive == 0 and g.lanterns.size() == 1 and absf(g.iris.x - float(lv.spark)) < 1.0 and g.has_axe and g.has_red and g.stripes == 1 and g.iris.facing == -1)
+	check("... and the cloth is tied where Sable fell, in the yard (x %.0f)" % g.home_x, g.home_x >= float(lv.yard[0]) and g.home_x <= float(lv.yard[1]))
+	seed(77)
+	var hurt := false
+	for i in 3000:
+		g.step({"left": randf() < 0.5, "right": randf() < 0.4, "jump": randf() < 0.05, "light": randf() < 0.05, "heavy": randf() < 0.05, "parry": randf() < 0.05})
+		hurt = hurt or saw(g, "hurt")
+		if g.done:
+			break
+	check("... mashing keys on the walk home never hurts her", not hurt)
+	g = Sim.new("home")
+	var bot := Bot.new()
+	var kinds := {}
+	for i in 60 * 120:
+		g.step(bot.decide(g))
+		for e: Dictionary in g.events:
+			kinds[e.type] = true
+		if g.done:
+			break
+	var gap := absf(g.iris.x - g.home_x)
+	check("the bot walks home to the red cloth in %d frames (%.0f s) and stops %.0f px from it; events: %s" %
+		[g.frame, g.frame / 60.0, gap, str(kinds.keys())],
+		g.done and gap <= Sim.HOME_STOP + 2.0 and g.iris.hp == Sim.MAX_HP and kinds.has("home") and not kinds.has("hurt") and not kinds.has("fell"))
+	var still := g.iris.x
+	run(g, 300)
+	check("... and there she stays, quiet", absf(g.iris.x - still) < 0.5 and g.iris.state == "end")
+
+
+
 # ---------------------------------------------------------------- the bot
 
 # Runs the bot until she is past `x` (or `limit` frames). Returns whether she got there.
@@ -1941,7 +2117,7 @@ func mash() -> void:
 	var broken := ""
 	var runs := 0
 	var starts := [["gray", "rooftops"], ["gray", "field"], ["gray", "yard"], ["gray", "ruins"], ["gray", "court"], ["gray", "spark"],
-		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"]]
+		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"]]
 	for start: Array in starts:
 		for n in 5:
 			seed(1000 + runs)
@@ -2000,9 +2176,13 @@ func _init() -> void:
 	hand_tests()
 	red_parry_tests()
 	kneel_tests()
+	follow_up_tests()
+	last_beast_tests()
+	home_tests()
 	bot_tests()
 	play("gray", 60 * 300, ["lantern", "music", "silence", "redflash", "axe", "court", "keeper_down", "spark"])
 	play("red", 60 * 400, ["herd_show", "lantern", "front", "bearer_down", "absorb", "red_returns", "seal_open", "herd_last", "exit"])
+	play("home", 60 * 120, ["home"])
 	mash()
 	print("%d failed" % failures)
 	quit(1 if failures else 0)

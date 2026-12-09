@@ -4,7 +4,8 @@ extends RefCounted
 ## Each stage (walls, ledges, pits, who stands where) is read from its own json file, the same
 ## file its art is painted from.
 
-const STAGES := {"gray": "res://level.json", "red": "res://red.json"}
+const HOME_STOP := 22.0          # how far from the red cloth she stops, on the walk home
+const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json"}
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -102,7 +103,7 @@ const FOES := {
 		"cue": 21, "lands": 2, "poise": 70},
 	# the bell keeper: neither sword nor axe bites unless it reels from a parry, and its bell costs
 	# two (worn down it swings twice, and the second of the pair costs one)
-	"keeper": {"speed": 0.5, "windup": 64, "active": 7, "recovery": 50, "stagger": 80, "reach": 62.0,
+	"keeper": {"speed": 0.5, "windup": 64, "active": 7, "recovery": 50, "stagger": 80, "owed": 40, "reach": 62.0,
 		"range": 50.0, "rest": 40, "hp": 24, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
 		"toll": 20, "again": 44, "lands": 3},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
@@ -120,7 +121,7 @@ const FOES := {
 	"bearer": {"speed": 0.55, "hp": 44, "damage": 1, "sight": 0.0, "rest": 44, "range": 70.0, "tall": 66.0, "girth": 6.0,
 		"thrust_windup": 40, "thrust": 6, "thrust_recover": 36, "thrust_reach": 108.0,
 		"sweep_windup": 46, "sweep": 16, "sweep_recover": 40, "sweep_reach": 118.0, "again": 26,
-		"stagger": 70, "plant": 60, "die": 120, "corpse": true},
+		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true},
 }
 
 static var _levels: Dictionary = {}
@@ -263,6 +264,10 @@ var seals: Array = []              # sealed ways: {id, x, block, open}
 var herd: Array = []               # the beast keeper, at the start and at the end: {x, y, state, t, shown, facing}
 var exit_x := 0.0
 
+# the walk home
+var home_x := 0.0                  # where the red cloth is tied
+var home_t := 0                    # frames since she stopped there, or 0
+
 
 func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	stage = stage_name
@@ -282,6 +287,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	iris.y = lantern_y[0]
 	if stage == "gray":
 		_setup_gray(lv)
+	elif stage == "home":
+		_setup_home(lv)
 	else:
 		_setup_red(lv)
 	if carry.has("has_axe"):
@@ -298,6 +305,30 @@ func _setup_gray(lv: Dictionary) -> void:
 	keeper = _add_foe("keeper", lv.keeper, 400.0)
 	keeper.lo = lv.arena[0] + 16.0
 	keeper.hi = lv.arena[1] - 16.0
+
+
+## The walk home: Gray Hollow's own level, with nobody in it. She comes in from the village edge
+## on the spark's side with everything the Red Kingdom gave her, and walks left to the yard, to the
+## red cloth tied where Sable fell. One lantern (the court's, nearest the way she came in). Where
+## things are comes from the level file only, so a longer village needs nothing changed here.
+func _setup_home(lv: Dictionary) -> void:
+	has_axe = true
+	has_red = true
+	stripes = 1
+	iris.stance = "red"
+	lanterns = [float(lanterns[-1])]
+	lantern_y = [stand_y(float(lanterns[0]))]
+	lit = 0
+	spark_x = lv.spark
+	home_x = float(lv.sable)
+	iris.x = spark_x
+	iris.y = stand_y(iris.x)
+	iris.facing = -1
+	# nobody is left to fight; these two are only kept so nothing that looks for them finds nothing
+	sable = _add_foe("sable", lv.sable, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", lv.keeper, 0.0)
+	keeper.enter("gone")
 
 
 func _setup_red(lv: Dictionary) -> void:
@@ -382,6 +413,15 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 ##  Gray Hollow: "field", "yard", "ruins", "court", "spark".
 ##  The Red Kingdom: "trench", "siege", "tower", "front", "after".
 func skip_to(beat: String) -> void:
+	if stage == "home":
+		# "yard": the last few steps; "court": halfway
+		var lv := level(stage)
+		if beat == "yard":
+			iris.x = home_x + 80.0
+		elif beat == "court":
+			iris.x = float(lv.arena[0]) + 20.0
+		iris.y = stand_y(iris.x)
+		return
 	if stage == "gray":
 		var lv := level(stage)
 		var n := ["rooftops", "field", "yard", "ruins", "court", "spark"].find(beat)
@@ -1087,8 +1127,8 @@ func _think_melee(f: Foe) -> void:
 			if f.t >= s.recovery:
 				f.enter("approach")
 		"stagger":
-			if f.t >= s.stagger:
-				f.enter("approach")
+			if f.t >= (int(s.owed) if f.second else int(s.stagger)):
+				_owed_blow(f, dx)
 		"hit":
 			if f.t >= s.hit_stun:
 				f.enter("approach")
@@ -1103,6 +1143,21 @@ func _think_melee(f: Foe) -> void:
 			elif f.t >= int(s.guard):
 				f.enter("approach")
 				f.t = waited
+
+
+## A foe that was parried between the two blows of a pair still owes the second: its stagger is
+## cut short (spec "owed", about half) and the follow-up comes out of it with its full wind-up, so
+## the cue still comes CUE frames before the blow. A foe that is not owed one goes back to work.
+func _owed_blow(f: Foe, dx: float) -> void:
+	if not f.second:
+		f.enter("approach")
+		return
+	f.second = false
+	f.tolled = false
+	f.facing = 1 if dx >= 0 else -1
+	f.enter("again")
+	if f.kind == "bearer":
+		events.append({"type": "unfurl", "pos": Vector2(f.x, f.y - 100.0)})
 
 
 ## The cue to parry: the keeper's bell rings, or a blade or a claw catches the light, CUE frames
@@ -1422,8 +1477,8 @@ func _think_bearer(f: Foe) -> void:
 			if f.t >= s.sweep_recover:
 				f.enter("approach")
 		"stagger":
-			if f.t >= s.stagger:
-				f.enter("approach")
+			if f.t >= (int(s.owed) if f.second else int(s.stagger)):
+				_owed_blow(f, dx)
 		"plant":
 			if f.t >= s.plant:
 				f.enter("approach")
@@ -1452,7 +1507,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		parries += 1
 		events.append({"type": "parry", "foe": f.kind, "color": p.stance,
 			"pos": Vector2(p.x + p.facing * 12.0, p.y - 24.0)})
-		f.second = false
+		# a parry does not cancel the follow-up of a worn-down keeper or a bearer's thrust: it is
+		# still owed, and comes out of the stagger (see _owed_blow)
 		f.enter("stagger")
 		p.enter("free")  # the free combo window
 		p.free = FREE_WINDOW
@@ -1652,12 +1708,33 @@ func _story_red() -> void:
 	if bearer.state == "dead" and bearer.t > 60 and not has_red and not led and p.state == "free" and p.on_ground \
 			and absf(p.y - bearer.y) < 2.0 and absf(p.x - pole_x()) < POLE_NEAR:
 		_begin_lead(banner_spot())
-	# the way on
-	if has_red and not done and p.x >= exit_x and p.on_ground and p.state == "free":
+	# the way on: red, and the last beast, the one that woke when the red came back, down
+	if has_red and last_beast_down() and not done and p.x >= exit_x and p.on_ground and p.state == "free":
 		done = true
 		p.vx = 0.0
 		p.enter("end")
 		events.append({"type": "exit"})
+
+
+## Every beast that woke with the red is dead (there is one). Until then the way out stays shut.
+func last_beast_down() -> bool:
+	for f: Foe in foes:
+		if f.kind == "beast" and f.wakes == "red" and f.state != "dead":
+			return false
+	return true
+
+
+## The walk home has one beat: she walks left to the cloth and stops beside it. Nothing else.
+func _story_home() -> void:
+	var p := iris
+	if done:
+		home_t += 1
+		return
+	if p.on_ground and p.state == "free" and p.x <= home_x + HOME_STOP:
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "home"})
 
 
 func step(input: Dictionary = {}) -> void:
@@ -1693,5 +1770,7 @@ func step(input: Dictionary = {}) -> void:
 	_story_common(from_x)
 	if stage == "gray":
 		_story_gray()
+	elif stage == "home":
+		_story_home()
 	else:
 		_story_red()
