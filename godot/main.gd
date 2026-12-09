@@ -150,10 +150,21 @@ shader_type canvas_item;
 uniform vec4 tint : source_color = vec4(0.95, 0.93, 0.87, 1.0);
 uniform float flatten = 0.0;
 uniform float alpha = 0.4;
+uniform float amount = 0.0;
+uniform vec3 sheen : source_color = vec3(0.93, 0.27, 0.23);
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
 	if (t.a < 0.5) { discard; }
-	COLOR = vec4(mix(t.rgb, tint.rgb, flatten), alpha);
+	vec3 c = mix(t.rgb, tint.rgb, flatten);
+	// the same red sheen her own figure gets in the Red Kingdom, so her afterimages (the dash, the
+	// riposte, the crush) do not go flatly colorless while everything around them is red
+	float sat = max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b));
+	if (amount > 0.0 && sat <= 0.12) {
+		float l = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+		float shine = smoothstep(0.72, 1.0, l);
+		c = mix(c, mix(sheen, vec3(1.0), 0.35) * l, shine * 0.45 * amount);
+	}
+	COLOR = vec4(c, alpha);
 }"
 # The red light of the Red Kingdom on its figures. Everyone there is painted red but Iris, who stays
 # gray: on her (and on any near-black ink) the light lies as a red sheen on the brightest highlights,
@@ -1464,6 +1475,7 @@ func _redraw() -> void:
 		am.set_shader_parameter("tint", bone)
 		am.set_shader_parameter("flatten", TRAIL_FLAT)
 		am.set_shader_parameter("alpha", t[1])
+		am.set_shader_parameter("amount", 1.0 if SHEEN_ON and stage == "red" else 0.0)
 	var bm := blood.material as ShaderMaterial
 	bm.set_shader_parameter("px", px)
 	bm.set_shader_parameter("view_origin", xf.origin)
@@ -2256,7 +2268,9 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		return
 	if f.kind == "sable":
 		sable_drawn = {"clip": pose[0], "frame": pose[1], "x": f.x, "y": f.y, "facing": f.facing}
-	if f.flash <= 4 or f.state == "dead":
+	# the flat white silhouette is shortened to the single frame right on the hit, not the whole
+	# flash window, so it reads as a flash and not a fill
+	if f.flash <= 6 or f.state == "dead":
 		_figure(c, pose, f.x, f.y, f.facing)
 
 
@@ -2323,7 +2337,7 @@ func _paint_flat(c: CanvasItem) -> void:
 		return
 	for f: Sim.Foe in game.foes:
 		var pose := _foe_pose(f)
-		if not pose.is_empty() and f.flash > 4 and f.state != "dead":
+		if not pose.is_empty() and f.flash > 6 and f.state != "dead":
 			_sprite(c, pose[0], pose[1], _screen(f.x, f.y), f.facing)
 	if white_t > 0:
 		var p := game.iris
