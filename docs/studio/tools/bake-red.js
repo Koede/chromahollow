@@ -164,18 +164,5 @@ if(want("iris1_")){
   require("./iris-clips")(B,"iris1_",look,true);
 }
 
-/* ---------- Iris in the Red Kingdom: the same clips repainted into its ramp of reds ("irisr_" with the axe,
-   "iris1r_" with the first stripe). Her eye is drawn by the game, so her stance stays readable. The gray
-   ones above stay for the walk home. ---------- */
-if(want("irisr")){
-  B.setRed(true);
-  require("./iris-clips")(B,"irisr_",lookFrom(sel,state.tune),true);
-  state.stripes=1;
-  const look1=lookFrom(sel,state.tune);
-  state.stripes=0;
-  require("./iris-clips")(B,"iris1r_",look1,true);
-  B.setRed(false);
-}
-
 B.saveAtlas();
 console.log("atlas now holds",Object.keys(atlas.clips).length,"clips");
