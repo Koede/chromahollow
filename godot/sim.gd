@@ -5,7 +5,8 @@ extends RefCounted
 ## file its art is painted from.
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
-const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json"}
+const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
+	"parkour": "res://parkour.json"}  # debug only: a movement gauntlet, never reached from play
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -463,6 +464,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_gray(lv)
 	elif stage == "home":
 		_setup_home(lv)
+	elif stage == "parkour":
+		_setup_parkour(lv)
 	else:
 		_setup_red(lv)
 	if carry.has("has_axe"):
@@ -503,6 +506,18 @@ func _setup_home(lv: Dictionary) -> void:
 	sable = _add_foe("sable", lv.sable, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", lv.keeper, 0.0)
+	keeper.enter("gone")
+
+
+## DEBUG ONLY. A movement gauntlet: husks for the pogo run and the rising cut, nothing else to
+## fight, no lanterns to light, no prompts. Never reached from the real game's stage flow.
+func _setup_parkour(lv: Dictionary) -> void:
+	has_axe = true
+	for hx: float in lv.husks:
+		_add_foe("husk", hx, 130.0)
+	sable = _add_foe("sable", 40.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 40.0, 0.0)
 	keeper.enter("gone")
 
 
@@ -1420,6 +1435,7 @@ func _advance() -> void:
 		"airdash":
 			if p.t >= AIRDASH.frames:
 				p.vy = float(AIRDASH.end_vy_up) if p.dash_dir.y < 0 else (float(AIRDASH.end_vy_down) if p.dash_dir.y > 0 else 0.0)
+				events.append({"type": "dash_end", "pos": Vector2(p.x, p.y)})
 				p.enter("free")
 		"vault":
 			if p.t >= VAULT.frames:
@@ -3545,5 +3561,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_gray()
 	elif stage == "home":
 		_story_home()
+	elif stage == "parkour":
+		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
 	else:
 		_story_red()
