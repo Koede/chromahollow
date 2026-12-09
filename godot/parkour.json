@@ -1,0 +1,26 @@
+{
+  "note": "DEBUG ONLY. Not a stage: pure movement geometry for tuning and headless-checking the move set (vault, wall-cling/kick, slide, momentum, 8-way air dash, pogo, rising cut, and a chain of them back to back). A few husks stand in for the pogo run and the rising cut; nothing else to fight, light or read. Never reached from the real game's menus or stage flow. docs/studio/tools paints nothing for it: it borrows Gray Hollow's art as a backdrop only, so the picture will not line up with its walls. No pits: every zone has the plain ground under it as a safety net, so nothing here can trap or kill a bot.",
+  "width": 2600,
+  "ground": 150,
+  "top": -350,
+  "solids": [
+    [300, 90, 40, "wall"],
+    [460, 60, 40, "wall"],
+    [620, -80, 60, "beam", 130],
+    [895, -200, 24, "wall", 100],
+    [945, -200, 24, "wall", 100],
+    [1150, 90, 50, "wall"],
+    [1260, -100, 14, "wall", 90],
+    [1360, -100, 14, "wall", 90],
+    [1460, -100, 14, "wall", 90],
+    [1560, -100, 14, "wall", 90],
+    [1950, 90, 40, "wall"],
+    [2060, 60, 20, "wall"],
+    [2230, -80, 60, "beam", 130],
+    [2330, 90, 40, "wall"]
+  ],
+  "platforms": [[880, -204, 110]],
+  "pits": [],
+  "lanterns": [60],
+  "husks": [1750, 1790, 1830, 2460]
+}

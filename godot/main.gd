@@ -53,6 +53,7 @@ const RIPOSTE_ACTIVE := 6      # ... Sim.RIPOSTE.active of them
 const CRUSH_LEAD := 10         # Sim.CRUSH.startup: she closes on the foe over these frames
 const SLIDE_LOW := Vector2i(2, 20)  # Sim.SLIDE.low_from, low_to
 const VAULT_RISE := 6          # Sim.VAULT.rise: frames of the pull-up, and the frame she stands on the top
+const DASH_SETTLE_FRAMES := 4  # how long her last dash picture fades under the fall or run that follows it
 # The states in which she holds the axe: her eye is black for all of them.
 const AXE_STATES := ["heavy", "crush", "chop", "chop_fall", "chop_land", "slide_spin", "dash_spin"]
 const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jump", "land", "step",
@@ -317,6 +318,8 @@ var later: Array = []         # sounds waiting a few steps: {t, name, pitch, db}
 var after_hist: Array = []    # her picture each of the last steps: [clip, frame, x, y, facing], newest first
 var after_on := false         # this step she moves fast enough to leave afterimages
 var last_x := 0.0             # where she stood the step before
+var dash_settle: Array = []   # her picture the instant an air dash let go, fading under what follows it
+var dash_settle_t := DASH_SETTLE_FRAMES  # steps since an air dash ended, or DASH_SETTLE_FRAMES once it has faded
 
 var back: Layer
 var blood: Layer
@@ -497,6 +500,8 @@ func _begin(stage_name: String, at := "") -> void:
 	after_hist = []
 	after_on = false
 	last_x = game.iris.x
+	dash_settle = []
+	dash_settle_t = DASH_SETTLE_FRAMES
 	blood_reach = 100000.0 if game.has_red else -1.0
 	blood_from = game.bearer.x if stage == "red" else 0.0
 	title_t = 320 if at == "" else 0
@@ -1029,6 +1034,12 @@ func _react() -> void:
 				_dust(e.pos + Vector2(0.0, -16.0), 6, back * 1.4, 0.4, Color(bone, 0.6), 0.02, 16)
 			"dash_refresh":
 				_play("tick", 1.8, -6.0)
+			"dash_end":
+				# the dash let go of her sword's reach in a single picture; held a moment and faded
+				# under the fall or run that follows, the eye is given the frame between them instead
+				if not after_hist.is_empty():
+					dash_settle = after_hist[0].duplicate()
+					dash_settle_t = 0
 			"vault":
 				_play("land", 1.3, -4.0)
 				vault_top = float(e.pos.y)
@@ -1334,6 +1345,8 @@ func _follow() -> void:
 		slide_jump_t = -1
 	if land_t > 0:
 		land_t -= 1
+	if dash_settle_t < DASH_SETTLE_FRAMES:
+		dash_settle_t += 1
 	if p.state == "sob" and p.t >= int(Sim.SOB.down) and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
 		# a breath caught at each shudder of the weeping, barely there (iris0_sobbing's beats)
 		var beat := (p.t - int(Sim.SOB.down)) % 120
@@ -2242,6 +2255,12 @@ func _paint_hero(c: CanvasItem) -> void:
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
 		_figure(c, pose, p.x, p.y + _lift(pose), p.facing)
+		if dash_settle_t < DASH_SETTLE_FRAMES:
+			# her last dash picture, held over what follows it and fading out: the sword's reach
+			# changes under a dissolve instead of in one jump cut
+			var a: Array = dash_settle
+			var alpha := 0.6 * (1.0 - float(dash_settle_t) / float(DASH_SETTLE_FRAMES))
+			_sprite(c, a[0], a[1], _screen(a[2], a[3]), a[4], _light_side(a[2], a[3]), Color(1, 1, 1, alpha))
 	for f: Sim.Foe in game.foes:
 		if _threatens(f):
 			_paint_foe(c, f)
