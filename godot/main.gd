@@ -15,6 +15,7 @@ extends Node2D
 
 const Sim := preload("res://sim.gd")
 const Bot := preload("res://bot.gd")
+const Scarf := preload("res://scarf.gd")
 
 const VIEW := Vector2(320, 180)
 const RED := Color("ff4438")
@@ -173,6 +174,10 @@ var run_t := 0
 var land_t := 0
 var flourish := 0             # frames left of the shield bash after a parry
 var white_t := 0              # frames Iris is drawn white after a hit
+var scarf := Scarf.new()      # her scarf, simulated as she moves (scarf.gd)
+var scarf_at := Vector2.ZERO
+var scarf_tex: ImageTexture
+var tuck_t := -1              # ticks since a second jump, while she is still in it
 var fx: Array = []
 var motes: Array = []         # loose pixels: dust, blood, the red on its way to her
 var eye_trail: Array[Vector2] = []
@@ -355,6 +360,8 @@ func _begin(stage_name: String, at := "") -> void:
 	land_t = 0
 	flourish = 0
 	white_t = 0
+	scarf.ready = false
+	tuck_t = -1
 	slash_t = -1
 	end_t = 0
 	absorb = -1
@@ -509,6 +516,7 @@ func _physics_process(_delta: float) -> void:
 	pressed.clear()
 	tick += 1
 	_react()
+	_scarf_step()
 	for f: Sim.Foe in game.foes:
 		drawn[f] = _foe_pose(f)
 	_follow()
@@ -727,6 +735,8 @@ func _react() -> void:
 				cam = _cam_target()
 				eye_trail.clear()
 			"jump":
+				if e.air and not e.wall:
+					tuck_t = 0
 				_play("jump", 1.25 if e.wall else 1.0)
 				used["double" if e.air and not e.wall else ("cling" if e.wall else "jump")] = true
 				if not e.air and not e.wall:
@@ -1047,13 +1057,58 @@ func _iris_pose() -> Array:
 		return [pre + "cling", tick % 28]
 	if not p.on_ground:
 		# the leap is chosen by how fast she is rising or falling
+		if tuck_t >= 0 and atlas.clips.has(pre + "tuck") and tuck_t < int(atlas.clips[pre + "tuck"].n):
+			# a second jump: the knees come in and are let go again for the fall
+			return [pre + "tuck", mini(tuck_t, int(atlas.clips[pre + "tuck"].n) - 1)]
 		var u := clampf((p.vy - Sim.JUMP_VEL) / (Sim.MAX_FALL - Sim.JUMP_VEL), 0.0, 1.0)
-		return [pre + "air", int(u * 30.0)]
+		return [pre + "air", int(u * float(int(atlas.clips[pre + "air"].n) - 1))]
 	if land_t > 0:
 		return [pre + "land", 12 - land_t]
 	if p.state == "free" and absf(p.vx) > 0.3:
 		return [pre + "run", run_t % 112]
 	return [pre + "idle", tick % 131]
+
+
+## The scarf takes a step with her: from where her neck is on the picture she is showing, and how
+## she moved this tick. (Her pictures are baked without it; scarf.gd says how it is made.)
+func _scarf_step() -> void:
+	var p := game.iris
+	if p.on_ground or p.cling != 0 or p.state != "free":
+		tuck_t = -1
+	elif tuck_t >= 0:
+		tuck_t += 1
+	var pose := _iris_pose()
+	var d: Dictionary = atlas.clips[pose[0]]
+	if not d.has("neck"):
+		return
+	var k := clampi(pose[1], 0, int(d.n) - 1)
+	var n: Array = d.neck[k]
+	var lift := _lift(pose)
+	var here := Vector2(p.x, p.y + lift)
+	if not scarf.ready:
+		scarf_at = here
+	var neck := Vector2(p.x + p.facing * float(n[0]), p.y + lift + float(n[1]))
+	var aloft: bool = not p.on_ground and p.cling == 0 and p.state == "free"
+	scarf.step(neck, here - scarf_at, p.facing, float(d.back[k]), p.y + lift + 0.5, aloft)
+	scarf_at = here
+
+
+## Her scarf, behind her. flat: one color for all of it (the white of a blow).
+func _paint_scarf(c: CanvasItem, pose: Array, flat_color := Color(0, 0, 0, 0)) -> void:
+	var p := game.iris
+	var d: Dictionary = atlas.clips[pose[0]]
+	if not d.has("neck") or not scarf.ready:
+		return
+	var k := clampi(pose[1], 0, int(d.n) - 1)
+	var n: Array = d.neck[k]
+	var neck := _screen(p.x, p.y + _lift(pose)) + Vector2(p.facing * float(n[0]), float(n[1]))
+	var alpha := 1.0
+	if p.state == "dead":
+		alpha = clampf((float(d.n) - 4.0 - k) / 26.0, 0.0, 1.0)
+	var made := scarf.image(neck - scarf.pts[0], mini(game.stripes, 4), alpha, flat_color)
+	# the texture has to outlive the draw call, which only runs after this function returns
+	scarf_tex = ImageTexture.create_from_image(made.image)
+	c.draw_texture(scarf_tex, made.at)
 
 
 func _loop(clip: String, offset := 0) -> Array:
@@ -1474,6 +1529,7 @@ func _paint_hero(c: CanvasItem) -> void:
 	var blink := p.safe > 12 and p.state != "hurt" and p.state != "shove" and tick % 6 < 3
 	if white_t == 0 and not blink:
 		var pose := _iris_pose()
+		_paint_scarf(c, pose)
 		_figure(c, pose, p.x, p.y + _lift(pose), p.facing)
 	for f: Sim.Foe in game.foes:
 		if _threatens(f):
@@ -1503,6 +1559,7 @@ func _paint_flat(c: CanvasItem) -> void:
 	if white_t > 0:
 		var p := game.iris
 		var pose := _iris_pose()
+		_paint_scarf(c, pose)
 		_sprite(c, pose[0], pose[1], _screen(p.x, p.y + _lift(pose)), p.facing)
 
 

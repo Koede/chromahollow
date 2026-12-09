@@ -133,6 +133,7 @@ Your decisions are built as written. Everything below is something I had to choo
 - Iris and Sable are your guide build, drawn by the guide's own renderer, each baked twice so the light stays on the side it comes from.
 - Husks and the bell keeper are ink silhouettes with one pale eye; the keeper carries a pale bell with a wedge out of its rim, drawn split once it is half down. Not picked from options.
 - War beasts, the bolt thrower, the banner bearer and the beast keeper are first designs, in the same ink. The banner uses the scarf's cloth motion, as you asked.
+- Iris's scarf is simulated in the game as she moves (`godot/scarf.gd`), so it answers her jump: streaming back as she rises, arching at the top, pulled up over her head in a fast fall, whipped down on landing, kicked again by the second jump (the knees come in then). Her cloak is baked with a soft, lagging hem. Nothing in the rules or timings changed.
 - The backdrops are painted in layers for the game. Under your High Contrast palette the guide's Pale Moon scene came out almost solid black, so distance is shown by haze and the walls she passes are gray. A strip of stones and grass passes in front of the figures along the bottom edge. The Red Kingdom has no red in it at all until the banner.
 - The look of the cues is mine: a pale glint with an ink rim on the weapon (red when the blow is red), a ring from the bell, a pale line along the ground before the cloth, and the triangle F2 adds.
 - A foe that is winding up or striking is drawn in front of her, so a blow being readied is never hidden.
