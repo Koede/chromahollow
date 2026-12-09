@@ -1206,7 +1206,7 @@ function buildBody(P,look,time,isSable,sim){
   };
 
   /* ================ back to front ================ */
-  if(P.hold!=="axe"&&!isSable&&!look.noAxe)axeShape([J.hip[0]-w*.5,J.hip[1]+1],Math.PI+.42,TL*1.38*look.tune.weapon,true);
+  if(P.hold!=="axe"&&(!isSable||look.axeOnBack)&&!look.noAxe)axeShape([J.hip[0]-w*.5,J.hip[1]+1],Math.PI+.42,TL*1.38*look.tune.weapon,true);
   /* a weapon resting on the shoulder passes behind the head */
   const shouldered=P.fe>1.8&&P.w>3.2;
   /* the village's cracked bell, swung by the stump of its yoke: [along the arm's line, out to the side].
