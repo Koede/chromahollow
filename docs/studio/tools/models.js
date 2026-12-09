@@ -208,6 +208,8 @@ const MODELS={};
      figure's own space, ready for bannerShape in the rig. */
   const BANNER={segs:10,length:66,hoist:[.98,.6],window:150};
   MODELS.BANNER=BANNER;
+  /* the bearer is baked wholly red (bake-red.js): the studio's color tables, for it to repaint with */
+  MODELS.colorTables={PALETTES,RAMPS,colorCache};
   MODELS.bannerSim=function(look,poseFn,t){
     const M=metrics(look.real,look.tune),n=BANNER.segs,seg=BANNER.length/n;
     const ang=new Float64Array(n).fill(.4),vel=new Float64Array(n),air=[];
