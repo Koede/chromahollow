@@ -250,7 +250,7 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
      none of them in the ground's ramp: wet (the brightest saturated red), soaked (nearly black)
      and a pale sheen where it is wet. */
   const blood=makeFB(0,TOP,W,Hh,1),BP=painter(blood);
-  const WET="#ff4a44",MID="#c4222a",SOAK="#240407",SHEEN="#ffd2cb",DEAD="#0b0204",BONE="#e7b4ae";
+  const WET="#ff4a44",MID="#c4222a",SOAK="#240407",SHEEN="#ffd2cb",DEAD="#2b0509",BONE="#c98a88";
   const R1=pack(WET),R2=pack(MID),R3=pack(SOAK),R4=pack(SHEEN);
   const onArt=(x,y)=>x>=0&&x<W&&y>=0&&y<blood.h&&fb.d[y*W+x];
   const put=(x,y,c,any)=>{x=Math.round(x);y=Math.round(y)-TOP;if(x>=0&&x<W&&y>=0&&y<blood.h&&(any||fb.d[y*W+x]))blood.d[y*W+x]=c};
@@ -258,19 +258,25 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   const clear=(x,m)=>!level.pits.some(p=>x>p[0]-m&&x<p[1]+m)&&!solids.some(s=>s[3]!=="plateau"&&s[3]!=="cart"&&x>s[0]-m&&x<s[0]+s[2]+m);
   /* ground soaked: a dark dithered stain with a wet-bright rim on its upper edge and a sheen or two */
   const soak=(cx,cy,rx,ry)=>{
-    for(let y=-ry;y<=ry;y++)for(let x=-rx;x<=rx;x++){
-      const d=(x*x)/(rx*rx)+(y*y)/(ry*ry);
+    /* a pool: a ragged filled body of dark wet blood (its edge wobbles with the angle, so no two are the
+       same oval), thinning to a dither at the rim, one thin lit lip along the top and a sheen on it */
+    const ph=hash(cx,cy)*6.283,a1=.18+hash(cx,5)*.16,a2=.1+hash(cy,7)*.14;
+    for(let y=-ry-1;y<=ry+1;y++)for(let x=-rx-1;x<=rx+1;x++){
+      const ang=Math.atan2(y/ry,x/rx),wob=1+a1*Math.sin(ang*3+ph)+a2*Math.sin(ang*5+ph*2),d=((x*x)/(rx*rx)+(y*y)/(ry*ry))/(wob*wob);
       if(d>=1)continue;
-      const thr=1.3-d;
-      if((BAYER[(cy+y)&3][(cx+x)&3]+.5)/16<thr)put(cx+x,cy+y,d>.55?R2:R3);
+      if(d<.62||(BAYER[(cy+y)&3][(cx+x)&3]+.5)/16<(1-d)*2.6)put(cx+x,cy+y,R3);
     }
-    /* wet where it is freshest: scattered inside, never an outline */
-    for(let k=0;k<Math.max(2,rx>>1);k++){const px=cx+Math.round((hash(k,cx)-.5)*rx*1.6),py=cy+Math.round((hash(cx,k+4)-.5)*ry*1.3);put(px,py,R1);if(hash(k,cx+9)>.6)put(px+1,py,R2)}
-    for(let k=0;k<3;k++)put(cx+Math.round((hash(k,cx+2)-.5)*rx*1.4),cy-Math.round(ry*.3),R4);
+    for(let x=-rx;x<=rx;x++){
+      const t=(x/rx);if(Math.abs(t)>.8)continue;
+      const y=-Math.round(ry*Math.sqrt(1-t*t)*.78);
+      put(cx+x,cy+y,hash(x,cx)>.5?R2:R3);if(Math.abs(t)<.5&&hash(x,cx+3)>.4)put(cx+x,cy+y+1,R2);
+    }
+    if(rx>6)put(cx+Math.round((hash(cx,1)-.5)*rx*.8),cy-Math.round(ry*.4),R1);
+    if(rx>12)put(cx+Math.round((hash(cx,2)-.5)*rx),cy-Math.round(ry*.45),R4);
   };
-  const streak=(x,y,len,wet)=>{for(let k=0;k<len;k++){put(x+(hash(x,k)>.85?1:0),y+k,k<len*.6?(wet?R1:R2):R3);if(k%5===2)put(x-1,y+k,R3)}put(x,y+len,wet?R1:R2);put(x,y+len+1,R4)};
+  const streak=(x,y,len,wet)=>{for(let k=0;k<len;k++){const c=k<len*.6?(wet?R2:R3):R3;put(x,y+k,c);put(x+1,y+k,k<len*.6?R3:R3);if(k%7===3)put(x-1,y+k,R3)}put(x,y+len,R2);put(x+1,y+len,R3);put(x,y+len+1,wet?R1:R2)};
   /* spatter thrown across: arcs of drops, the pale sheen on some */
-  const spatter=(x,y,dir,n)=>{for(let i=0;i<n;i++){const t=i/n,px=x+dir*t*(8+hash(x,i)*16),py=y-Math.sin(t*Math.PI)*(3+hash(i,x)*7)+t*4;put(px,py,hash(i,x+3)>.35?R1:R2);if(i%4===0)put(px+dir,py,R3)}};
+  const spatter=(x,y,dir,n)=>{n=Math.ceil(n*.6);for(let i=0;i<n;i++){const t=i/n,px=x+dir*t*(8+hash(x,i)*16),py=y-Math.sin(t*Math.PI)*(3+hash(i,x)*7)+t*4;put(px,py,hash(i,x+3)>.35?R1:R2);if(i%4===0)put(px+dir,py,R3)}};
   /* a fallen soldier, lying along the ground: helmet and armor edges pale, the rest dark, a stain under */
   const soldier=(x,f,dir,seed)=>{
     soak(x+dir*8,f+2,16+Math.round(hash(seed,1)*8),3);
@@ -300,6 +306,7 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   for(let i=0;i<260;i++){
     const x=Math.round(120+hash(i,301)*(W-180));
     if(!clear(x,8))continue;
+    if(hash(i,309)>.3+.7*(1-Math.min(1,Math.abs(x-3270)/2600)))continue; /* thinner the farther from the banner */
     const f=surface(x),k=hash(i,302);
     if(k<.55)soak(x,f+3+Math.round(hash(i,303)*6),6+Math.round(hash(i,304)*18),2+Math.round(hash(i,305)*3));
     else if(k<.8)spatter(x,f-1-Math.round(hash(i,307)*3),hash(i,308)>.5?1:-1,10);
@@ -321,7 +328,7 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   }
   /* blood down every wall: the banks of the trenches, the palisades, the towers, the carts, the rampart; hands on the timber */
   for(const [x,top,w,kind] of solids){
-    const n=Math.max(2,Math.round(w/9));
+    const n=Math.max(1,Math.round(w/16));
     for(let k=0;k<n;k++){
       const sx=x+2+Math.round(hash(k,x+5)*(w-5)),len=8+Math.round(hash(k,x+6)*Math.min(40,G-top-8));
       streak(sx,top+3+Math.round(hash(k,x+7)*5),len,hash(k,x+8)>.5);

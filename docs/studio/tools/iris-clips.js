@@ -6,7 +6,7 @@ module.exports=function(B,prefix,look,heavy){
   const {S,sel,bake,Z}=B,{pick,clamp}=S;
   const idleK=pick(sel,"idle"),runK=pick(sel,"run"),J=pick(sel,"jump"),L=pick(sel,"light"),H=pick(sel,"heavy"),PK=pick(sel,"parry"),D=pick(sel,"dodge"),HK=pick(sel,"hurt");
   /* the user (2026-12-09): the sword is held more sharply, pointed up a little from where it hung */
-  const UP=p=>{p.w+=p.w<0?.85:.55;return p};
+  const UP=p=>{p.w+=p.w<0?1.2:.95;return p};
   const IDLE0=UP(Z(idleK[0][1])),IDLE1=UP(Z(idleK[1][1]));
   const withLift=(p,src)=>Object.assign(Z(p),{lift:src.y||0});
   const TWIST=69.115; /* the scarf's twisting repeats every this many ticks; loops are timed to whole turns */

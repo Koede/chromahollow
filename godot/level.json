@@ -13,7 +13,7 @@
     [376, 56, 62, "house"],
     [466, -22, 64, "house"],
     [600, 0, 74, "house"],
-    [716, -118, 44, "tower"],
+    [716, -118, 48, "tower"],
     [760, -18, 90, "house"],
     [894, 39, 60, "house"],
     [1000, 92, 56, "house"],
@@ -29,7 +29,7 @@
     "note": "Sable in the village. He starts beside Iris and runs the roofs ahead of her, stopping past each hard spot to look back until Iris has made it too: past the first jumps, past the double jump, and on the bell tower, where he sits. stops: [x, the top of the roof it is on]. seat: where Sable sits on the tower, and where Iris sits beside him.",
     "start": 184,
     "stops": [[336, 82], [504, -22]],
-    "seat": [752, 726]
+    "seat": [758, 722]
   },
   "arena": [2550, 2890],
   "keeper": 2780,
