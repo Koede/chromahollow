@@ -134,7 +134,8 @@ function bearerClips(prefix,look,names){
 }
 if(want("bearer_"))bearerClips("bearer_",bearerLook);
 /* once the red has left the cloth */
-if(want("bearerg_"))bearerClips("bearerg_",Object.assign({},bearerLook,{bannerGray:true}),["die"]);
+/* (in the ramp the gray cloth and the pale rose one are the same color, so the drained cloth is a dull one) */
+if(want("bearerg_"))bearerClips("bearerg_",Object.assign({},bearerLook,{bannerColor:"#5c3434"}),["die"]);
 
 /* ---------- the beast keeper: the one person left out here ---------- */
 if(want("herd_")){
@@ -161,6 +162,19 @@ if(want("iris1_")){
   const look=lookFrom(sel,state.tune);
   state.stripes=0;
   require("./iris-clips")(B,"iris1_",look,true);
+}
+
+/* ---------- Iris in the Red Kingdom: the same clips repainted into its ramp of reds ("irisr_" with the axe,
+   "iris1r_" with the first stripe). Her eye is drawn by the game, so her stance stays readable. The gray
+   ones above stay for the walk home. ---------- */
+if(want("irisr")){
+  B.setRed(true);
+  require("./iris-clips")(B,"irisr_",lookFrom(sel,state.tune),true);
+  state.stripes=1;
+  const look1=lookFrom(sel,state.tune);
+  state.stripes=0;
+  require("./iris-clips")(B,"iris1r_",look1,true);
+  B.setRed(false);
 }
 
 B.saveAtlas();

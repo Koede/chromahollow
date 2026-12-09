@@ -4,9 +4,9 @@ extends Node2D
 ## placeholder sounds in audio/ by docs/studio/tools/sounds.js.
 ##
 ## Extras for trying things, after `--` on the command line:
-##   --stage=red       start in the Red Kingdom
+##   --stage=red       start in the Red Kingdom; --stage=home the walk home through Gray Hollow
 ##   --at=yard         start partway (Gray Hollow: field, yard, ruins, court, spark;
-##                     the Red Kingdom: trench, siege, tower, front, after)
+##                     the Red Kingdom: trench, siege, tower, front, after; the walk home: court, yard)
 ##   --bot             let it play itself
 ##
 ## Esc (Start on a controller) pauses and lists the controls. R held for a second (Back on a
@@ -21,6 +21,10 @@ const RED := Color("ff4438")
 const GRAY_EYE := Color("b4b4b4")
 # In the Red Kingdom every picture is a red, so what must be seen at once is a pale rose core with a
 # rim of the darkest blood: never a red on red.
+# Iris in the Red Kingdom is baked in the same ramp as everything there (irisr_, iris1r_). false puts
+# the gray ones (iris_, iris1_) back; nothing else changes.
+const RED_IRIS := true
+const RED_MOD := Color(1.0, 0.5, 0.46)    # what a gray picture is multiplied by in the Red Kingdom (the lantern, the hit effects)
 const PALE_RED := Color("ffd9d3")
 const INK_RED := Color("1c0306")
 const PRESS_KEYS := {
@@ -191,6 +195,8 @@ var drawn := {}               # the picture each foe had when the last step ende
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
 var title_t := 0
+var fade_in := 0              # frames of the dark still lifting after a hand-over
+var first_stage := true       # the very first stage begun: it opens without a fade
 var used := {}                # what she has done already since the whole game began: kept from stage to stage
 var stuck := {}               # how often, or how long, she has failed at each thing a prompt could help with
 var near_foe := false         # something that can hurt her is within a few steps of her
@@ -334,6 +340,9 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 func _begin(stage_name: String, at := "") -> void:
 	stage = stage_name
 	world = "red" if stage == "red" else "gray"
+	# in the Red Kingdom even the pale and the dark are reds: words, hit flashes, rims
+	bone = PALE_RED if world == "red" else Color(String(atlas.colors.bone))
+	ink = INK_RED if world == "red" else Color(String(atlas.colors.ink))
 	game = Sim.new(stage)
 	level = Sim.level(stage)
 	art = atlas[world]
@@ -380,6 +389,8 @@ func _begin(stage_name: String, at := "") -> void:
 	blood_reach = 100000.0 if game.has_red else -1.0
 	blood_from = game.bearer.x if stage == "red" else 0.0
 	title_t = 320 if at == "" else 0
+	fade_in = 60 if at == "" and not first_stage else 0
+	first_stage = false
 	wind_want = 1.0
 	tune.stop()
 	for a: AudioStreamPlayer in [wind, field]:
@@ -550,6 +561,8 @@ func _run_clocks() -> void:
 		white_t -= 1
 	if title_t > 0:
 		title_t -= 1
+	if fade_in > 0:
+		fade_in -= 1
 	if slash_t >= 0 and slash_t < 100000:
 		slash_t += 1
 		if slash_t == 26:
@@ -974,9 +987,23 @@ func _cloth_points() -> Array:
 			var px := img.get_pixel(left + x, top + y)
 			var at := Vector2(x - float(d.ox), y - float(d.oy))
 			# the pale cloth, and not the bearer's own eye or the pale head of its spear
-			if px.a > 0.5 and px.r > 0.8 and px.g > 0.45 and at.distance_to(eye) > 3.0:
+			if px.a > 0.5 and px.r > 0.8 and px.g > 0.45 and at.distance_to(eye) > 3.0 and _pale_blob(img, left + x, top + y):
 				out.append(at)
 	return out
+
+
+## Whether a pale pixel has at least five pale neighbours: the body of the cloth, not the thin shaft
+## of the pole or the point of the spear.
+func _pale_blob(img: Image, x: int, y: int) -> bool:
+	var n := 0
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			if dx == 0 and dy == 0 or x + dx < 0 or y + dy < 0 or x + dx >= img.get_width() or y + dy >= img.get_height():
+				continue
+			var q := img.get_pixel(x + dx, y + dy)
+			if q.a > 0.5 and q.r > 0.8 and q.g > 0.45:
+				n += 1
+	return n >= 5
 
 
 ## A place inside the cloth for a mote of the red to start from: above her eye, so that on its
@@ -1038,6 +1065,8 @@ func _iris_pose() -> Array:
 		pre = "iris1_"
 	elif game.has_axe:
 		pre = "iris_"
+	if stage == "red" and RED_IRIS:
+		pre = "iris1r_" if game.stripes > 0 else "irisr_"
 	match p.state:
 		"light":
 			return [pre + "light%d" % (p.combo + 1), p.t]
@@ -1211,7 +1240,7 @@ func _screen(x: float, y: float) -> Vector2:
 
 ## One frame of a clip, its feet at `at`. Every figure has two sheets, lit from in front and lit
 ## from behind, so the light stays on the side it really comes from whichever way it faces.
-func _sprite(c: CanvasItem, clip: String, frame: int, at: Vector2, facing: int, lit_from := 0) -> void:
+func _sprite(c: CanvasItem, clip: String, frame: int, at: Vector2, facing: int, lit_from := 0, mod := Color.WHITE) -> void:
 	var d: Dictionary = atlas.clips[clip]
 	var fw := float(d.fw)
 	var fh := float(d.fh)
@@ -1223,10 +1252,10 @@ func _sprite(c: CanvasItem, clip: String, frame: int, at: Vector2, facing: int, 
 		lit_from = int(level.get("light", 1))
 	var file: String = d.file if facing == lit_from else clip + "_L.png"
 	if facing >= 0:
-		c.draw_texture_rect_region(_texture(file), Rect2(roundf(at.x) - float(d.ox), y, fw, fh), src)
+		c.draw_texture_rect_region(_texture(file), Rect2(roundf(at.x) - float(d.ox), y, fw, fh), src, mod)
 	else:
 		# a negative width flips the picture in place
-		c.draw_texture_rect_region(_texture(file), Rect2(roundf(at.x) - (fw - float(d.ox)), y, -fw, fh), src)
+		c.draw_texture_rect_region(_texture(file), Rect2(roundf(at.x) - (fw - float(d.ox)), y, -fw, fh), src, mod)
 
 
 func _layer_at(c: CanvasItem, d: Dictionary) -> void:
@@ -1241,6 +1270,12 @@ func _paint_back(c: CanvasItem) -> void:
 	_layer_at(c, art.far)
 	_paint_far_banner(c)
 	_layer_at(c, art.mid)
+	if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
+		# once the red is back, the middle distance is stained too, coming in as the old blood spreads
+		var d: Dictionary = art.mid_old
+		var slide := float(d.slide)
+		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)),
+			Color(1, 1, 1, clampf((blood_reach - 20.0) / 200.0, 0.0, 1.0)))
 	if world == "gray":
 		# pale motes adrift in the moonlight, behind everything she touches
 		for i in 16:
@@ -1261,7 +1296,8 @@ func _paint_back(c: CanvasItem) -> void:
 	# lanterns she has lit
 	for i in game.lit + 1:
 		c.draw_texture(_texture(atlas.lantern.file),
-			_screen(float(game.lanterns[i]) + 5.0 - 17.0, float(game.lantern_y[i]) - 27.0 - 17.0))
+			_screen(float(game.lanterns[i]) + 5.0 - 17.0, float(game.lantern_y[i]) - 27.0 - 17.0),
+			RED_MOD if world == "red" else Color.WHITE)
 	# The axe, where it fell. Its head points away from the side she stood on (the picture has the
 	# head on the right, so it is mirrored when the head points left): she is knelt at the end of
 	# the haft, and the head lies where her hands come down.
@@ -1331,16 +1367,28 @@ func _paint_home(c: CanvasItem) -> void:
 						var wob := roundf(sin(tick / 9.0 + k * 2.0 - r * 0.35) * 0.9 * gust * (r / float(drop)))
 						c.draw_rect(Rect2(cx - 1 + wob, cy + r, 4 if r < drop - 2 else 3, 1), Color("e5453a") if (r + k) % 5 != 4 else Color("a8281f"))
 			"tied":
+				# the red cloth tied where Sable fell: a long strip, streaming away from the way she comes
 				var p := _screen(float(d.x), float(d.y))
+				var dir := int(d.get("dir", 1))
 				c.draw_rect(Rect2(p.x - 1, p.y - 1, 3, 3), Color("6e1712"))
 				for i in int(d.len):
 					var u := float(i) / float(d.len)
-					var sway := sin(tick / 6.0 - i * 0.5) * (0.3 + u * 2.6) * gust
-					var lift := -sin(tick / 23.0) * u * 1.2
-					var wide := 3 if i < int(d.len) - 3 else 2
+					var sway := sin(tick / 6.0 - i * 0.42) * (0.3 + u * 3.4) * gust
+					var lift := -sin(tick / 23.0) * u * 1.6
+					var wide := 4 if i < int(d.len) - 6 else 3 if i < int(d.len) - 2 else 2
 					for r in wide:
-						c.draw_rect(Rect2(p.x + 1 + i * 0.7 * gust + sway * 0.3, roundf(p.y + 1 + i * 0.55 + r - sway + lift), 1, 1),
-							Color("e5453a") if r != wide - 1 else Color("a8281f"))
+						c.draw_rect(Rect2(p.x + dir * (1.0 + i * 0.85 * gust) , roundf(p.y + 1 + i * 0.3 + r - sway * 0.6 + lift), 1, 1),
+							Color("e5453a") if r < wide - 1 else Color("a8281f"))
+			"rag":
+				# a small rag knotted on a post, flapping
+				var q := _screen(float(d.x), float(d.y))
+				var rdir := int(d.dir)
+				var wide := int(d.get("wide", 2))
+				for i in int(d.len):
+					var u2 := float(i) / float(d.len)
+					var sw := sin(tick / 5.0 - i * 0.8 + float(d.x) * 0.3) * (0.4 + u2 * 1.6) * gust
+					for r in wide:
+						c.draw_rect(Rect2(q.x + rdir * (1 + i), roundf(q.y + r + sw), 1, 1), Color("e5453a") if r == 0 else Color("a8281f"))
 
 
 ## The banner, seen far off: a thin dark pole and a red pennant standing on the far layer's
@@ -1602,7 +1650,7 @@ func _paint_front(c: CanvasItem) -> void:
 
 func _paint_over(c: CanvasItem) -> void:
 	for f: Dictionary in fx:
-		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1)
+		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else Color.WHITE)
 	_paint_motes(c)
 	_paint_lash(c)
 	_paint_glints(c)
@@ -1621,6 +1669,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_end_red(c)
 	else:
 		_paint_end_home(c)
+	if fade_in > 0:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.0, 0.01, float(fade_in) / 60.0))
 	if end_t == 0:
 		_paint_hud(c)
 	if not said.is_empty():
@@ -2086,7 +2136,7 @@ func _bolt_coming() -> bool:
 ## her somewhere or she kneels: there is nothing for her to press then.
 func _hint() -> String:
 	var p := game.iris
-	if game.done or game.led or p.state == "pickup" or p.state == "take" or p.state == "dead" or title_t > 0:
+	if game.done or game.led or p.state == "pickup" or p.state == "take" or p.state == "dead" or title_t > 0 or stage == "home":
 		return ""
 	# Sable teaches by doing: no words in the yard, whatever else is stuck there (see _paint_key
 	# for the one thing it may show)

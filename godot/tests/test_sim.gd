@@ -1957,6 +1957,17 @@ func home_tests() -> void:
 		if g.done:
 			break
 	check("... mashing keys on the walk home never hurts her", not hurt)
+	check("... and she comes in red-eyed (the red stance), as the Red Kingdom left her", Sim.new("home").iris.stance == "red")
+	# a jump that carries her over the whole stop band: she is not left on the far side. Walking back
+	# into the band ends the walk beside the cloth.
+	g = Sim.new("home")
+	g.iris.x = g.home_x - 50.0
+	g.iris.y = g.stand_y(g.iris.x)
+	g.iris.facing = 1
+	run(g, 3, {})
+	run(g, 400, {"right": true})
+	check("... and from beyond the cloth, walking back to it ends the walk too (x %.0f, cloth %.0f)" % [g.iris.x, g.home_x],
+		g.done and absf(g.iris.x - g.home_x) <= Sim.HOME_STOP + 1.0)
 	g = Sim.new("home")
 	var bot := Bot.new()
 	var kinds := {}
