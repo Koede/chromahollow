@@ -4,6 +4,7 @@
 const B=require("./bake-lib")();
 const {S,sel,pix,atlas,bake,bakeFrames,packFrames,makeClip,poseOf,Z}=B;
 const {MODELS,renderParts,state,pick,lookFrom,STRIDE,TUNE0,clamp,SPAN,merge}=S;
+B.setRed(true); /* the whole Red Kingdom is red: figures too, in the ramp's darkest and palest reds (Iris is baked below with setRed off) */
 const only=process.argv[2]||""; /* node bake-red.js beast   bakes just the clips whose name starts with "beast" */
 const want=prefix=>!only||prefix.startsWith(only)||only.startsWith(prefix);
 
@@ -90,7 +91,9 @@ if(want("thrower_")){
 /* ---------- the banner bearer ---------- */
 const iris=lookFrom(sel,state.tune);
 const bearerLook=Object.assign({},iris,{real:Object.assign({},iris.real,{tall:1.5,bulk:iris.real.bulk*1.12}),hood:3,hair:0,cloak:6,scarf:0,legs:0,
-  noAxe:true,noShield:true,noScarf:true,noSheath:true,tune:Object.assign({},TUNE0,{detail:4}),stripes:0});
+  noAxe:true,noShield:true,noScarf:true,noSheath:true,tune:Object.assign({},TUNE0,{detail:4}),stripes:0,
+  /* the cloth is pale rose with the ink rim the rig gives it: against the red sky and the red field it is the one thing that reads at a glance */
+  bannerColor:"#f6cfc9"});
 function bearerClips(prefix,look,names){
   const banner=(poseFn,t)=>MODELS.bannerSim(look,poseFn,t);
   /* every clip carries the mark of the pale spearhead, whose middle stands 3 px past the end of the
@@ -131,7 +134,8 @@ function bearerClips(prefix,look,names){
 }
 if(want("bearer_"))bearerClips("bearer_",bearerLook);
 /* once the red has left the cloth */
-if(want("bearerg_"))bearerClips("bearerg_",Object.assign({},bearerLook,{bannerGray:true}),["die"]);
+/* (in the ramp the gray cloth and the pale rose one are the same color, so the drained cloth is a dull one) */
+if(want("bearerg_"))bearerClips("bearerg_",Object.assign({},bearerLook,{bannerColor:"#5c3434"}),["die"]);
 
 /* ---------- the beast keeper: the one person left out here ---------- */
 if(want("herd_")){
@@ -153,6 +157,7 @@ if(want("herd_")){
 
 /* ---------- Iris with her first stripe: red, for the red she took ---------- */
 if(want("iris1_")){
+  B.setRed(false); /* she stays gray: the only gray thing there */
   state.stripes=1;
   const look=lookFrom(sel,state.tune);
   state.stripes=0;

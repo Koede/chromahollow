@@ -1246,7 +1246,7 @@ function buildBody(P,look,time,isSable,sim){
     const outline=[upIsTop?top:bot,...rib.up.slice(1),...rib.down.slice(1).reverse(),upIsTop?bot:top];
     part("scarf",{group:"banner",sw:1.8,base:2});
     pol(outline);
-    if(!look.bannerGray)mpol({color:STRIPE[0]},outline);
+    if(!look.bannerGray)mpol({color:look.bannerColor||STRIPE[0]},outline);
     for(let i=1;i<n;i++){
       /* the folds that have turned away from the light */
       const s=Math.sin(time/9-i*1.1);
