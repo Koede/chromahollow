@@ -2,6 +2,7 @@
 // Their lengths match the timings in godot/sim.gd, one frame per game tick.
 //   require("./iris-clips")(B, "iris_", look, true)    heavy: she has the axe
 module.exports=function(B,prefix,look,heavy){
+  look=Object.assign({},look,{runScarf:true}); // her scarf is the game's own, simulated as she moves
   const {S,sel,bake,Z}=B,{pick,clamp}=S;
   const idleK=pick(sel,"idle"),runK=pick(sel,"run"),J=pick(sel,"jump"),L=pick(sel,"light"),H=pick(sel,"heavy"),PK=pick(sel,"parry"),D=pick(sel,"dodge"),HK=pick(sel,"hurt");
   /* the user (2026-12-09): the sword is held more sharply, pointed up a little from where it hung */
@@ -13,7 +14,10 @@ module.exports=function(B,prefix,look,heavy){
   C("idle",[[32.75,IDLE0],[32.75,IDLE1],[32.75,IDLE0],[32.75,IDLE1]],null,{loop:1,twist:2*TWIST/131});
   const run=[];for(let r=0;r<4;r++)for(const k of runK)run.push([7,UP(Z(k[1]))]);
   C("run",run,null,{loop:1,vel:2.3,twist:2*TWIST/112});
-  C("air",[[10,withLift(J[1][1],J[1][1])],[11,withLift(J[2][1],J[2][1])],[10,withLift(J[3][1],J[3][1])]],withLift(J[0][1],{}),{lift:1,vel:1.2});
+  C("air",[[20,withLift(J[1][1],J[1][1])],[22,withLift(J[2][1],J[2][1])],[20,withLift(J[3][1],J[3][1])]],withLift(J[0][1],{}),{lift:1,vel:.6}); // twice the pictures between rise and fall: the game picks one by how fast she moves
+  /* a second jump: the knees come up and in, held through the top of the arc, and let go for the fall */
+  const tuck=Z({air:1,lean:.28,head:-.06,fl:1.5,fk:-2.5,bl:1.15,bk:-2.4,fa:1.4,fe:.3,ba:1,be:.4,w:-.3,flare:1}),tuck2=Object.assign({},tuck,{fl:1.62,bl:1.3,lean:.22});
+  C("tuck",[[5,tuck],[12,tuck2],[9,withLift(J[3][1],J[3][1])]],withLift(J[2][1],J[2][1]),{lift:1,vel:1.2});
   C("land",[[4,Z(J[4][1])],[8,IDLE0]],Z(J[3][1]));
   C("light1",[[4,Z(L[0][1])],[4,Z(L[1][1]),1],[5,Z(L[2][1])],[6,IDLE0]],IDLE0);
   const coil=Z(Object.assign({},L[2][1],{fa:.25,w:0,c:.34})),up=Z(L[3][1]),upEnd=Z(Object.assign({},L[3][1],{fa:2.75,w:3.5}));
