@@ -5,7 +5,7 @@
 // ../build.json and the layout in godot/level.json.
 // One frame per game tick (60 a second), so the game shows exactly what the guide shows.
 const fs=require("fs"),path=require("path");
-const B=require("./bake-lib")();
+const B=require("./bake-lib")(),B_=B;
 const {S,sel,pix,colors,atlas,bake,Z,gray,hazed,scaled,writePNG,root,makeClip,poseOf}=B;
 const {state,pick,merge,STRIDE,lookFrom,sableLook,makeFB,painter,repaint,house,bellTower,tree,column,gravestone,rubble,tufts,effect,pack,BAYER,hash,C,rect,oval,poly,capsule,SABLE_REST,clamp,TUNE0,mix,lamp,lightPass,moon,cloud,stars,mountain,pointedArch,windowPane,ringFill}=S;
 const level=JSON.parse(fs.readFileSync(path.join(root,"godot/level.json"),"utf8"));
@@ -72,6 +72,24 @@ if(want("husk")){
   B("stagger",[[8,reel],[28,Object.assign({},reel,{lean:-.46})],[14,HI]],contact(strike,back,1));
   const fall=Object.assign({},HI,{c:1.15,lean:.95,head:.5,fa:.1,fe:.1,w:.1});
   B("die",[[8,reel],[12,fall],[20,fall]],HI,{alpha:(t,n)=>clamp((n-2-t)/24)});
+  /* thrown up by the rising cut: a loop of one whole tumble backward, limbs thrown out, the knife
+     loose in its hand. Drawn tick by tick rather than from keys, so the turn runs on through the
+     loop's seam. It is shown in the air, so nothing under its feet is cut away. */
+  const tumble=tm=>Object.assign(merge(HI),{air:1,c:0,lean:-.2,head:-.4,rot:-2*Math.PI*tm/16,
+    fa:2.3+.5*Math.sin(tm*.79),fe:.3,w:3.4+.9*Math.sin(tm*.79+1),ba:-1.7+.5*Math.sin(tm*.79+2),be:.4,
+    fl:1+.45*Math.sin(tm*.79+.5),fk:-.9,bl:-.5+.45*Math.cos(tm*.79),bk:-.7,x:0,y:0});
+  const launchedFn=tm=>({P:tumble(tm),x:0,y:S.GROUND-120});
+  B_.bakeFrames("husk_launched",16,(t,light)=>{
+    const sp=S.renderSprite(tumble(t),huskLook,paleEye,{time:t,light,cloth:S.simulateCloth(huskLook,launchedFn,t,false)});
+    return {col:sp.col,W:sp.W,H:sp.H,eye:sp.body.eye};
+  },{loop:1,below:30});
+  /* struck down: it hits the ground and bounces once, lies flat on its back, and gets up. The rig
+     turns about the middle of the body, so o.drop lays the turned body down onto the ground. */
+  const flat=Object.assign({},HI,{air:1,rot:-1.57,c:0,lean:0,head:-.2,fa:2.4,fe:.2,w:2.9,ba:-.7,be:.3,fl:.15,fk:-.15,bl:-.1,bk:-.2});
+  const DOWN=t=>t<1?10+6*t:t<6?16-3*Math.sin(Math.PI*(t-1)/5):t<28?16:t<32?16-10*(t-28)/4:Math.max(0,6-6*(t-32)/3);
+  B("downed",[[1,Object.assign({},flat,{rot:-1.3,fa:2,ba:-.3})],[2,Object.assign({},flat,{rot:-1.45,fa:2.7,ba:-1})],[3,flat],
+    [22,Object.assign({},flat,{head:-.1,fa:2.3})],[4,Object.assign({},HI,{c:.9,lean:.95,head:.2,rot:-.35,fa:.4,w:.5,ba:.2})],[4,HI]],
+    Object.assign({},HI,{air:1,rot:-1,fa:2,w:3,lean:-.3}),{drop:DOWN});
 }
 /* the bell keeper: a hunched husk that carries the village's cracked bell and swings it like a flail.
    The bell is the one pale thing on it, so the swing reads at a glance. */
@@ -110,6 +128,45 @@ if(want("fx"))for(const [name,n] of [["fx_hit",sel.hit],["fx_parry",sel.hit],["f
   const frames=[];
   for(let d=0;d<22;d++){const fb=makeFB(-40,-40,80,80,1);effect(fb,n,d/22,0,0,colors,colors.bone,0);frames.push(fb.d)}
   pack_(name,frames,80,80,40,40,{});
+}
+
+/* the plunge's bounce: a flat crescent bursting from the blade's tip, its open side down over what
+   was struck, and two short sparks off its ends. Bone and ink only. */
+if(want("fx")){
+  const frames=[],N=8;
+  for(let d=0;d<N;d++){
+    const fb=makeFB(-24,-16,48,28,1),t=d/(N-1),r=4+t*15,level=t<.45?1:clamp(1-(t-.45)*1.9);
+    const arc=[],m=16;
+    for(let i=0;i<=m;i++){const a=Math.PI*(1.12+.76*i/m),w=(4.2-2.4*t)*Math.sin(Math.PI*i/m)+.6;arc.push([Math.cos(a)*(r+w*.5),Math.sin(a)*(r+w*.5)*.5])}
+    for(let i=m;i>=0;i--){const a=Math.PI*(1.12+.76*i/m),w=(4.2-2.4*t)*Math.sin(Math.PI*i/m)+.6;arc.push([Math.cos(a)*(r-w*.5),Math.sin(a)*(r-w*.5)*.5])}
+    const paint=(sh,c)=>level>=1?S.fill(fb,sh,c):S.stipple(fb,sh,c,level);
+    paint(poly(arc),colors.bone);
+    for(const s of [-1,1]){const x0=s*(r*.8+1),y0=1+t*2;paint(capsule([x0,y0],[x0+s*(3+t*4),y0+2+t*3],.7,.3),t<.3?colors.bone:colors.ink)}
+    if(d<2)S.fill(fb,oval([0,0],2.2-d,1.4),colors.bone);
+    frames.push(fb.d);
+  }
+  pack_("fx_bounce",frames,48,28,24,16,{});
+}
+/* the air chop landing: a low fan of dust thrown out both ways along the ground and two cracks
+   running from where the axe went in. Its origin is on the ground line. Bone and ink only. */
+if(want("fx")){
+  const frames=[],N=14;
+  for(let d=0;d<N;d++){
+    const fb=makeFB(-48,-20,96,30,1),t=d/(N-1),out=1-Math.pow(1-t,2.2),level=t<.4?1:clamp(1-(t-.4)*1.55);
+    const paint=(sh,c,l)=>{const v=Math.min(level,l===undefined?1:l);if(v>=1)S.fill(fb,sh,c);else if(v>0)S.stipple(fb,sh,c,v)};
+    for(const s of [-1,1])for(let k=0;k<5;k++){
+      const x=s*(4+k*7.5)*(.35+.65*out),y=-1-(2.2+k*.9)*Math.sin(Math.PI*Math.min(1,t*1.25))*(1-k*.12),rad=(3.6-k*.45)*(1-.35*t)+.4;
+      paint(oval([x,y],rad*1.25,rad*.8),k%2?colors.t("#8f8f8f"):colors.bone,1-k*.12);
+    }
+    /* the cracks stay a little longer than the dust */
+    const cl=clamp(1-(t-.6)*2.2),grow=Math.min(1,t*4);
+    for(const s of [-1,1]){
+      const pts=[[0,0],[s*4,2],[s*7,1.4],[s*11,3.2],[s*15,2.6],[s*19,4.4]].slice(0,1+Math.ceil(5*grow));
+      for(let i=1;i<pts.length;i++){const sh=capsule(pts[i-1],pts[i],.6,.5);if(cl>=1)S.fill(fb,sh,colors.ink);else if(cl>0)S.stipple(fb,sh,colors.ink,cl)}
+    }
+    frames.push(fb.d);
+  }
+  pack_("fx_slam",frames,96,30,48,20,{});
 }
 
 /* the bell's toll, drawn for anyone playing without sound: a ring that takes exactly as long to

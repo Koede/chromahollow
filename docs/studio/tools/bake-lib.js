@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,"../../.."),dir=path.join(root,"docs/studio/js
 
 module.exports=function(){
   globalThis.document={createElement:()=>({getContext:()=>({})})};globalThis.localStorage={getItem:()=>null,setItem(){}};globalThis.ImageData=class{};
-  const NAMES="state,pick,merge,STRIDE,tangents,poseAt,segmentAt,trailSamples,trailShapes,renderSprite,renderParts,simulateCloth,lookFrom,sableLook,pixFrom,colorsFor,lightFor,sky,makeFB,painter,repaint,BACKDROPS,house,bellTower,tree,column,gravestone,rubble,tufts,effect,pack,SPAN,BAYER,hash,C,rect,oval,poly,capsule,SABLE_REST,clamp,SET,GROUND,TUNE0,fill,stroke,mix,lamp,lightPass,moon,cloud,stars,mountain,mist,pointedArch,lumaOf,windowPane,ringFill,builder,MAT,ribbon,smooth,STRIPE,STANCES,BASE_POSE,NUM,metrics,skeleton,transform,swingPoint,MODELS";
+  const NAMES="state,pick,merge,STRIDE,tangents,poseAt,segmentAt,trailSamples,trailShapes,renderSprite,renderParts,simulateCloth,lookFrom,sableLook,pixFrom,colorsFor,lightFor,sky,makeFB,painter,repaint,BACKDROPS,house,bellTower,tree,column,gravestone,rubble,tufts,effect,pack,SPAN,BAYER,hash,C,rect,oval,poly,capsule,SABLE_REST,clamp,SET,GROUND,TUNE0,fill,stroke,mix,lamp,lightPass,moon,cloud,stars,mountain,mist,pointedArch,lumaOf,windowPane,ringFill,builder,MAT,ribbon,smooth,STRIPE,STANCES,BASE_POSE,NUM,metrics,skeleton,transform,swingPoint,MODELS,two,swap,crescentShape,stipple";
   /* the studio's files, then the game-only shape models, all in one scope so the models can use the studio's tools */
   const studio=fs.readdirSync(dir).filter(f=>f.endsWith(".js")&&!f.startsWith("50")).sort().map(f=>fs.readFileSync(path.join(dir,f),"utf8")).join("\n");
   const models=fs.readFileSync(path.join(__dirname,"models.js"),"utf8");
@@ -69,12 +69,13 @@ module.exports=function(){
      the middle of the head lies. The ground line is a hard edge for the picture (see bakeFrames), so
      it is one for the mark too: a head that has gone into the ground is marked where the weapon
      meets the ground line, never under it. A weapon lying almost flat meets the ground close to
-     the hand, so the mark goes no nearer the hand than half way and is lifted to the ground line. */
-  function headMark(P,look,past){
+     the hand, so the mark goes no nearer the hand than half way and is lifted to the ground line.
+     below: the clip is drawn in the air with no ground line (see bakeFrames), so neither is the mark. */
+  function headMark(P,look,past,below){
     const q=S.swingPoint(P,look,false),[hx,hy]=q.hand;
     let [tx,ty]=q.tip;
     if(past){const l=Math.hypot(tx-hx,ty-hy)||1;tx+=(tx-hx)/l*past;ty+=(ty-hy)/l*past}
-    if(ty<=0)return [tx,ty];
+    if(ty<=0||below)return [tx,ty];
     const u=Math.max(.5,hy<0?hy/(hy-ty):0);
     return [hx+(tx-hx)*u,Math.min(0,hy+(ty-hy)*u)];
   }
@@ -96,14 +97,22 @@ module.exports=function(){
     console.log(name.padEnd(24),String(frames.length).padStart(4),"frames",fw+"x"+fh);
   }
   /* The general case. draw(t, light) returns {col, W, H, eye?:[x,y]} for tick t; it is called
-     for both lights. o.alpha(t,n) thins a frame out; o.more is saved in the atlas entry. */
+     for both lights. o.alpha(t,n) thins a frame out; o.more is saved in the atlas entry.
+     o.below: a clip shown in the air, where there is no ground to stop anything. The canvas gets
+     that many more rows under the feet for this clip, and nothing under the feet is cut away, so
+     a blade pointed down or a tumbling body shows whole. The feet stay at the same origin. */
   function bakeFrames(name,n,draw,o){
     o=o||{};
+    const h0=SPAN.h;
+    if(o.below)SPAN.h=h0+o.below;
+    try{bakeAll(name,n,draw,o)}finally{SPAN.h=h0}
+  }
+  function bakeAll(name,n,draw,o){
     const right=[],left=[],eyes=[],extra=[];
     for(let t=0;t<n;t++)for(const [light,list] of [[LIGHT_R,right],[LIGHT_L,left]]){
       const sp=draw(t,light),col=sp.col;
       /* the ground line is a hard edge: an axe head or a bell that reaches it stops there */
-      col.fill(0,(Math.round(SPAN.oy)+1)*sp.W);
+      if(!o.below)col.fill(0,(Math.round(SPAN.oy)+1)*sp.W);
       if(o.alpha){const a=o.alpha(t,n);if(a<1)for(let j=0;j<sp.H;j++)for(let x=0;x<sp.W;x++)if((BAYER[j&3][x&3]+.5)/16>=a)col[j*sp.W+x]=0}
       list.push(col);
       if(list===right){eyes.push(sp.eye?[Math.round(sp.eye[0]*10)/10,Math.round(sp.eye[1]*10)/10]:[0,0]);if(sp.mark)extra.push(sp.mark.map(v=>Math.round(v*10)/10))}
@@ -113,13 +122,20 @@ module.exports=function(){
     packFrames(name,right,W,H,SPAN.ox,SPAN.oy,more,box);
     packFrames(name+"_L",left,W,H,SPAN.ox,SPAN.oy,null,box,true);
   }
-  /* A clip of a rigged figure. o: {loop,sable,coat,vel,lift,twist,trail,alpha,pix,move,cloth}
-     o.cloth(tl,t,P) may add to the cloth simulation (the banner uses it). */
+  /* A clip of a rigged figure. o: {loop,sable,coat,vel,lift,path,drop,twist,trail,alpha,pix,move,cloth,mark,below}
+     o.cloth(tl,t,P) may add to the cloth simulation (the banner uses it).
+     o.path(tm) -> [x, y]: where the figure is at time tm (negative before the clip starts, y up
+     is negative), for the cloth only, so the scarf streams against the real motion of a move: a
+     dash, a fall, a pull up a ledge. It replaces vel and lift.
+     o.drop(t,P,look) -> how many pixels lower than the rig puts it the figure is drawn on frame t: the
+     rig keeps the hips at a fixed height in the air, and a hang, a dive or a body lying on the
+     ground needs it elsewhere. The eye and the mark move with the picture. */
   function bake(name,look,keys,start,o){
     o=o||{};
     const tl=makeClip(keys,start,o.loop,o.move),n=Math.round(tl.total);
     const wrap=tm=>o.loop?((tm%tl.total)+tl.total)%tl.total:clamp(tm,0,tl.total-.01);
-    const poseFn=tm=>{const Q=poseOf(tl,wrap(tm));return {P:Q,x:(o.vel||0)*(o.loop?tm:Math.max(0,tm)),y:GROUND+(o.lift?Q.lift||0:0)}};
+    const poseFn=o.path?tm=>{const q=o.path(tm);return {P:poseOf(tl,wrap(tm)),x:q[0],y:GROUND+q[1]}}
+      :tm=>{const Q=poseOf(tl,wrap(tm));return {P:Q,x:(o.vel||0)*(o.loop?tm:Math.max(0,tm)),y:GROUND+(o.lift?Q.lift||0:0)}};
     let cache={t:-1};
     bakeFrames(name,n,(t,light)=>{
       if(cache.t!==t){
@@ -129,7 +145,12 @@ module.exports=function(){
         cache={t,P,cloth,samples:o.trail===false?null:trailSamples(tl,segmentAt(tl,t),t,look)};
       }
       const sp=renderSprite(cache.P,look,o.pix||pix,{time:t*(o.twist||1),light,cloth:cache.cloth,sable:!!o.sable,samples:cache.samples,trailType:sel.trail});
-      return {col:sp.col,W:sp.W,H:sp.H,eye:sp.body.eye,mark:o.mark?o.mark(cache.P,look):null};
+      const mark=o.mark?o.mark(cache.P,look):null;
+      const d=o.drop?Math.round(o.drop(t,cache.P,look)):0;
+      if(!d)return {col:sp.col,W:sp.W,H:sp.H,eye:sp.body.eye,mark};
+      const col=new sp.col.constructor(sp.col.length),rows=Math.abs(d)*sp.W;
+      if(d>0)col.set(sp.col.subarray(0,sp.col.length-rows),rows);else col.set(sp.col.subarray(rows));
+      return {col,W:sp.W,H:sp.H,eye:[sp.body.eye[0],sp.body.eye[1]+d],mark:mark&&[mark[0],mark[1]+d]};
     },o);
     /* a hop: how far off the ground each frame is, for the game to lift her by */
     if(o.hop)atlas.clips[name].lift=Array.from({length:n},(_,t)=>Math.round(poseOf(tl,t).y*10)/10);
