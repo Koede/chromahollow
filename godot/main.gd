@@ -94,6 +94,30 @@ void fragment() {
 	if (t.a < 0.5 || n >= keep) { discard; }
 	COLOR = t;
 }"
+# The figures in the Red Kingdom (Iris, the beasts, the engines, the keeper): they keep their own
+# grays, but the red light of the place lies on them: a red sheen on the brightest highlights, a
+# faint warmth over the rest, and a red edge wherever a figure is open to the sky above. Anything already colored (the
+# stripe of her scarf, a red eye, the bearer, who is red) is left as it is. `amount` is 0 where there
+# is no red light (Gray Hollow).
+const SHEEN_SHADER := "
+shader_type canvas_item;
+uniform float amount = 0.0;
+uniform vec3 sheen : source_color = vec3(0.93, 0.27, 0.23);
+void fragment() {
+	vec4 t = texture(TEXTURE, UV);
+	float sat = max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b));
+	if (t.a < 0.5 || sat > 0.12 || amount <= 0.0) {
+		COLOR = t;
+	} else {
+		float l = dot(t.rgb, vec3(0.2126, 0.7152, 0.0722));
+		float shine = smoothstep(0.72, 1.0, l);
+		float open_above = 1.0 - step(0.5, texture(TEXTURE, UV - vec2(0.0, TEXTURE_PIXEL_SIZE.y)).a);
+		vec3 c = t.rgb * mix(vec3(1.0), vec3(1.0, 0.93, 0.92), amount);
+		c = mix(c, mix(sheen, vec3(1.0), 0.35) * l, shine * 0.45 * amount);
+		c = mix(c, sheen * max(l, 0.6), open_above * 0.6 * amount);
+		COLOR = vec4(c, t.a);
+	}
+}"
 # The old blood, spreading out from where the bearer fell. `reach` is how far it has come, in art pixels.
 const BLOOD_SHADER := "
 shader_type canvas_item;
@@ -244,10 +268,10 @@ func _ready() -> void:
 	shade_look = ShaderMaterial.new()
 	shade_look.shader = Shader.new()
 	shade_look.shader.code = SHADOW_SHADER
-	actors = _layer(_paint_actors, "")
+	actors = _layer(_paint_actors, SHEEN_SHADER)
 	fading = _layer(_paint_fading, FADE_SHADER)
 	# she has a layer of her own, over the banner the red is leaving: nothing of that is drawn on her
-	hero = _layer(_paint_hero, "")
+	hero = _layer(_paint_hero, SHEEN_SHADER)
 	flat = _layer(_paint_flat, FLAT_SHADER)
 	front = _layer(_paint_front, "")
 	over = _layer(_paint_over, "")
@@ -1006,6 +1030,8 @@ func _redraw() -> void:
 	bm.set_shader_parameter("from_x", blood_from)
 	bm.set_shader_parameter("reach", blood_reach)
 	_lay_shadows()
+	for l: Layer in [actors, hero]:
+		(l.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if stage == "red" else 0.0)
 	for l: Layer in [back, blood, actors, fading, hero, flat, front, over]:
 		l.queue_redraw()
 
