@@ -94,11 +94,11 @@ void fragment() {
 	if (t.a < 0.5 || n >= keep) { discard; }
 	COLOR = t;
 }"
-# The figures in the Red Kingdom (Iris, the beasts, the engines, the keeper): they keep their own
-# grays, but the red light of the place lies on them: a red sheen on the brightest highlights, a
-# faint warmth over the rest, and a red edge wherever a figure is open to the sky above. Anything already colored (the
-# stripe of her scarf, a red eye, the bearer, who is red) is left as it is. `amount` is 0 where there
-# is no red light (Gray Hollow).
+# The red light of the Red Kingdom on its figures. Everyone there is painted red but Iris, who stays
+# gray: on her (and on any near-black ink) the light lies as a red sheen on the brightest highlights,
+# a faint warmth over the rest, and a red edge wherever she is open to the sky above. Anything
+# already colored (the red figures, the stripe of her scarf, a red eye) is left as it is. `amount`
+# is 0 where there is no red light (Gray Hollow).
 const SHEEN_SHADER := "
 shader_type canvas_item;
 uniform float amount = 0.0;
