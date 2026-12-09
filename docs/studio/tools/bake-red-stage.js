@@ -306,7 +306,7 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   for(let i=0;i<260;i++){
     const x=Math.round(120+hash(i,301)*(W-180));
     if(!clear(x,8))continue;
-    if(hash(i,309)>.3+.7*(1-Math.min(1,Math.abs(x-3270)/2600)))continue; /* thinner the farther from the banner */
+    if(hash(i,309)>.3+.55*(1-Math.min(1,Math.abs(x-3270)/2600)))continue; /* thinner the farther from the banner, and never crowded even close to it */
     const f=surface(x),k=hash(i,302);
     if(k<.55)soak(x,f+3+Math.round(hash(i,303)*6),6+Math.round(hash(i,304)*18),2+Math.round(hash(i,305)*3));
     else if(k<.8)spatter(x,f-1-Math.round(hash(i,307)*3),hash(i,308)>.5?1:-1,10);
@@ -320,7 +320,8 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
     if(hash(i,313)>.82)carcass(x,f,dir,i);else soldier(x,f,dir,i);
   }
   /* heaps: where the fighting was thickest, several lying across one another */
-  for(const hx of [640,1180,1760,2290,2850,3050,3180,3300,3440]){
+  /* spaced enough that neighboring heaps' dithered pools never run into each other */
+  for(const hx of [640,1180,1760,2290,2850,3060,3230,3400]){
     if(!clear(hx,26))continue;
     const f=surface(hx);
     for(let j=0;j<4;j++)soldier(hx+j*7-10,f-(j%2?2:0),j%2?1:-1,hx+j*13);
@@ -328,7 +329,8 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   }
   /* blood down every wall: the banks of the trenches, the palisades, the towers, the carts, the rampart; hands on the timber */
   for(const [x,top,w,kind] of solids){
-    const n=Math.max(1,Math.round(w/16));
+    /* looser than one streak per 16px, so a long wall does not turn into a picket of even stripes */
+    const n=Math.max(1,Math.round(w/26));
     for(let k=0;k<n;k++){
       const sx=x+2+Math.round(hash(k,x+5)*(w-5)),len=8+Math.round(hash(k,x+6)*Math.min(40,G-top-8));
       streak(sx,top+3+Math.round(hash(k,x+7)*5),len,hash(k,x+8)>.5);
@@ -344,7 +346,9 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   }
   /* the stakes in the pit and the siege line's ground, the front above all */
   for(const [p0,p1] of level.pits)for(let x=p0+5;x<p1-3;x+=7){const y=G+7+hash(x,3)*6;put(x,y,R1);put(x,y+1,R1);put(x-1,y+2,R2);put(x+1,y+3,R2);put(x,y+4,R3)}
-  for(let i=0;i<70;i++){const x=Math.round(2990+hash(i,401)*430);if(!clear(x,6))continue;const f=surface(x);if(hash(i,405)>.7)soldier(x,f,hash(i,406)>.5?1:-1,i+500);else soak(x,f+3+Math.round(hash(i,402)*5),7+Math.round(hash(i,403)*18),2+Math.round(hash(i,404)*3))}
+  /* this band already carries the general ground stains above (they thicken toward the banner too),
+     so it adds only a modest amount more, not a second coat over the same ground */
+  for(let i=0;i<40;i++){const x=Math.round(2990+hash(i,401)*430);if(!clear(x,6))continue;const f=surface(x);if(hash(i,405)>.7)soldier(x,f,hash(i,406)>.5?1:-1,i+500);else soak(x,f+3+Math.round(hash(i,402)*5),7+Math.round(hash(i,403)*18),2+Math.round(hash(i,404)*3))}
   /* the standards of the front, soaked to the rags */
   for(let x=2800;x<3600;x+=38){const base=x>2960&&x<3540?124:G,top=base-(58+hash(x,5)*10);for(let k=0;k<10;k++)put(x+1+(k%3),top+3+k,k<6?R2:R3,1);for(let k=0;k<4;k++)streak(x+3+k%2,top+10+k,12+k*4,k%2===0)}
   writePNG("red_blood.png",blood.w,blood.h,blood.d);
