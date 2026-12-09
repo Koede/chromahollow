@@ -29,22 +29,22 @@ Every blow that can be parried is cued the same way: a glint on the weapon (or t
 
 ### Gray Hollow
 
-1. Home rooftops and the bell tower: run, double jump, wall-cling. No fighting.
-2. The field: the first husks. A cut makes a husk flinch, at most once every 1.2 s; after that it comes on, and its knife glints before the blow.
-3. Sable's yard: training. Sable turns her cuts aside with the haft, and swings the axe, whose edge glints before it lands. A blow only knocks her down; nobody loses. Nothing is written here: only if Sable has put her down twice without the shield ever going up does the shield's key show over her head.
-4. After the third clean parry the music stops, and red takes Sable. When the quiet has passed she goes to the axe, kneels and lifts it.
+1. The village, with Sable. A lake and a jetty lie at its far left (scenery; Sable will have a use for them later). Five roofs and the bell tower: Sable runs the roofs ahead of her and does each move first (jump, double jump, wall-cling), waiting past each hard spot and looking back until Iris has made it too; at the tower they sit side by side and look at the moon, and the game's name fades in and out over it. No fighting, and nothing is written.
+2. The field: the first husks, which Sable fights beside her, turning every blow with the haft and cutting with the axe but leaving the last of each husk to Iris. A cut makes a husk flinch, at most once every 1.2 s; after that it comes on, and its knife glints before the blow.
+3. Sable's yard: training, which opens with his arm held out across her way, a step back and the axe drawn. Sable turns her cuts aside with the haft, and swings the axe, whose edge glints before it lands. A blow only knocks her down; nobody loses. Nothing is written here: only if Sable has put her down twice without the shield ever going up does the shield's key show over her head.
+4. After the third clean parry the music stops, and red takes Sable. Iris kneels where she stands and sobs, silent, head bowed, then goes to the axe, kneels and lifts it, keeps it in her hands a moment, slings it on her back and straightens before the player has her back.
 5. The ruins, alone, with the axe. Two cuts flow straight into it, and a parry opens a husk for that string.
 6. The broken court: the bell keeper. Its bell tolls before each blow lands, and a ring spreads from the bell for the same time, for anyone playing without sound. Sword and axe glance off the bell unless a parry has the keeper reeling. Half down, the bell splits and comes down twice.
 7. The last tree and the first drop of red, which goes on ahead of her.
 
 ### The Red Kingdom
 
-The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, backdrops and ground in many shades from near-black blood to pale rose, the beasts, engines and bearer dark in it, and Iris gray with a red sheen from the environment's light (a view shader that belongs to the red-boss branch, not this one). Warnings are a pale core with a dark rim, so none is a red on red.
+The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, backdrops, ground, beasts, engines and every figure but one in a ramp of reds from near-black blood to pale rose. Iris alone stays gray, under a red sheen from the environment's light (a view shader on the figures, switch `SHEEN_ON` in `main.gd`). The banner bearer is fully red, the brightest and most saturated red there is, as the thief of it. Warnings are a pale core with a dark rim, so none is a red on red. Red accents (war banners, red hints on the beasts) grow along the way.
 
 1. The beast keeper, and the first war beast: it rakes the ground with its head on her, then charges. Parry the horns, leap it, or let it run into a wall. Close up its horns glint and it tosses its head.
 2. The trenches: a second beast, and a kennel sealed shut. A beast will not charge the wall under someone standing above it.
 3. The siege line: two bolt throwers. A parried bolt flies back into the engine.
-4. The tower, a pit, and a third beast. From the top of the tower the banner shows far off, a pale pennant against the red sky.
+4. The tower, a pit, and a third beast. From the top of the tower the banner shows far off in its own red, with the bearer at its foot and three others in council (the blue, the yellow and the green thieves, each told only by the shade of red it is painted) who turn and walk off after a while.
 5. The front: the banner bearer. The pole's head glints before a thrust: parry it. Before the cloth sweeps, a pale line runs along the ground under the bearer: the cloth cannot be parried, so jump it. Blades glance off the bearer unless it reels from a parry, plants its pole, or draws back after a blow.
 6. She kneels at the fallen banner and the red comes to her: the first stripe on her scarf, the red stance, and the old blood shows again across the whole field: the soaked ground, the dead where they fell, blood down every wall. The kingdom stays red.
 7. In red, the third cut of the chain is a slash that opens what is sealed: the gate ahead, and the kennel behind. A parry made in red leaves the attacker bleeding. Past the gate the last war beast wakes; the way out stays shut until it is down.
@@ -69,7 +69,7 @@ The art is baked from the picks made in the art guide (`docs/pixel-guide.html`, 
     node docs/studio/tools/sounds.js    # placeholder sounds
     godot --headless --path godot --import
 
-The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`),, but not Iris. After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
+The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`), except Iris and the bearer, who have their own palettes. Iris's scarf is not baked: the game simulates it as she moves (`godot/scarf.gd`, from the neck points baked with each clip). After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
 
 Tests (the rules of all three stages, the bot's full run of each, and random key-mashing from every part of them):
 
