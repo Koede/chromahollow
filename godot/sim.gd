@@ -265,6 +265,7 @@ var landed := 0
 
 var ground := 150.0
 var width := 2560.0
+var left_edge := HALF + 2.0        # the farthest left she can go: the stage's edge, or the end of the jetty
 var blocks: Array = []             # every wall and roof: {rect, kind, open}
 var solids: Array[Rect2] = []      # the ones that are standing
 var smooth: Array[bool] = []       # ... and whether each gives no hold (a gate)
@@ -315,6 +316,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	var lv := level(stage)
 	ground = lv.ground
 	width = lv.width
+	if lv.has("jetty"):
+		left_edge = float(lv.jetty[0]) + HALF  # out over the lake, only as far as the jetty goes
 	for s: Array in lv.solids:
 		blocks.append({"rect": Rect2(s[0], s[1], s[2], ground - s[1]), "kind": String(s[3]), "open": false})
 	_stand_blocks()
@@ -847,7 +850,7 @@ func _physics() -> void:
 				nx = s.end.x + HALF
 				p.wall = -1
 			no_hold = smooth[i]
-	var lo := HALF + 2.0
+	var lo := left_edge
 	var hi := width - HALF - 2.0
 	if locked.x >= 0.0:
 		lo = locked.x

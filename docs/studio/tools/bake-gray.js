@@ -187,9 +187,10 @@ if(want("fx")){
 const VIEW_W=320,VIEW_H=180,TRAVEL=level.width-VIEW_W;
 function saveLayer(name,fb,slide){repaint(fb.d,fb.w,colors);writePNG(name+".png",fb.w,fb.h,fb.d);stage[name]={file:name+".png",w:fb.w,h:fb.h,slide}}
 const G=level.ground;
-/* The village grew on 2026-12-09 (Sable's rooftop race): everything placed by hand from the field
-   on moved this far right with it, and half as far on the middle layer, which slides at half speed. */
-const GREW=410;
+/* The village grew on 2026-12-09 (Sable's rooftop race, 410 px, and the lake at its left, 100 px):
+   everything placed by hand from the field on moved this far right with it, and half as far on the
+   middle layer, which slides at half speed. */
+const GREW=510;
 if(want("stage")){
   /* the sky: dark overhead, pale where the mist lies, one huge moon. It is taller than the screen
      because the camera follows her up the bell tower. */
@@ -380,6 +381,34 @@ if(want("stage")){
   for(const [p0,p1] of level.pits){
     P.rect(p0,G,p1-p0,deep,"#020203");
     P.rect(p0-1,G,3,deep,BEAM);P.rect(p1-2,G,3,deep,BEAM);
+  }
+  /* the lake at the village's left, where the ferryman will come one day: still gray water a little
+     under the ground line, a muddy bank down to it, and a jetty out over it, which is the only floor
+     there (the rules stop her at its end). At the end a mooring post, and an empty boat on its rope. */
+  if(level.lake){
+    const [l0,l1]=level.lake,[j0,j1]=level.jetty||level.lake,WS=G+7;
+    for(let y=G-1;y<VIEW_H;y++)for(let x=Math.max(0,l0);x<l1;x++)fb.d[(y-TOP)*fb.w+x]=0;
+    P.rect(l0,WS,l1-l0,VIEW_H-WS,gray(.31));
+    P.dith(rect(l0,WS,l1-l0,5),gray(.42),.5);
+    P.line(l0,WS,l1-1,WS,gray(.6));
+    for(let i=0;i<22;i++){const x=l0+hash(i,501)*(l1-l0-8),y=WS+3+Math.floor(hash(i,502)*(VIEW_H-WS-5)),w=2+hash(i,503)*7;P.line(x,y,Math.min(l1-1,x+w),y,i%3?gray(.37):gray(.47))}
+    /* the moon's road on the water, broken into dashes */
+    for(let y=WS+2,k=0;y<VIEW_H;y+=2,k++){const w=6-k*.25,x=l0+30+hash(k,504)*10;if(w>1)P.line(x,y,x+w,y,gray(.7))}
+    /* the bank: mud down to the water, a few stones at its foot */
+    P.poly([[l1,G],[l1+3,G],[l1+3,VIEW_H],[l1-9,VIEW_H],[l1-6,WS+2],[l1-2,G+3]],gray(.2));
+    P.line(l1-2,G+3,l1-6,WS+2,gray(.33));P.dot(l1-7,WS+1,gray(.38));P.dot(l1-4,WS+4,gray(.3));
+    /* the jetty: planks at the ground line on posts that stand in the water */
+    for(const px of [j0+1,j0+20,j0+39,j1-4])if(px<j1){P.rect(px,G+3,2,VIEW_H-G-3,BEAM);P.line(px+1,WS,px+1,WS+1,gray(.4))}
+    P.line(j0+2,G+4,j0+20,G+12,SHADE);P.line(j0+21,G+4,j0+39,G+12,SHADE);
+    P.rect(j0,G,j1-j0,3,ROOF);P.line(j0,G,j1-1,G,RIM);P.line(j0,G+2,j1-1,G+2,BEAM);
+    for(let px=j0+5;px<j1-2;px+=6)P.line(px,G,px,G+2,BEAM);
+    /* the mooring post at the end, and the empty boat on its rope, riding low */
+    P.rect(j0-1,G-13,3,VIEW_H-G+13,BEAM);P.line(j0,G-13,j0+1,G-13,RIM);
+    const bx=l0+6,bw=Math.max(18,j0-bx-6);
+    P.poly([[bx,WS-3],[bx+bw,WS-4],[bx+bw-3,WS+3],[bx+4,WS+3]],gray(.12));
+    P.line(bx,WS-3,bx+bw,WS-4,gray(.62));P.line(bx+1,WS-2,bx+bw-1,WS-3,gray(.3));P.line(bx+4,WS+3,bx+bw-3,WS+3,gray(.3));
+    P.line(bx+Math.round(bw*.45),WS-3,bx+Math.round(bw*.45),WS+1,gray(.3));
+    P.line(bx+bw,WS-4,j0-1,G-9,gray(.42));
   }
   repaint(fb.d,fb.w,colors);
   writePNG("level.png",fb.w,fb.h,fb.d);
