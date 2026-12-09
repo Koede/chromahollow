@@ -4,7 +4,7 @@ extends RefCounted
 ## Each stage (walls, ledges, pits, who stands where) is read from its own json file, the same
 ## file its art is painted from.
 
-const HOME_STOP := 22.0          # how far from the red cloth she stops, on the walk home
+const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json"}
 
 # --- how Iris moves ---
@@ -1730,7 +1730,7 @@ func _story_home() -> void:
 	if done:
 		home_t += 1
 		return
-	if p.on_ground and p.state == "free" and p.x <= home_x + HOME_STOP:
+	if p.on_ground and p.state == "free" and absf(p.x - home_x) <= HOME_STOP:
 		done = true
 		p.vx = 0.0
 		p.enter("end")

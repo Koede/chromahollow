@@ -77,8 +77,15 @@ for(let i=0;i+1<walls.length;i++){
 /* the yard: the red cloth is tied to the fence post nearest where Sable fell */
 {
   const [y0]=level.yard,post=y0+14*Math.round((level.sable-y0)/14),h=15+hash(post,60)*5;
-  cloths.push({kind:"tied",x:post+1,y:Math.round(G-h+2),len:22});
+  cloths.push({kind:"tied",x:post+1,y:Math.round(G-h+2),len:34,dir:-1});
+  /* a red rag on every third post of the fence, so the yard is red all along */
+  for(let x=y0,k=0;x<=level.yard[1];x+=14,k++){
+    if(x===post||k%3!==1)continue;
+    cloths.push({kind:"rag",x:x+1,y:Math.round(G-(15+hash(x,60)*5)+1),len:6,dir:k%2?1:-1});
+  }
 }
+/* a red pennant tied to every lantern post, below the lamp, streaming away from it */
+for(const x of level.lanterns)cloths.push({kind:"rag",x:x,y:G-24,len:9,dir:-1,wide:3});
 /* small flowers in the grass: a few here and there along the open ground, never on a pit or a wall */
 {
   const blocked=x=>level.pits.some(p=>x>p[0]-6&&x<p[1]+6)||level.solids.some(s=>x>s[0]-4&&x<s[0]+s[2]+4);
@@ -94,12 +101,14 @@ for(let i=0;i+1<walls.length;i++){
   }
   console.log("flowers:",n);
 }
-/* berries on the last tree: red dots on the branches it already has */
+/* berries on the last tree: small red clusters on the canopy's own branches (not the trunk), spaced apart */
 {
-  const tx=level.spark+28,pts=[];
-  for(let y=G-64;y<G-14;y++)for(let x=tx-26;x<=tx+26;x++){const l=lumaAt(x,y);if(l>=0&&l>.04)pts.push([x,y])}
-  const step=Math.max(1,Math.floor(pts.length/15)),pick=pts.filter((p,i)=>i%step===Math.floor(step/2));
-  for(const [x,y] of pick){put(x,y,RED_L);put(x+1,y,RED_M);put(x,y+1,RED_M);if(hash(x,y)>.6)put(x,y-1,RED_P)}
+  const tx=level.spark+28,cand=[];
+  for(let y=G-68;y<G-33;y++)for(let x=tx-26;x<=tx+26;x++){const l=lumaAt(x,y);if(l>=0&&Math.abs(x-tx)>=5)cand.push([x,y,hash(x,y+9)])}
+  cand.sort((a,b)=>a[2]-b[2]);
+  const pick=[];
+  for(const c of cand){if(pick.length>=12)break;if(pick.every(p=>Math.hypot(p[0]-c[0],p[1]-c[1])>=4))pick.push(c)}
+  for(const [x,y] of pick){put(x,y+2,RED_L);put(x+1,y+2,RED_L);put(x,y+3,RED_M);put(x+1,y+3,RED_M);put(x,y+1,RED_D)}
   console.log("berries:",pick.length);
 }
 writePNG("home_accents.png",W,Hh,out.d);

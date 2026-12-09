@@ -97,6 +97,30 @@ function wagon(P,x,base,tone,dark,seed){
   for(let i=0;i<14;i++){const x=hash(i,71)*W,len=14+hash(i,72)*12;P.cap([x,G],[x+1,G-len],1.6,1,tone);tree(P,x+1,G-len,(hash(i,73)-.5)*.6,len*.6,1.1,3,tone,i*5+2)}
   hazed(fb,.46,FOG);
   save("mid",fb,{slide});
+  /* the same layer once the red is back: stained where it stands (blood running from the top edge of
+     every wagon, engine, tower and standard), with the dead lying along its ground line. It is painted
+     over the finished picture in the blood's own colors, so the ramp does not touch them. */
+  {
+    const old=makeFB(0,0,W,VIEW_H,1);old.d.set(fb.d);
+    const Q=painter(old),WET="#ff4a44",MID="#c4222a",SOAK="#240407",SHEEN="#ffd2cb",DEAD="#0b0204",BONE="#e7b4ae";
+    const at=(x,y)=>x>=0&&x<W&&y>=0&&y<VIEW_H&&old.d[y*W+x];
+    const dot=(x,y,c)=>{x=Math.round(x);y=Math.round(y);if(at(x,y))old.d[y*W+x]=pack(c)};
+    for(let x=2;x<W-2;x+=5+Math.floor(hash(x,601)*6)){
+      let y=0;while(y<G&&!at(x,y))y++;
+      if(y>=G-3)continue;
+      const len=5+Math.floor(hash(x,602)*16),wet=hash(x,603)>.5;
+      for(let k=0;k<len;k++){dot(x,y+k,k<len*.6?(wet?WET:MID):SOAK);if(k%5===2)dot(x-1,y+k,SOAK)}
+      dot(x,y+len,wet?WET:MID);dot(x,y+len+1,SHEEN);
+    }
+    for(let i=0;i<40;i++){
+      const x=20+hash(i,611)*(W-40),dir=hash(i,612)>.5?1:-1,X=k=>x+dir*k;
+      for(let k=-12;k<18;k++)for(let dy=0;dy<2;dy++)if(hash(k+i,dy+613)<.7)Q.dot(X(k),G-dy,hash(k,i)>.4?SOAK:MID,1);
+      Q.cap([X(0),G-2],[X(9),G-2.4],2,1.8,DEAD);Q.oval(X(-2.4),G-2.6,1.9,1.9,DEAD);
+      Q.cap([X(9),G-2],[X(15),G-1],1.3,1.1,DEAD);Q.line(X(-4),G-3.6,X(-1),G-4.8,BONE);
+    }
+    writePNG("red_mid_old.png",old.w,old.h,old.d);
+    stage.mid_old={file:"red_mid_old.png",w:old.w,h:old.h,slide};
+  }
 }
 
 /* ---------- the ground she marches over ---------- */
@@ -240,8 +264,9 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
       const thr=1.3-d;
       if((BAYER[(cy+y)&3][(cx+x)&3]+.5)/16<thr)put(cx+x,cy+y,d>.55?R2:R3);
     }
-    for(let x=-rx+2;x<rx-1;x++)if(hash(x,cx)>.45)put(cx+x,cy-Math.round(ry*.55*Math.sqrt(1-(x*x)/(rx*rx))),R1);
-    for(let k=0;k<3;k++)put(cx+Math.round((hash(k,cx)-.5)*rx*1.4),cy-Math.round(ry*.3),R4);
+    /* wet where it is freshest: scattered inside, never an outline */
+    for(let k=0;k<Math.max(2,rx>>1);k++){const px=cx+Math.round((hash(k,cx)-.5)*rx*1.6),py=cy+Math.round((hash(cx,k+4)-.5)*ry*1.3);put(px,py,R1);if(hash(k,cx+9)>.6)put(px+1,py,R2)}
+    for(let k=0;k<3;k++)put(cx+Math.round((hash(k,cx+2)-.5)*rx*1.4),cy-Math.round(ry*.3),R4);
   };
   const streak=(x,y,len,wet)=>{for(let k=0;k<len;k++){put(x+(hash(x,k)>.85?1:0),y+k,k<len*.6?(wet?R1:R2):R3);if(k%5===2)put(x-1,y+k,R3)}put(x,y+len,wet?R1:R2);put(x,y+len+1,R4)};
   /* spatter thrown across: arcs of drops, the pale sheen on some */
@@ -286,6 +311,13 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
     if(!clear(x,28))continue;
     const f=surface(x),dir=hash(i,312)>.5?1:-1;
     if(hash(i,313)>.82)carcass(x,f,dir,i);else soldier(x,f,dir,i);
+  }
+  /* heaps: where the fighting was thickest, several lying across one another */
+  for(const hx of [640,1180,1760,2290,2850,3050,3180,3300,3440]){
+    if(!clear(hx,26))continue;
+    const f=surface(hx);
+    for(let j=0;j<4;j++)soldier(hx+j*7-10,f-(j%2?2:0),j%2?1:-1,hx+j*13);
+    carcass(hx+34,f,-1,hx);
   }
   /* blood down every wall: the banks of the trenches, the palisades, the towers, the carts, the rampart; hands on the timber */
   for(const [x,top,w,kind] of solids){
