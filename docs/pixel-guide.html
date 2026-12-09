@@ -1227,10 +1227,13 @@ function buildBody(P,look,time,isSable,sim){
     cap(at(-.3,0),at(.46,0),size*.1,size*.1);
     part("metal",{group:"clapper",sw:.4,line:false});
     ell(at(1.5,.04),size*.13);
-    part("shield",{group:"bell",sw:size*.22,base:2});
+    /* the bell's body stays in the husk's own dark, so it reads as a shape and not a flat pale disc;
+       only a glint along its mouth stays shield-pale, so it still reads at a glance as the one lit
+       thing on the keeper, but a crescent, not a second moon */
+    part("wood",{group:"bell",sw:size*.22,base:1});
     pol([at(.34,-.2),at(.44,-.36),at(.78,-.44),at(1.18,-.58),at(1.32,-.78),at(1.46,-.74),at(1.46,-.2-.14*crack),at(1.12-.14*crack,-.1),at(1.46,.04+.12*crack),at(1.46,.74),at(1.32,.78),at(1.18,.58),at(.78,.44),at(.44,.36),at(.34,.2)]);
-    mcap(-1,at(1.32,-.76),at(1.32,.76),size*.05);
-    mcap(1,at(.6,-.3),at(1.1,-.44),size*.05);
+    part("shield",{group:"bellRim",sw:size*.07,line:false});
+    cap(at(1.28,-.7),at(1.28,.7),size*.09,size*.09);
     /* the pale bell carries ink on it so it reads as a bell and not a flag: a dark lip at the mouth, a band
        round the waist, a seam down the shaded side, and the crack that has always been there */
     mline({m:MAT.ink},[at(1.43,-.7),at(1.43,.7)],size*.04);
