@@ -16,6 +16,7 @@ const SUB := 3               # steps of the drawn curve to each length
 const SEG_LEN := 6.2          # the longest scarf of the build, 1.55 times its hanging length
 const WIDTH0 := 3.29
 const FORK := 2.96
+const SLEW := 0.16            # the most a length may turn in one tick
 const GRAVITY := 0.31         # what a body in free fall does not feel
 const STRIPES := [Color("e5453a"), Color("3a8fee"), Color("38c066"), Color("f2c531")]
 const STRIPE_LIGHT := [Color("ee867e"), Color("8cbcf4"), Color("86d9a1"), Color("f7de86")]
@@ -115,14 +116,18 @@ func step(neck: Vector2, v: Vector2, f: int, back: float, floor_y: float, aloft:
 		wave[i] = w
 		target += 0.06 + w * (0.1 + 0.62 * pow(u, 1.25)) * (1.0 + 0.35 * speed)
 		var lo := lo0
-		var hi := back + (2.2 if i < 3 else 2.6)
+		var hi := back + (2.1 if i < 3 else 2.35)
 		target = back + wrapf(target - back, -PI, PI)
 		target = clampf(target, lo, hi)
 		# what her own acceleration does to a length that is not part of her: it stays behind
 		var tang := Vector2(-cos(ang[i]) * face, -sin(ang[i]))
 		var kick := (-acc).dot(tang) * 0.05 * (i + 1.0) / SEGS
 		spin[i] = (spin[i] + wrapf(target - ang[i], -PI, PI) * 0.16 + kick) * 0.8
-		ang[i] = clampf(back + wrapf(ang[i] + spin[i] - back, -PI, PI), lo, hi)
+		# no length turns more than SLEW in one tick, whatever kicked it: the cloth has weight
+		var was := ang[i]
+		var goes := clampf(back + wrapf(was + spin[i] - back, -PI, PI), lo, hi)
+		ang[i] = was + clampf(wrapf(goes - was, -PI, PI), -SLEW, SLEW)
+		spin[i] = clampf(spin[i], -SLEW, SLEW)
 		if p.y + cos(ang[i]) * SEG_LEN > floor_at:
 			var need := acos(clampf((floor_at - p.y) / SEG_LEN, -1.0, 1.0))
 			ang[i] = minf(hi, maxf(ang[i], need))
