@@ -2348,6 +2348,7 @@ func _paint_over(c: CanvasItem) -> void:
 			* clampf((250 - end_t) / 60.0, 0.0, 1.0)
 		var at := _said_at()
 		_words_at(c, said.text, at.x, at.y, bone, 1, fade)
+	_paint_moon_title(c)
 	# while the restart bar is filling, the rows it uses are its own: no title under it
 	if title_t > 0 and hold_r <= 8:
 		var fade := clampf(title_t / 70.0, 0.0, 1.0) * clampf((320 - title_t) / 40.0, 0.0, 1.0)
@@ -2376,6 +2377,32 @@ func _paint_over(c: CanvasItem) -> void:
 		_words(c, "BEGIN THIS STAGE AGAIN", 150, bone, 1, 1.0)
 		c.draw_rect(Rect2(109, 161, 102, 5), ink)
 		c.draw_rect(Rect2(110, 162, roundf(100.0 * minf(1.0, float(hold_r) / HOLD_TO_RESTART)), 3), bone)
+
+
+## The game's name over the moon in the sky, in the quiet on the bell tower: it comes in, stays a
+## moment and goes again, by how long she has been sitting (`MOON_TITLE`: the frame it begins to
+## show, the frame it is whole, the frame it begins to go, the frame it is gone; all well before she
+## stands up again). It is drawn from the sit's own count and holds nothing of the rules. The
+## letters are ink, one pass, on the pale moon (bone would vanish in it), one word to a row, and
+## centered on the moon as the sky has it on screen now (see _paint_back). Nothing she reads is
+## there: her marks are in the top left corner, and no one speaks and no key is shown in a sit.
+const MOON := Vector2(236, 60)  # the moon's center on the sky's picture (bake-gray.js: mx, my)
+const MOON_TITLE := Vector4(50, 110, 230, 330)
+
+
+func _paint_moon_title(c: CanvasItem) -> void:
+	var p := game.iris
+	if stage != "gray" or p.state != "sit":
+		return
+	var t := float(p.t)
+	var shown := smoothstep(MOON_TITLE.x, MOON_TITLE.y, t) * (1.0 - smoothstep(MOON_TITLE.z, MOON_TITLE.w, t))
+	if shown <= 0.0:
+		return
+	var at := Vector2(MOON.x - roundf(eye_cam.x * float(art.sky.slide)), MOON.y - roundf(eye_cam.y * 0.1))
+	var words := String(STAGE_TITLE[stage][0]).split(" ")
+	var top := roundi(at.y - (words.size() * 14 + (words.size() - 1) * 6) / 2.0)
+	for i in words.size():
+		_words_at(c, words[i], roundi(at.x), top + i * 20, ink, 2, shown, Color(ink, 0.0))
 
 
 ## The pause card: everything she can do so far, and the keys that are not part of the play.
@@ -2857,12 +2884,12 @@ func _words(c: CanvasItem, s: String, y: int, color: Color, size: int, alpha: fl
 
 
 ## Pixel lettering centered on x.
-func _words_at(c: CanvasItem, s: String, mid_x: int, y: int, color: Color, size: int, alpha: float) -> void:
+func _words_at(c: CanvasItem, s: String, mid_x: int, y: int, color: Color, size: int, alpha: float, shade := ink) -> void:
 	if alpha <= 0.0 or s == "":
 		return
 	var x := clampi(mid_x - _words_width(s, size) / 2, 2, int(VIEW.x) - _words_width(s, size) - 2)
 	for pass_n in 2:
-		var tint := Color(ink, alpha) if pass_n == 0 else Color(color, alpha)
+		var tint := Color(shade, alpha * shade.a) if pass_n == 0 else Color(color, alpha)
 		var off := size if pass_n == 0 else 0
 		var cx := x
 		for ch in s:
