@@ -238,6 +238,8 @@ var banner_room := 0.0        # the height of the tallest picture of the bearer 
 var far_seen := -1            # frames since she first stood on the watch tower, or -1
 var far_top := -1.0           # the far banner's top on its layer's picture, or -1 until it is worked out
 var front_begun := false      # the fight at the front has begun, this time or an earlier one
+var mate_land := 0            # frames left of Sable coming down from a leap, in the village
+var mate_steps := 0           # frames he has been running, for his footfalls
 var one_jump := 55.0          # how high one jump takes her, and two
 var two_jumps := 98.0
 var paused := false
@@ -1047,6 +1049,24 @@ func _react() -> void:
 				_play("tick", 1.4 if e.color != "" else 0.9)
 			"exit":
 				wind_want = 0.0
+			# ---- Sable in the village
+			"mate_jump":
+				_play("jump", 0.85 if not e.wall else 1.05, -5.0)
+			"mate_land":
+				_play("land", 0.85, -5.0)
+				mate_land = 12
+			"mate_swing":
+				_play("swing", 0.6, -5.0)
+			"mate_hit":
+				# his axe in a husk: the hit, without the hold Iris's own blows get
+				_fx("fx_hit", e.pos)
+				shake = 6
+				_play("heavy", randf_range(0.9, 1.0), -2.0)
+			"mate_parry":
+				# a husk's blow turned aside on his haft: the spark of a parry, so he is seen to do it
+				_fx("fx_parry", e.pos)
+				freeze = 3
+				_play("parry", 0.9, -3.0)
 	if stage == "red":
 		for f: Sim.Foe in game.foes:
 			if f.kind == "beast" and f.state == "charge" and f.t % 7 == 0:
@@ -1094,6 +1114,19 @@ func _cam_target() -> Vector2:
 	x = clampf(x, 0.0, game.width - VIEW.x)
 	# it only rises when she climbs, and dips to show her what is under a drop
 	var y := clampf(p.y - 100.0 + look_down, float(level.top), 0.0)
+	if stage == "gray" and game.village != "over":
+		var m: Sim.Foe = game.sable
+		if p.state == "sit":
+			# the two of them on the tower, the moon over their shoulders
+			x = (p.x + m.x) * 0.5 - 118.0
+			y = p.y - 112.0
+		elif absf(m.x - p.x) < 260.0 and absf(m.y - p.y) < 170.0:
+			# Sable in the picture with her: halfway between them, as long as she herself stays
+			# well inside it
+			x = clampf((p.x + m.x) * 0.5 - VIEW.x * 0.5, p.x - 250.0, p.x - 70.0)
+			y = clampf(minf(p.y, m.y) - 100.0 + look_down, p.y - 150.0, p.y - 60.0)
+		x = clampf(x, 0.0, game.width - VIEW.x)
+		y = clampf(y, float(level.top), 0.0)
 	if p.y < stood_y:
 		# A launcher, a juggle or a pogo throws her up a long way for a moment: the floor she rose
 		# from, and the feet of what she is fighting on it, stay on the screen. Only once she is
@@ -1210,6 +1243,19 @@ func _follow() -> void:
 		slide_jump_t = -1
 	if land_t > 0:
 		land_t -= 1
+	if p.state == "sob" and p.t >= int(Sim.SOB.down) and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
+		# a breath caught at each shudder of the weeping, barely there (iris0_sobbing's beats)
+		var beat := (p.t - int(Sim.SOB.down)) % 120
+		if beat == 0 or beat == 14 or beat == 52 or beat == 66:
+			_play("dodge", 0.42, -21.0)
+	if mate_land > 0:
+		mate_land -= 1
+	if stage == "gray" and game.sable.state == "v_run":
+		mate_steps += 1
+		if mate_steps % 14 == 7:
+			_play("step", randf_range(0.8, 0.95), -10.0)
+	else:
+		mate_steps = 0
 	if flourish > 0:
 		flourish -= 1
 		if p.state != "free" or not p.on_ground or absf(p.vx) > 0.3:
@@ -1377,6 +1423,25 @@ func _iris_pose() -> Array:
 			if p.t < Sim.PICKUP_LIFT:
 				return ["iris0_kneel", p.t]
 			return ["iris_lift", p.t - Sim.PICKUP_LIFT]
+		"sob":
+			# on her knees where Sable was taken: down, the shuddering, held still, and slowly up
+			var s: Dictionary = Sim.SOB
+			var down := int(s.down)
+			var held := down + int(s.weep)
+			if p.t < down:
+				return ["iris0_sob", p.t]
+			if p.t < held:
+				return ["iris0_sobbing", (p.t - down) % int(atlas.clips["iris0_sobbing"].n)]
+			if p.t < held + int(s.still):
+				return ["iris0_sob", down - 1]
+			return ["iris0_sob", maxi(0, down - 1 - (p.t - held - int(s.still)) * down / int(s.rise))]
+		"sit":
+			# beside Sable on the bell tower: down, the long quiet, and up again (the sitting down, backward)
+			if p.t < Sim.SIT_DOWN:
+				return ["iris0_sit", p.t]
+			if p.t >= Sim.SIT_FRAMES - Sim.SIT_RISE:
+				return ["iris0_sit", maxi(0, Sim.SIT_DOWN - 1 - (p.t - (Sim.SIT_FRAMES - Sim.SIT_RISE)) * Sim.SIT_DOWN / Sim.SIT_RISE)]
+			return _loop("iris0_sat")
 		"take":
 			# down on one knee at the banner, and up again when the red is hers
 			var up := Sim.TAKE_KNEEL + Sim.ABSORB_FRAMES
@@ -1419,6 +1484,8 @@ func _foe_pose(f: Sim.Foe) -> Array:
 		return kept[f]
 	if f.state == "gone":
 		return []
+	if f.kind == "sable" and (f.state.begins_with("v_") or f.state.begins_with("intro_")):
+		return _mate_pose(f)
 	match f.kind:
 		"beast":
 			var k := "beastr_" if game.has_red else "beast_"
@@ -1470,6 +1537,45 @@ func _foe_pose(f: Sim.Foe) -> Array:
 	if f.moving:
 		return _loop(k + "walk")
 	return _loop(k + "rest", int(f.home))
+
+
+## Sable in the village, before the yard: running the roofs, sitting on the tower, fighting the
+## field husks beside her; and stopping her at the yard before the training. His axe is on his
+## back unless he has drawn it.
+func _mate_pose(f: Sim.Foe) -> Array:
+	var armed: bool = game.mate.armed
+	match f.state:
+		"v_draw", "intro_draw":
+			return ["sable_draw", f.t]
+		"v_sling", "intro_sling":
+			return ["sable_draw", maxi(0, Sim.MATE_DRAW - 1 - f.t)]
+		"intro_block":
+			return ["sable_block", f.t]
+		"intro_back":
+			# a step back from her: his walk, played backward
+			return ["sable_vwalk", posmod(-f.t * 2, int(atlas.clips["sable_vwalk"].n))]
+		"intro_come":
+			return _loop("sable_vrun") if f.moving else _loop("sable_vrest", int(f.home))
+		"intro_wait":
+			return _loop("sable_vrest", int(f.home))
+		"v_sit":
+			return ["sable_sit", f.t] if f.t < Sim.SIT_DOWN else _loop("sable_sat")
+		"v_rise":
+			return ["sable_sit", maxi(0, Sim.SIT_DOWN - 1 - f.t * Sim.SIT_DOWN / Sim.SIT_RISE)]
+		"v_guard":
+			return ["sable_guard", f.t]
+		"v_windup", "v_strike", "v_recover":
+			return ["sable_ally_" + f.state.substr(2), f.t]
+		"v_cling":
+			return _loop("sable_cling")
+		"v_air":
+			var u := clampf((game.mate.vy - Sim.JUMP_VEL) / (Sim.MAX_FALL - Sim.JUMP_VEL), 0.0, 1.0)
+			return ["sable_air", int(u * 30.0)]
+	if mate_land > 0 and f.state != "v_run":
+		return ["sable_land", 12 - mate_land]
+	if f.state == "v_run":
+		return ["sable_run" if armed else "sable_vrun", mate_steps % 112]
+	return _loop("sable_rest" if armed else "sable_vrest", int(f.home))
 
 
 ## Where the head of a foe's weapon is right now, from the mark baked with its picture.
@@ -1719,6 +1825,10 @@ func _casters() -> Array:
 			# thrown up: its shadow is on the ground under it, as hers is, and none from high up
 			floor_y = game.stand_y(f.x)
 			if floor_y - f.y > 70.0:
+				continue
+		elif f.kind == "sable" and f.state.begins_with("v_"):
+			floor_y = game.floor_at(f.x, f.y)  # she leaps the roofs: her shadow lies on what is under her
+			if floor_y == INF or floor_y - f.y >= 70.0:
 				continue
 		out.append([pose[0], pose[1], f.x, floor_y, f.facing])
 	for h: Dictionary in game.herd:
@@ -2402,11 +2512,11 @@ func _bolt_coming() -> bool:
 ## her somewhere or she kneels: there is nothing for her to press then.
 func _hint() -> String:
 	var p := game.iris
-	if game.done or game.led or p.state == "pickup" or p.state == "take" or p.state == "dead" or title_t > 0:
+	if game.done or game.led or p.state == "pickup" or p.state == "take" or p.state == "sit" or p.state == "dead" or title_t > 0:
 		return ""
 	# Sable teaches by doing: no words in the yard, whatever else is stuck there (see _paint_key
 	# for the one thing it may show)
-	if stage == "gray" and game.training == "on":
+	if stage == "gray" and (game.training == "on" or game.training == "intro"):
 		return ""
 	if stage == "gray" and (game.training == "quiet" or (game.training == "over" and not game.has_axe)):
 		return ""  # the quiet

@@ -17,7 +17,7 @@ var juggled := 0         # air cuts made on a lifted husk this time off the grou
 func decide(g: Sim) -> Dictionary:
 	var p := g.iris
 	# nothing to press while she is down, kneeling, or being walked to where she kneels
-	if g.done or g.led or p.state == "dead" or p.state == "pickup" or p.state == "take":
+	if g.done or g.led or p.state == "dead" or p.state == "pickup" or p.state == "take" or p.state == "sit" or p.state == "sob":
 		return {}
 	if p.on_ground:
 		dashed = false
@@ -139,6 +139,13 @@ func _go(g: Sim, dir: int, out: Dictionary) -> void:
 			out["dodge"] = true  # forward, the way it holds: it never dashes back
 			dashed = true
 		elif over_pit and p.vy > 1.0 and p.jumps > 0 and p.y > g.ground - 30.0:
+			out["jump"] = true
+	if g.stage == "gray" and g.village != "over":
+		# on the village roofs she goes as Sable showed her: a leap from each roof's edge, and the
+		# second jump when a wall stops her in the air
+		if p.on_ground and p.y < g.ground - 1.0 and g.floor_at(p.x + dir * 6.0, p.y) > p.y + 4.0:
+			out["jump"] = true
+		elif not p.on_ground and p.cling == 0 and p.wall == dir and p.jumps > 0 and p.kick == 0:
 			out["jump"] = true
 
 
@@ -388,6 +395,8 @@ func _travel(g: Sim, out: Dictionary) -> void:
 			target -= g.axe_dir * 2.0 * STEP
 	elif g.spark_live:
 		target = g.spark_x
+	elif g.stage == "gray" and g.village == "race":
+		target = g.seat_x()  # up the bell tower, to sit beside Sable
 	elif g.stage == "red":
 		target = g.exit_x + 4.0
 		if g.bearer.state == "dead" and not g.has_red:

@@ -129,11 +129,36 @@ const QUIET_AFTER := 50         # frames from the third parry until the music st
 const FLASH_AFTER := 110        # ... and until the red flash
 const PICKUP_FRAMES := 116      # kneeling to the axe and slinging it on her back
 const PICKUP_LIFT := 40         # the frame it leaves the ground
+# When the color has taken Sable and her shield has met nothing, she goes down on her knees where
+# she stands and weeps, held and silent: down, the shuddering, a held stillness, and slowly up.
+# Then she goes to the axe as before. Nothing she presses counts until she is up.
+const SOB := {"down": 24, "weep": 240, "still": 48, "rise": 36}
+const SOB_FRAMES := 348         # all of it: SOB's four parts together
 # Once the quiet has passed, this close to the axe the game walks her to it. Farther than Sable ever
 # stands from her when it winds up (46, or 60 from a guard), so wherever she took the third parry
 # and stayed, she is near enough.
 const AXE_NEAR := 64.0
 const AXE_STAND := 30.0         # ... to kneel this far from it, on the side its head points away from
+
+# --- Sable in the village, before the yard (where he goes is in level.json "race") ---
+# He runs the roofs ahead of Iris with Iris's own jumps, waits past each hard spot looking back,
+# sits with her on the bell tower, then fights the field husks beside her and walks on to the yard.
+const MATE_RUN := 2.6           # a little faster than Iris, so he stays in front
+const MATE_NEAR := 60.0         # Iris this close behind one of his stops, up on that roof or higher, has caught up
+const MATE_AHEAD := 40.0        # in the field he keeps this far ahead of Iris
+const SEAT_NEAR := 40.0         # Iris this close to her seat, up on the tower with Sable sitting, is walked to it
+const SIT_DOWN := 30            # frames it takes to sit down
+const SIT_RISE := 24            # ... and to get up
+const SIT_FRAMES := 420         # the whole quiet on the tower, sitting down and getting up included
+const MATE_REACH := 34.0        # how far his axe reaches a husk
+const MATE_AXE := 3             # what a blow of his axe takes from a husk ...
+const MATE_FLOOR := 3           # ... though never below this: the last of every husk is Iris's to finish
+const MATE_GUARD := 18          # frames his haft is up, turning a husk's blow aside (his guard clip)
+const MATE_SWING := {"windup": 24, "active": 4, "recovery": 24}
+const MATE_DRAW := 30           # frames to draw the axe off his back (and, backward, to sling it there again)
+# The training's start: in the yard Sable steps in front of her and holds his arm out across her
+# way, steps back, and draws the axe. Then the music, and the first swing.
+const INTRO := {"stand": 38.0, "block": 70, "back": 24, "draw": 30}
 
 # --- being walked to a kneeling spot (the axe, the banner) ---
 const LEAD_FRAMES := 120        # if she has not got there by then, she kneels where she is
@@ -315,6 +340,22 @@ class Foe extends Actor:
 	var ducked := false       # this thrust has already passed over her once
 
 
+## Sable's body while he runs the village with Iris: the same jumps, walls and floors as Iris's.
+## His place, facing and what he is doing stay on the Foe `sable` (state "v_...").
+class Mate:
+	var vx := 0.0
+	var vy := 0.0
+	var on_ground := true
+	var jumps := 2
+	var wall := 0
+	var cling := 0
+	var kick := 0
+	var want := 0
+	var goal := INF           # where he means to stop, so he stops on it
+	var stop := -1           # the next place on the roofs where he waits for Iris; -1: the start
+	var armed := false        # his axe is in his hand, not slung on his back
+
+
 class Bolt:
 	var x := 0.0
 	var y := 0.0
@@ -338,6 +379,7 @@ var landed := 0
 
 var ground := 150.0
 var width := 2560.0
+var left_edge := HALF + 2.0        # the farthest left she can go: the stage's edge, or the end of the jetty
 var blocks: Array = []             # every wall and roof: {rect, kind, open, hanging}
 var solids: Array[Rect2] = []      # the ones that are standing
 var smooth: Array[bool] = []       # ... and whether each gives no hold (a gate)
@@ -366,9 +408,14 @@ var training_t := 0
 var axe_x := -1.0                  # where the axe lies, or -1
 var axe_dir := 1                   # which way its head points as it lies: 1 right, -1 left
 var axe_wait := 0                  # frames before she can take it: the quiet comes first
+var wept := false                  # she has knelt and wept where Sable was taken
 var court_on := false
 var spark_x := 0.0
 var spark_live := false
+var village := "over"              # Sable with Iris: race (the roofs), sit (the tower), field, yard (walking there), over
+var mate := Mate.new()
+var husk_aim := {}                 # field husks going for Sable rather than Iris: foe -> true
+var lead_to := ""                  # "seat" while the game walks her to her place beside Sable
 
 # the Red Kingdom
 var bearer: Foe
@@ -384,6 +431,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	var lv := level(stage)
 	ground = lv.ground
 	width = lv.width
+	if lv.has("jetty"):
+		left_edge = float(lv.jetty[0]) + HALF  # out over the lake, only as far as the jetty goes
 	for s: Array in lv.solids:
 		# an optional fifth number is the block's bottom, for one that does not reach the ground
 		var bottom: float = float(s[4]) if s.size() > 4 else ground
@@ -413,6 +462,7 @@ func _setup_gray(lv: Dictionary) -> void:
 	sable = _add_foe("sable", lv.sable, 400.0)
 	sable.lo = lv.yard[0] + 12.0
 	sable.hi = lv.yard[1] - 12.0
+	_mate_place(0)
 	keeper = _add_foe("keeper", lv.keeper, 400.0)
 	keeper.lo = lv.arena[0] + 16.0
 	keeper.hi = lv.arena[1] - 16.0
@@ -533,6 +583,15 @@ func skip_to(beat: String) -> void:
 			sable.enter("gone")
 			has_axe = true
 		iris.x = float(lanterns[lit]) + 14.0
+		if n == 1:
+			_mate_place(1)
+		else:
+			village = "over"
+			if n == 2:
+				sable.x = sable.home
+				sable.y = ground
+				sable.facing = -1
+				sable.enter("intro_wait")
 		if n >= 5:
 			for f: Foe in foes:
 				if f.kind != "sable":
@@ -911,6 +970,7 @@ func _begin_lead(x: float) -> void:
 	led = true
 	lead_x = x
 	lead_t = 0
+	lead_to = ""
 	# whatever she was about to do is forgotten
 	iris.buf_jump = 0
 	iris.buf_parry = 0
@@ -936,6 +996,14 @@ func _follow_lead() -> void:
 	# there, or as near as she could get in the time: she turns to it and goes down on one knee
 	led = false
 	p.vx = 0.0
+	if lead_to == "seat":
+		# beside Sable on the tower, facing the moon as he does
+		lead_to = ""
+		p.facing = 1
+		p.enter("sit")
+		village = "sit"
+		events.append({"type": "sit"})
+		return
 	if stage == "gray":
 		p.facing = axe_dir if absf(axe_x - p.x) < 1.0 else (1 if axe_x > p.x else -1)
 		p.enter("pickup")
@@ -960,7 +1028,7 @@ func _control(input: Dictionary) -> void:
 	p.held_down = bool(input.get("down", false))
 	var aimed: Variant = input.get("aim", Vector2i.ZERO)
 	p.aim = aimed if aimed is Vector2i else Vector2i.ZERO
-	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "take":
+	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "take" or p.state == "sit" or p.state == "sob":
 		return
 	if input.get("jump", false):
 		p.buf_jump = JUMP_BUFFER
@@ -1340,6 +1408,16 @@ func _advance() -> void:
 				locked = Vector2(-1, -1)
 				p.enter("free")
 				events.append({"type": "axe"})
+		"sit":
+			# beside Sable on the bell tower, the two of them looking at the moon: nothing to do
+			if p.t == SIT_FRAMES - SIT_RISE:
+				sable.enter("v_rise")
+			if p.t >= SIT_FRAMES:
+				p.enter("free")
+				village = "field"
+		"sob":
+			if p.t >= SOB_FRAMES:
+				p.enter("free")
 		"take":
 			# kneeling at the fallen banner: the red leaves the cloth and comes to her
 			if p.t == TAKE_KNEEL:
@@ -1427,7 +1505,7 @@ func _physics() -> void:
 			p.vx = p.dodge_dir * float(DODGE.speed if p.dodge_dir == p.facing else DODGE.back_speed)
 		"hurt", "dead", "shove":
 			p.vx *= 0.88
-		"pickup", "end", "take":
+		"pickup", "end", "take", "sit", "sob":
 			p.vx = 0.0
 		"slide":
 			var speed := run_speed(p) + slide_boost(p.t)
@@ -1537,7 +1615,7 @@ func _physics() -> void:
 				p.wall = -1
 				wall_i = i
 				no_hold = smooth[i]
-	var lo := HALF + 2.0
+	var lo := left_edge
 	var hi := width - HALF - 2.0
 	if locked.x >= 0.0:
 		lo = locked.x
@@ -1868,7 +1946,7 @@ func _iris_hits() -> void:
 			var crowded := false
 			for f: Foe in foes:
 				var gap: float = (f.x - p.x) * p.facing - float(f.spec.get("girth", 0.0))
-				if f.state != "dead" and f.state != "gone" and gap > -10.0 and gap < 14.0 and absf(f.y - p.y) < 34.0:
+				if f.state != "dead" and f.state != "gone" and not _untouchable(f) and gap > -10.0 and gap < 14.0 and absf(f.y - p.y) < 34.0:
 					crowded = true
 			p.vx = 0.0 if crowded else p.facing * (2.0 if heavy or p.combo == 2 else 1.3)
 		_swing_event()
@@ -1907,7 +1985,7 @@ func _iris_hits() -> void:
 
 
 func _can_strike(f: Foe) -> bool:
-	return f.state != "dead" and f.state != "gone" and not iris.struck.has(f)
+	return f.state != "dead" and f.state != "gone" and not iris.struck.has(f) and not _untouchable(f)
 
 
 ## One blow meets one foe: it lands, or is turned aside. Returns whether it landed.
@@ -2087,6 +2165,8 @@ func _awake(f: Foe) -> bool:
 			var ahead := (iris.x - f.x) * f.facing
 			return ahead > 12.0 and ahead < f.spec.sight and absf(iris.y - f.y) < 44.0
 	var dx := absf(iris.x - f.x)
+	if f.kind == "husk" and village == "field":
+		dx = minf(dx, absf(sable.x - f.x))  # Sable, fighting beside her, wakes them too
 	if f.awake:
 		f.awake = dx < f.spec.sight + 100.0
 	else:
@@ -2127,6 +2207,9 @@ func _foe_think(f: Foe) -> void:
 	# after the red comes back, what is left out here strikes in red
 	if f.kind == "beast":
 		f.color = "red" if has_red else ""
+	if _beside_her(f):
+		_think_mate(f)
+		return
 	match f.kind:
 		"beast":
 			_think_beast(f)
@@ -2140,6 +2223,9 @@ func _foe_think(f: Foe) -> void:
 
 ## Sable, the husks, the bell keeper: walk up, wind up, strike, recover.
 func _think_melee(f: Foe) -> void:
+	if f.kind == "husk" and _goes_for_sable(f) and (f.state == "idle" or f.state == "approach" or f.state == "strike"):
+		_husk_at_sable(f)
+		return
 	var s := f.spec
 	var dx := iris.x - f.x
 	match f.state:
@@ -2431,7 +2517,7 @@ func _bolts_fly() -> void:
 
 func _bolt_meets_iris(b: Bolt) -> void:
 	var p := iris
-	if p.state == "dead" or p.state == "pickup" or p.state == "end":
+	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "sob":
 		return
 	if _dodging() or p.safe > 0:
 		return
@@ -2581,7 +2667,7 @@ func _think_bearer(f: Foe) -> void:
 ## A blow reaches her. cloth: it cannot be parried at all.
 func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 	var p := iris
-	if p.state == "dead" or p.state == "pickup" or p.state == "end":
+	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "sob":
 		return
 	if not cloth and f.spec.get("high_thrust", false) and f.state == "thrust" and height(p) < 20.0:
 		# the pole goes over her as she slides; if she stands up while it is still out, it catches her
@@ -2725,6 +2811,8 @@ func _respawn() -> void:
 	court_on = false
 	front_on = false
 	locked = Vector2(-1, -1)
+	if stage == "gray" and village != "over":
+		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
 	events.append({"type": "respawn"})
 
 
@@ -2754,14 +2842,479 @@ const FLASH_FROM := ["free", "light", "rising", "riposte", "slide_cut", "dash_cu
 	"plunge", "plunge_end", "plunge_land"]
 
 
+# ---------------------------------------------------------------- Sable in the village
+# Nothing in the village is written: Sable shows each thing by doing it first. He runs the roofs
+# ahead of Iris (jump, double jump, the wall), stops past each hard spot and looks back until Iris
+# has made it too, and sits on the bell tower until Iris sits beside him. Down in the field he
+# fights the husks beside her: he turns every blow aside with the haft and cuts with the axe, but
+# leaves the last of each husk for Iris to finish. Then they walk on to the yard, where the
+# training begins and the rules above take him over. Nothing he does can hurt Iris, and nothing
+# can hurt him.
+
+## Where Sable sits on the bell tower, and where Iris sits beside him.
+func mate_seat() -> float:
+	return float(level(stage).race.seat[0])
+
+
+func seat_x() -> float:
+	return float(level(stage).race.seat[1])
+
+
+func _tower_top() -> float:
+	return floor_at(mate_seat(), -INF)
+
+
+## Sable with her where the village begins (n = 0), or beside her at the field's lantern (n = 1).
+func _mate_place(n: int) -> void:
+	mate = Mate.new()
+	husk_aim.clear()
+	sable.y = ground
+	sable.awake = false
+	sable.enter("v_stand")
+	if n == 0:
+		village = "race"
+		sable.x = float(level(stage).race.start)
+		sable.facing = -1  # looking at her, until she sets off
+	else:
+		village = "field"
+		mate.stop = 99
+		sable.x = iris.x + MATE_AHEAD
+		sable.facing = 1
+
+
+## Whether this is Sable while he is still Iris's companion: no blade of Iris's touches him then.
+func _beside_her(f: Foe) -> bool:
+	return f.kind == "sable" and village != "over" and training == "before"
+
+
+## Whether Iris's blades go through him: while he is her companion, and while he stops her at
+## the yard before the training.
+func _untouchable(f: Foe) -> bool:
+	return _beside_her(f) or (f.kind == "sable" and (training == "intro" or f.state == "intro_wait"))
+
+
+## The village's turns: the seat beside her on the tower, the field cleared, the yard reached.
+func _village() -> void:
+	if village == "over":
+		return
+	var p := iris
+	if training != "before":
+		# she has stepped into the yard: from here on Sable is her teacher
+		village = "over"
+		husk_aim.clear()
+		if sable.state.begins_with("v_"):
+			sable.y = ground
+			sable.x = clampf(sable.x, sable.lo, sable.hi)
+			if training == "intro":
+				sable.enter("intro_come")
+			else:
+				sable.enter("idle")
+		return
+	match village:
+		"race":
+			if sable.state == "v_sit" and not led and p.state == "free" and p.on_ground \
+					and absf(p.y - sable.y) < 1.0 and absf(p.x - seat_x()) < SEAT_NEAR:
+				_begin_lead(seat_x())
+				lead_to = "seat"
+			elif p.x > mate_seat() + 140.0:
+				village = "field"  # she has gone on without sitting: Sable gets up and comes after her
+		"field":
+			var left := false
+			for f: Foe in foes:
+				if f.kind == "husk" and f.state != "dead" and f.x < float(level(stage).yard[0]):
+					left = true
+			if not left:
+				village = "yard"
+
+
+func _think_mate(f: Foe) -> void:
+	var m := mate
+	m.want = 0
+	m.goal = INF
+	# what he is in the middle of runs its course
+	match f.state:
+		"v_sit":
+			if village != "race" and village != "sit":
+				f.enter("v_rise")
+			_mate_body(f)
+			return
+		"v_rise":
+			if f.t < SIT_RISE:
+				_mate_body(f)
+				return
+			f.enter("v_stand")
+		"v_guard":
+			if f.t < MATE_GUARD:
+				_mate_body(f)
+				return
+			f.enter("v_stand")
+		"v_draw", "v_sling":
+			if f.t < MATE_DRAW:
+				_mate_body(f)
+				return
+			mate.armed = f.state == "v_draw"
+			f.enter("v_stand")
+		"v_windup":
+			if f.t >= int(MATE_SWING.windup):
+				f.enter("v_strike")
+			_mate_body(f)
+			return
+		"v_strike":
+			if f.t == 1:
+				_mate_strikes(f)
+			if f.t >= int(MATE_SWING.active):
+				f.enter("v_recover")
+			_mate_body(f)
+			return
+		"v_recover":
+			if f.t < int(MATE_SWING.recovery):
+				_mate_body(f)
+				return
+			f.enter("v_stand")
+	if village == "race" or village == "sit":
+		_mate_race(f)
+	else:
+		_mate_field(f)
+	_mate_body(f)
+
+
+## On the roofs: to the next stop past a hard spot, then a look back until Iris is there too; at
+## the end, the seat on the tower.
+func _mate_race(f: Foe) -> void:
+	var m := mate
+	var stops: Array = level(stage).race.stops
+	if m.stop < 0:
+		f.facing = 1 if iris.x >= f.x else -1
+		if absf(iris.x - (float(lanterns[0]) + 14.0)) > 4.0 or iris.y < ground - 1.0:
+			m.stop = 0  # she has set off: Sable goes first
+		return
+	var to_x := mate_seat()
+	var to_y := _tower_top()
+	if m.stop < stops.size():
+		to_x = float(stops[m.stop][0])
+		to_y = float(stops[m.stop][1])
+	if not (m.on_ground and absf(f.x - to_x) <= 0.5 and absf(f.y - to_y) < 1.0):
+		_mate_go(f, 1 if to_x > f.x else -1, to_x)
+		return
+	if m.stop >= stops.size():
+		f.facing = 1  # toward the moon
+		if village == "race":
+			f.enter("v_sit")
+		return
+	# past the hard spot: he turns and watches until Iris has made it too
+	f.facing = 1 if iris.x >= f.x else -1
+	if iris.x >= to_x - MATE_NEAR and iris.y <= to_y + 2.0:
+		m.stop += 1
+
+
+## In the field, and on the way to the yard: a little ahead of Iris, into any husk that is awake.
+func _mate_field(f: Foe) -> void:
+	var m := mate
+	var yard: Array = level(stage).yard
+	var h := _mate_husk(f)
+	var goal := maxf(iris.x + MATE_AHEAD, float(lanterns[1]) - 30.0)
+	if village == "yard":
+		goal = sable.home if iris.x > float(yard[0]) - 80.0 else minf(goal, sable.home)
+	if village == "yard" and m.armed and m.on_ground:
+		f.enter("v_sling")  # the field is clear: the axe goes back on his back
+		return
+	if h != null and m.on_ground and not m.armed and absf(h.x - f.x) < 110.0:
+		f.facing = 1 if h.x >= f.x else -1
+		f.enter("v_draw")  # a husk awake ahead: off his back comes the axe
+		return
+	if h != null and m.armed:
+		var side := 1.0 if h.x >= f.x else -1.0
+		if m.on_ground and husk_aim.has(h) and h.state == "windup" and int(h.spec.windup) - h.t <= 6:
+			# a blow coming at him: up goes the haft, on the beat of the glint, as Iris will learn it
+			f.facing = int(side)
+			f.enter("v_guard")
+			return
+		# Iris at it already: Sable fights it from the far side, so the two of them have it between them
+		var iris_side := 1.0 if iris.x >= h.x else -1.0
+		var iris_at_it := absf(iris.x - h.x) < 60.0
+		var from := -iris_side if iris_at_it else -side
+		if m.on_ground and h.hp > MATE_FLOOR and absf(h.x - f.x) <= MATE_REACH and absf(h.y - f.y) < 20.0 \
+				and (not iris_at_it or -side == from) and (h.state == "stagger" or h.state == "hit" or h.state == "recover"):
+			# it reels, flinches or draws back from its blow: in goes the axe
+			f.facing = int(side)
+			f.enter("v_windup")
+			return
+		if h.hp <= MATE_FLOOR:
+			# the rest of this one is Iris's: Sable stands off, at her back or well clear beyond it
+			if from == iris_side:
+				goal = iris.x + iris_side * 22.0
+			else:
+				goal = h.x + from * maxf(60.0, absf(iris.x - h.x) + 24.0)
+		else:
+			goal = h.x + from * (MATE_REACH - 8.0)
+	elif h == null:
+		for g: Foe in foes:
+			if g.kind == "husk" and g.state != "dead" and g.x > f.x - 10.0 and g.x < float(yard[0]):
+				goal = minf(goal, g.x - 70.0)  # never on ahead into one that has not woken
+	# never back up onto the houses: the field is his ground now (Iris may still be up there)
+	goal = maxf(goal, float(lanterns[1]) - 40.0)
+	if absf(goal - f.x) > 6.0 or not m.on_ground:
+		_mate_go(f, 1 if goal > f.x else -1, goal)
+	elif h != null:
+		f.facing = 1 if h.x >= f.x else -1
+	else:
+		f.facing = -1 if iris.x < f.x - 60.0 else 1  # waiting for her, or looking the way they go
+
+
+## The field husk Sable fights: the nearest one awake, the one going for him first.
+func _mate_husk(f: Foe) -> Foe:
+	var best: Foe = null
+	var near := 150.0
+	for g: Foe in foes:
+		if g.kind != "husk" or g.state == "dead" or not g.awake or g.x >= float(level(stage).yard[0]):
+			continue
+		var d := absf(g.x - f.x) - (100.0 if husk_aim.has(g) else 0.0)
+		if d < near:
+			near = d
+			best = g
+	return best
+
+
+## His axe comes down: whatever husk is in front of it loses MATE_AXE, but never its last MATE_FLOOR.
+func _mate_strikes(f: Foe) -> void:
+	events.append({"type": "mate_swing", "pos": Vector2(f.x + f.facing * 20.0, f.y - 26.0)})
+	for g: Foe in foes:
+		if g.kind != "husk" or g.state == "dead" or absf(g.y - f.y) >= 20.0:
+			continue
+		var ahead := (g.x - f.x) * f.facing
+		if ahead <= -8.0 or ahead >= MATE_REACH + 6.0:
+			continue
+		g.hp = maxi(mini(g.hp, MATE_FLOOR), g.hp - MATE_AXE)
+		g.flash = 8
+		g.awake = true
+		if g.poise == 0 and (g.state == "approach" or g.state == "idle"):
+			g.enter("hit")
+			g.poise = int(g.spec.poise)
+			g.x = clampf(g.x + f.facing * 5.0, g.lo, g.hi)
+		events.append({"type": "mate_hit", "pos": Vector2(clampf(f.x + f.facing * 26.0, g.x - 30.0, g.x + 30.0), g.y - g.spec.tall * 0.55)})
+		return
+
+
+## Whether a field husk is going for Sable rather than Iris: whichever of them is nearer when it
+## comes on. Once its arm is back it keeps to the one it chose.
+func _goes_for_sable(f: Foe) -> bool:
+	if village != "field":
+		husk_aim.erase(f)
+		return false
+	if f.state == "idle" or f.state == "approach":
+		var to_her := absf(sable.x - f.x)
+		var to_iris := absf(iris.x - f.x)
+		if (to_her < to_iris - 4.0 or iris.state == "dead") and absf(sable.y - f.y) < 34.0 and to_her < float(f.spec.sight):
+			husk_aim[f] = true
+		elif to_iris < to_her - 4.0:
+			husk_aim.erase(f)
+	return husk_aim.has(f)
+
+
+## A husk going for Sable: the same walk, wind-up and glint as at Iris, but its blow never gets
+## past his haft. It reels from it as from Iris's parry.
+func _husk_at_sable(f: Foe) -> void:
+	var s := f.spec
+	var dx := sable.x - f.x
+	match f.state:
+		"idle":
+			if _awake(f):
+				f.enter("approach")
+		"approach":
+			f.facing = 1 if dx >= 0 else -1
+			if absf(dx) > s.range:
+				var nx := clampf(f.x + f.facing * s.speed, f.lo, f.hi)
+				f.moving = absf(nx - f.x) > 0.01
+				f.x = nx
+			elif f.t > s.rest and absf(sable.y - f.y) < 34.0:
+				f.enter("windup")
+				f.hit_done = false
+				f.tolled = false
+				f.echo = false
+				f.second = false
+		"strike":
+			if not f.hit_done and f.t >= int(s.lands) and absf(dx) < float(s.reach) and dx * f.facing > -8.0 and absf(sable.y - f.y) < 34.0:
+				f.hit_done = true
+				f.enter("stagger")
+				if sable.state != "v_guard":
+					sable.enter("v_guard")
+					sable.t = 4  # (he was busy: the haft comes up now)
+				sable.facing = -f.facing
+				events.append({"type": "mate_parry", "pos": Vector2((f.x + sable.x) * 0.5, f.y - 24.0)})
+				return
+			if f.t >= s.active:
+				f.enter("recover")
+
+
+## Go one way, over whatever is in it, as Iris would: jump at a wall, leap from a roof's edge,
+## take the second jump when a wall stops him in the air, kick up a wall he has caught.
+func _mate_go(f: Foe, dir: int, goal: float) -> void:
+	var m := mate
+	m.want = dir
+	m.goal = goal
+	var jump := false
+	if m.cling != 0:
+		jump = f.state == "v_cling" and f.t >= 6  # a moment on the wall, so it is seen
+	elif m.on_ground:
+		if m.wall == dir:
+			jump = true
+		elif f.y < ground - 1.0 and absf(goal - f.x) > 8.0 and floor_at(f.x + dir * 6.0, f.y) > f.y + 4.0:
+			jump = true
+	elif m.wall == dir and m.jumps > 0 and m.kick == 0:
+		jump = true
+	if jump:
+		_mate_jump(f)
+
+
+func _mate_jump(f: Foe) -> void:
+	var m := mate
+	if m.cling != 0:
+		m.vy = WALL_JUMP_VEL
+		m.vx = -m.cling * WALL_KICK
+		f.facing = -m.cling
+		m.kick = KICK_FRAMES
+		m.jumps = 1
+		m.cling = 0
+		events.append({"type": "mate_jump", "wall": true, "air": true, "pos": Vector2(f.x, f.y)})
+	elif m.jumps > 0:
+		events.append({"type": "mate_jump", "wall": false, "air": not m.on_ground, "pos": Vector2(f.x, f.y)})
+		m.vy = JUMP_VEL if m.on_ground else DOUBLE_JUMP_VEL
+		m.jumps -= 1
+		m.on_ground = false
+		m.kick = 0
+
+
+## One frame of his body: Iris's own run, fall, walls, floors and cling.
+func _mate_body(f: Foe) -> void:
+	var m := mate
+	if m.kick > 0:
+		m.kick -= 1
+	var acting := f.state in ["v_sit", "v_rise", "v_guard", "v_windup", "v_strike", "v_recover", "v_draw", "v_sling"]
+	if acting:
+		m.want = 0
+		if m.on_ground:
+			m.vx = 0.0
+	elif m.kick == 0:
+		m.vx = m.want * MATE_RUN
+		if m.on_ground and m.goal < INF and absf(m.goal - f.x) < MATE_RUN and signf(m.goal - f.x) == float(m.want):
+			m.vx = m.goal - f.x  # arrive on the spot, not past it
+		if m.want != 0:
+			f.facing = m.want
+	var before := f.y
+	m.vy = minf(m.vy + GRAVITY, MAX_FALL)
+	var nx := f.x + m.vx
+	m.wall = 0
+	for s in solids:
+		if f.y > s.position.y + 0.01 and f.y - TALL < s.end.y and nx + HALF > s.position.x and nx - HALF < s.end.x:
+			if f.x < s.position.x + s.size.x * 0.5:
+				nx = s.position.x - HALF
+				m.wall = 1
+			else:
+				nx = s.end.x + HALF
+				m.wall = -1
+	nx = clampf(nx, HALF + 2.0, width - HALF - 2.0)
+	if absf(nx - (f.x + m.vx)) > 0.01:
+		m.vx = 0.0
+	f.x = nx
+	m.cling = 0
+	if not acting and not m.on_ground and m.wall != 0 and m.want == m.wall and m.vy > 0.0 and m.kick == 0:
+		m.cling = m.wall
+		m.vy = minf(m.vy, CLING_SLIDE)
+		f.facing = m.wall
+		m.jumps = maxi(m.jumps, 1)
+	f.y += m.vy
+	var floor_y := floor_at(f.x, before)
+	if f.y >= floor_y:
+		f.y = floor_y
+		m.vy = 0.0
+		if not m.on_ground:
+			events.append({"type": "mate_land", "pos": Vector2(f.x, f.y)})
+		m.on_ground = true
+		m.jumps = 2
+		m.cling = 0
+	else:
+		m.on_ground = false
+	f.moving = m.on_ground and absf(m.vx) > 0.3
+	if not acting:
+		var now := "v_cling" if m.cling != 0 else ("v_air" if not m.on_ground else ("v_run" if f.moving else "v_stand"))
+		if f.state != now:
+			f.enter(now)
+
+
+## The start of the training. He comes to stand in front of her and holds his arm out across her
+## way: she cannot pass it. Then he steps back, and draws the axe off his back. Then the music.
+func _intro() -> void:
+	var f := sable
+	var p := iris
+	var lv := level(stage)
+	var toward := 1 if p.x >= f.x else -1  # from him to her
+	match f.state:
+		"intro_come":
+			if mate.armed:
+				f.enter("intro_sling")  # he was fighting when she ran on: the axe goes on his back first
+				return
+			# to a step in front of her, on the yard's side of her (or, with no room there, the other), facing her
+			var to := p.x + float(INTRO.stand)
+			if to > f.hi:
+				to = p.x - float(INTRO.stand)
+			to = clampf(to, f.lo, f.hi)
+			var dx := to - f.x
+			f.moving = absf(dx) > 0.3
+			f.x += clampf(dx, -MATE_RUN, MATE_RUN)
+			f.facing = 1 if p.x >= f.x else -1
+			if absf(dx) <= MATE_RUN and p.on_ground and p.state == "free":
+				f.moving = false
+				f.enter("intro_block")
+		"intro_sling":
+			if f.t >= MATE_DRAW:
+				mate.armed = false
+				f.enter("intro_come")
+		"intro_block":
+			f.facing = toward
+			if f.t >= int(INTRO.block):
+				f.enter("intro_back")
+		"intro_back":
+			# a step back from her, still facing her
+			f.facing = toward
+			f.x = clampf(f.x - toward * 1.0, f.lo, f.hi)
+			f.moving = true
+			if f.t >= int(INTRO.back):
+				f.moving = false
+				f.enter("intro_draw")
+		"intro_draw":
+			f.facing = toward
+			if f.t >= int(INTRO.draw):
+				training = "on"
+				f.enter("idle")
+				locked = Vector2(lv.yard[0] + 8.0, lv.yard[1] - 8.0)
+				events.append({"type": "music"})
+				return
+		_:
+			f.enter("intro_come")
+	# Once he has stopped her, and until the training begins, she cannot get past him: not past his
+	# arm, nor past him as he steps back and draws.
+	var lo := float(lv.yard[0]) + 8.0
+	var hi := float(lv.yard[1]) - 8.0
+	if f.state != "intro_come":
+		var keep := f.x + toward * (float(INTRO.stand) - 8.0)
+		if toward < 0:
+			hi = clampf(maxf(keep, p.x), lo, hi)
+		else:
+			lo = clampf(minf(keep, p.x), lo, hi)
+	locked = Vector2(lo, hi)
+
+
 func _story_gray() -> void:
 	var p := iris
 	var lv := level(stage)
 	# Sable's yard
 	if training == "before" and p.x > lv.yard[0] + 26.0 and p.x < lv.yard[1] and p.on_ground:
-		training = "on"
+		# Sable stops her with his arm before anything begins (see _intro)
+		training = "intro"
 		locked = Vector2(lv.yard[0] + 8.0, lv.yard[1] - 8.0)
-		events.append({"type": "music"})
+		sable.enter("intro_come")
+	if training == "intro":
+		_intro()
 	if training == "quiet":
 		training_t += 1
 		if training_t == QUIET_AFTER:
@@ -2786,6 +3339,16 @@ func _story_gray() -> void:
 				p.aloft = false
 				p.weapon = "sword"
 				p.enter("parry")
+	# Her shield has met nothing. As soon as she can, she goes down on her knees where she stands,
+	# facing where Sable was, and weeps (see SOB).
+	if training == "over" and axe_x >= 0.0 and not wept and p.state == "free" and p.on_ground:
+		wept = true
+		led = false
+		p.vx = 0.0
+		if absf(sable.x - p.x) > 1.0:
+			p.facing = 1 if sable.x > p.x else -1
+		p.enter("sob")
+		events.append({"type": "sob"})
 	# The axe is the only thing she takes from the village. Once the quiet has passed she has only
 	# to be near it, moving or not: she is walked to the right side of it, turned and knelt.
 	if axe_wait > 0:
@@ -2803,6 +3366,7 @@ func _story_gray() -> void:
 		p.vx = 0.0
 		p.enter("end")
 		events.append({"type": "spark"})
+	_village()  # Sable with her, until the yard
 
 
 func _story_red() -> void:
