@@ -39,7 +39,7 @@ Every blow that can be parried is cued the same way: a glint on the weapon (or t
 
 ### The Red Kingdom
 
-The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, backdrops and ground in many shades from near-black blood to pale rose, the beasts, engines and bearer dark in it, and Iris painted in the same ramp (her stance still reads by her eye). Warnings are a pale core with a dark rim, so none is a red on red.
+The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, backdrops and ground in many shades from near-black blood to pale rose, the beasts, engines and bearer dark in it, and Iris gray (the user's word: not painted red). Red-ramp sheets for her are baked and switched off by `RED_IRIS` in `main.gd`. Warnings are a pale core with a dark rim, so none is a red on red.
 
 1. The beast keeper, and the first war beast: it rakes the ground with its head on her, then charges. Parry the horns, leap it, or let it run into a wall. Close up its horns glint and it tosses its head.
 2. The trenches: a second beast, and a kennel sealed shut. A beast will not charge the wall under someone standing above it.
@@ -69,7 +69,7 @@ The art is baked from the picks made in the art guide (`docs/pixel-guide.html`, 
     node docs/studio/tools/sounds.js    # placeholder sounds
     godot --headless --path godot --import
 
-The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`), Iris too (`bake-red.js irisr` makes `irisr_` and `iris1r_`; the gray `iris_` and `iris1_` stay for Gray Hollow and the walk home; `RED_IRIS` in `main.gd` switches her back). After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
+The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`), and also bakes red-ramp sheets for Iris (`bake-red.js irisr` makes `irisr_` and `iris1r_`); they are unused while `RED_IRIS` in `main.gd` is false. After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
 
 Tests (the rules of all three stages, the bot's full run of each, and random key-mashing from every part of them):
 

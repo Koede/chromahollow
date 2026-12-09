@@ -21,9 +21,9 @@ const RED := Color("ff4438")
 const GRAY_EYE := Color("b4b4b4")
 # In the Red Kingdom every picture is a red, so what must be seen at once is a pale rose core with a
 # rim of the darkest blood: never a red on red.
-# Iris in the Red Kingdom is baked in the same ramp as everything there (irisr_, iris1r_). false puts
+# Iris in the Red Kingdom: true paints her in the same ramp as everything there (irisr_, iris1r_). false (the user's word, 2026-12-09) puts
 # the gray ones (iris_, iris1_) back; nothing else changes.
-const RED_IRIS := true
+const RED_IRIS := false
 const RED_MOD := Color(1.0, 0.5, 0.46)    # what a gray picture is multiplied by in the Red Kingdom (the lantern, the hit effects)
 const PALE_RED := Color("ffd9d3")
 const INK_RED := Color("1c0306")
