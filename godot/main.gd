@@ -1155,7 +1155,7 @@ func _eye_color() -> Color:
 	var p := game.iris
 	if p.state == "parry" or flourish > 0:
 		return Color.WHITE
-	if p.state == "heavy" or (p.state == "pickup" and p.t >= Sim.PICKUP_LIFT):
+	if p.state == "heavy" or (p.state == "pickup" and p.t >= Sim.PICKUP_LIFT and p.t < Sim.PICKUP_STOWED):
 		return Color.BLACK
 	if p.stance == "red":
 		return RED

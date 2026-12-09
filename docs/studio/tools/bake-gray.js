@@ -26,10 +26,45 @@ const H=pick(sel,"heavy"),IDLE0=Z(pick(sel,"idle")[0][1]);
 if(want("iris")){
 require("./iris-clips")(B,"iris_",iris,true);
 require("./iris-clips")(B,"iris0_",Object.assign({},iris,{noAxe:true}),false);
-/* kneeling to the axe, lifting it, slinging it on her back */
-  const bare=Object.assign({},iris,{noAxe:true});
-  const kneel=Z({c:.98,lean:.72,fa:.95,fe:.1,w:.5,head:.32}),lift=Z({hold:"axe",fa:2.5,fe:.6,ba:2.2,be:.6,w:3.3,lean:-.08,c:.2}),look_=Z({hold:"axe",fa:1.5,fe:.5,ba:1.2,be:.5,w:2.4,head:.25,c:.2});
-  bake("iris_lift",iris,[[14,look_],[26,look_],[12,lift],[14,Z(H[0][1])],[10,IDLE0]],Object.assign({},kneel,{hold:"axe"}));
+/* Kneeling to the axe (iris0_kneel, above) and then iris_lift: she rises with it, keeps it in her hands
+   for a quiet moment, slings it on her back, and regains her composure. Its beats are the sim's
+   (PICKUP_* in godot/sim.gd, one frame per tick): they are read from there and the keys below are
+   stretched to fit, so the clip is always exactly as long as the game holds her. */
+  const simConst=name=>{
+    const m=fs.readFileSync(path.join(root,"godot/sim.gd"),"utf8").match(new RegExp("^const "+name+" := (\\d+)","m"));
+    if(!m)throw new Error("godot/sim.gd has no 'const "+name+" := <number>'");
+    return +m[1];
+  };
+  const fit=(total,keys)=>{let weight=0,at=0,done=0;for(const k of keys)weight+=k[0];
+    return keys.map(([w,p])=>{at+=w;const end=Math.round(total*at/weight),d=end-done;done=end;return [d,p]})};
+  if(atlas.clips.iris0_kneel.n!==simConst("PICKUP_LIFT"))throw new Error("iris0_kneel is "+atlas.clips.iris0_kneel.n+" frames; PICKUP_LIFT in godot/sim.gd is "+simConst("PICKUP_LIFT"));
+  const axeIn=o=>Z(Object.assign({hold:"axe"},o));
+  /* she rises: the hand closes on it, the axe swings round into both hands against her chest */
+  const rise=fit(simConst("PICKUP_RISE"),[
+    [8,axeIn({c:.98,lean:.72,fa:1,fe:.1,w:.68,head:.38})],
+    [22,axeIn({c:.6,lean:.4,fa:.7,fe:1.3,ba:.6,be:1.4,w:1.75,head:.36})],
+    [14,axeIn({c:.22,lean:.04,fa:.75,fe:2.15,ba:.65,be:2.2,w:2.95,head:.12})]]);
+  /* the quiet moment: she looks at the blade (a breath in), bows her head to the haft (out), a second
+     slow breath, and is still. The breath is her crouch rising and falling a pixel or so. */
+  const held=fit(simConst("PICKUP_HOLD"),[
+    [26,axeIn({c:.1,lean:0,fa:.78,fe:2.2,ba:.68,be:2.25,w:3,head:-.1})],
+    [26,axeIn({c:.12,lean:0,fa:.78,fe:2.2,ba:.68,be:2.25,w:3,head:-.12})],
+    [30,axeIn({c:.27,lean:.05,fa:.58,fe:2.55,ba:.5,be:2.6,w:3.2,head:.52})],
+    [26,axeIn({c:.14,lean:.03,fa:.6,fe:2.52,ba:.52,be:2.57,w:3.18,head:.46})],
+    [48,axeIn({c:.25,lean:.05,fa:.58,fe:2.55,ba:.5,be:2.6,w:3.2,head:.5})]]);
+  /* the sling: it goes back over her shoulder, to rest behind her head. The first frame after it the
+     hand is empty and the axe is on her back (the rig draws it there whenever she holds no weapon). */
+  const sling=fit(simConst("PICKUP_SLING"),[[1,axeIn({c:.2,lean:-.02,fa:.7,fe:2.3,ba:.6,be:2,w:3.75,head:.2})]]);
+  /* her composure: the empty hand comes straight down and the sword is at her side again; she is
+     still a moment, head bowed; then she breathes in, shoulders back and head up, and settles into
+     the stance she plays in (the first pose of the idle) */
+  const compose=fit(simConst("PICKUP_COMPOSE"),[
+    [12,Z({hold:"reach",c:.24,lean:.09,head:.34,fa:.3,fe:.5})],
+    [14,Z({c:.26,lean:.1,head:.34,fa:.3,fe:.5})],
+    [16,Z({c:.05,lean:-.03,head:-.06,fa:.45,fe:.8})],
+    [24,IDLE0]]);
+  /* it begins as iris0_kneel ends: down on one knee, the hand on the haft */
+  bake("iris_lift",iris,[].concat(rise,held,sling,compose),axeIn({c:.98,lean:.72,fa:.95,fe:.1,w:.5,head:.4}));
 }
 
 /* ---------- Sable ---------- */
