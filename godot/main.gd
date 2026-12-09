@@ -99,6 +99,8 @@ void fragment() {
 # a faint warmth over the rest, and a red edge wherever she is open to the sky above. Anything
 # already colored (the red figures, the stripe of her scarf, a red eye) is left as it is. `amount`
 # is 0 where there is no red light (Gray Hollow).
+# One switch for all of it: false leaves every figure exactly as its sheets paint it.
+const SHEEN_ON := true
 const SHEEN_SHADER := "
 shader_type canvas_item;
 uniform float amount = 0.0;
@@ -1031,7 +1033,7 @@ func _redraw() -> void:
 	bm.set_shader_parameter("reach", blood_reach)
 	_lay_shadows()
 	for l: Layer in [actors, hero]:
-		(l.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if stage == "red" else 0.0)
+		(l.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if SHEEN_ON and stage == "red" else 0.0)
 	for l: Layer in [back, blood, actors, fading, hero, flat, front, over]:
 		l.queue_redraw()
 
