@@ -34,9 +34,9 @@ Decided: red is blood, devastation and anger. The design doc still describes fir
 - **World:** an endless battlefield, where the fighting never stopped. It hints at the war over color, which the doc saves for the ending, and never names it.
 - **Layout:** a march to the front, through trenches and siege lines to the boss, with sealed side paths to reopen later.
 - **Enemies:** war beasts and broken siege engines. Fewer, larger foes.
-- **Boss:** the banner bearer, still carrying the war's banner, the only red left. You parry the pole and dodge the sweeping cloth. The banner can move with the same cloth motion as the scarf.
+- **Boss:** the banner bearer, still carrying the war's banner, the one pale thing on a red field. You parry the pole and dodge the sweeping cloth. The banner can move with the same cloth motion as the scarf.
 - **Survivor:** the beast keeper, who raised the war beasts and has to live with what they became. Later settles in the hub.
-- **When red returns:** the old blood. Every old wound on the field shows again, so winning feels heavy.
+- **When red returns:** the old blood. Every old wound on the field shows again, so winning feels heavy. The kingdom itself is red throughout (a ramp of reds) and stays red; after the Red Kingdom comes a short walk home.
 - **Red parry:** the attacker is left bleeding, losing health over time.
 - **Boss power:** a slash that opens sealed paths.
 
@@ -72,7 +72,7 @@ The order and the training rules are decided. Other details are suggestions unti
 
 ## Built (2026-12-08, revised 2026-12-09)
 
-Gray Hollow and the Red Kingdom are both in the Godot project, played one after the other. See `README.md` for how to run them.
+Gray Hollow, the Red Kingdom and the short walk home are in the Godot project, played one after the other. See `README.md` for how to run them.
 
 Every blow that can be parried has the same cue: a glint on the weapon, or the bell's toll, 23 frames (0.38 s) before it lands. The shield is up for 14 frames, so a press 10 to 23 frames after any cue parries. Sable, the husks, the bell keeper, a war beast's toss and the bearer's pole all keep to it.
 
@@ -96,12 +96,20 @@ Every blow that can be parried has the same cue: a glint on the weapon, or the b
 | First beast | A war beast: 12 health. It rakes the ground for 0.9 s with its head on her; if she slips past at the last moment it wheels round and rakes again, and if she is under its head it tosses instead. Then it charges. Parry the horns, leap it, or let it run into a wall. Close up its horns glint and it tosses its head |
 | Trenches | Raised banks with trenches between, a second beast, a kennel door bound shut. A beast will not charge the wall under someone standing above it: it trots off until she comes down |
 | Siege line | Two bolt throwers, each a husk at a winch on a wrecked cart. A bolt costs a hit; a parried bolt flies back, and two of those wreck the engine |
-| Tower | A watch tower to wall-kick over; from its top the banner shows far off on the skyline, a red pennant, the only color there is. Then a pit and a third beast |
-| The front | The banner bearer: 44 health, the only red in the world. The camera rises for this fight so the whole banner stays in the picture. A thrust of the pole, whose head glints red before it (parry it), and a sweep of the cloth, warned by a pale line running along the ground under the bearer (it cannot be parried: jump it). It goes thrust, thrust, sweep. Blades glance off it except while it reels from a parry, plants its pole, or draws back after a blow, and it keeps its front to her as it winds up. Half down, it drives the pole into the ground, and from then on every thrust she does not parry is followed by the cloth |
-| The red returns | The bearer falls and the banner stands. She goes to it, is brought round to the far side of the pole, clear of the body, and kneels facing it, as she did for the axe. The red leaves the cloth as drops of blood that cross to her eye; her eye turns red as the first arrive, and the cloth is left gray. Her scarf has its first stripe |
-| The old blood | Blood shows on the ground she fought across, spreading out from the banner over the whole field |
+| Tower | A watch tower to wall-kick over; from its top the banner shows far off on the skyline, a pale pennant with a dark rim against the red sky. Then a pit and a third beast |
+| The front | The banner bearer: 44 health, dark ink with a pale rose banner. The camera rises for this fight so the whole banner stays in the picture. A thrust of the pole, whose head glints red before it (parry it), and a sweep of the cloth, warned by a pale line running along the ground under the bearer (it cannot be parried: jump it). It goes thrust, thrust, sweep. Blades glance off it except while it reels from a parry, plants its pole, or draws back after a blow, and it keeps its front to her as it winds up. Half down, it drives the pole into the ground, and from then on every thrust is followed by the cloth, parried or not: a parry puts it in a shorter stagger (34 frames instead of 70) and the cloth comes out of that, with its warning line the usual 23 frames ahead |
+| The red returns | The bearer falls and the banner stands. She goes to it, is brought round to the far side of the pole, clear of the body, and kneels facing it, as she did for the axe. The red leaves the cloth as drops of blood (pale spark, red heart, ink rim) that cross to her eye; her eye turns red as the first arrive, and the cloth is left drained. Her scarf has its first stripe. The kingdom itself stays red |
+| The old blood | Spreading out from the banner over the whole field: ground soaked dark with wet-bright rims, the dead where they fell (soldiers, war beasts, spears standing in the ground), blood running down every bank, palisade, tower and standard, hands on the timber, drag marks, the most of it at the front |
 | The slash | In red, the third cut of the chain opens what is sealed: the gate out of the front, and the kennel back in the trenches (cut at from the trench floor in front of its door), which has only small face plates on pegs inside |
-| Past the gate | One last beast that would not wake until the red came back. Its blows are red. The beast keeper watches it fall: "I TAUGHT HER THAT." |
+| Past the gate | One last beast that would not wake until the red came back. Its blows are red. The way out stays shut until it is down (nothing is shown if it is not: the exit just does not fire). The beast keeper watches it fall: "I TAUGHT HER THAT." Then the dark and the kingdom's name, and the way home |
+
+### The walk home
+
+| Beat | In the game |
+|---|---|
+| Look | Gray Hollow's own level, with nobody in it and its title ("GRAY HOLLOW", the stage's own name) again. Everything is gray except small red accents: roofs and doors, the bell tower's frayed rope and a torn flag on its peak, washing across the lanes between houses, small flowers along the grass and berries on the last tree. They are an overlay baked from `level.json`'s geometry (`bake-home.js`), so a longer village needs a re-bake and no other change |
+| Walk | She starts at the village edge on the spark's side (at `level.spark`) with the axe, the red eye and the scarf stripe, and walks left. One lantern (the court's), no foes, nobody can hurt her; the pit still costs one hit |
+| End | She stops beside the red cloth tied to the yard's fence post nearest where Sable fell (`level.sable`). The cloth moves in the wind. Nothing is said for about 7 s, then the dark and the last card: "RED HAS COME BACK", begin again |
 
 Also in: five health marks with the three-parry mend counter under them, lanterns as return points (each lights as she passes it), the eye as stance readout (gray, black with the axe out, white behind the shield, red), a pause card that lists what she can do so far, controller buttons with the right stick's up-flick for red and its click for gray, F2 (or the left bumper on the pause card) to mark red blows with a shape, a plate behind the stage titles, shadows that stop at the edge of what they lie on, and a parry that holds the picture on the blow meeting the shield.
 
@@ -125,7 +133,8 @@ Your decisions are built as written. Everything below is something I had to choo
 - In the Red Kingdom: the bolt thrower is my reading of "broken siege engines". Taking the red by kneeling at the banner, the slash being the third cut of the chain, the last beast waking only once red is back, and the bearer's two attacks and its second half are all mine. So is a beast backing off from anyone standing above it.
 - On the keyboard U again returns to gray (your scheme gives the keys no way back to gray), and red is put on for her when she takes it.
 - A parry made in red leaves the attacker bleeding, whatever color its blow was, and a bolt turned back in red leaves its engine bleeding.
-- The bell keeper's second swing only happens if the first is not parried, and the same holds for the cloth after the bearer's thrust, so a player who parries everything never sees either.
+- A parry does not cancel the follow-up of a worn-down keeper or a planted bearer. A parried foe is in stagger, so the follow-up comes out of a shortened stagger (spec `owed`: 40 frames for the keeper against 80, 34 for the bearer against 70) with its whole wind-up and its cue 23 frames before the blow. She has the free window and about half a stagger to punish, then must answer the second blow too. The keeper's second blow still costs one.
+- The exit waits for the last war beast (the one that wakes with the red). I show nothing for it: the exit simply does not fire until it is dead.
 - Standing right at the bearer's feet is out of the cloth's reach (she must still answer every thrust there).
 
 **Looks**
@@ -133,10 +142,12 @@ Your decisions are built as written. Everything below is something I had to choo
 - Iris and Sable are your guide build, drawn by the guide's own renderer, each baked twice so the light stays on the side it comes from.
 - Husks and the bell keeper are ink silhouettes with one pale eye; the keeper carries a pale bell with a wedge out of its rim, drawn split once it is half down. Not picked from options.
 - War beasts, the bolt thrower, the banner bearer and the beast keeper are first designs, in the same ink. The banner uses the scarf's cloth motion, as you asked.
-- The backdrops are painted in layers for the game. Under your High Contrast palette the guide's Pale Moon scene came out almost solid black, so distance is shown by haze and the walls she passes are gray. A strip of stones and grass passes in front of the figures along the bottom edge. The Red Kingdom has no red in it at all until the banner.
-- The look of the cues is mine: a pale glint with an ink rim on the weapon (red when the blow is red), a ring from the bell, a pale line along the ground before the cloth, and the triangle F2 adds.
+- The backdrops are painted in layers for the game. Under your High Contrast palette the guide's Pale Moon scene came out almost solid black, so distance is shown by haze and the walls she passes are gray. A strip of stones and grass passes in front of the figures along the bottom edge. 
+- The look of the cues is mine: a pale glint with an ink rim on the weapon (in the Red Kingdom always a pale rose core inside a double rim of the darkest blood, red blows included, as the F2 triangle tells them apart), a ring from the bell, a pale line along the ground before the cloth (rimmed above and below with ink in the Red Kingdom), and the triangle F2 adds.
+- The Red Kingdom's ramp is mine: every picture there, the figures too, is repainted by lightness into one ramp of cold crimsons from near-black blood to pale rose (no orange or yellow anywhere, no glow on the sun, nothing that could be fire or heat). Iris stays gray. The bearer's banner cloth is pale rose, the far banner a pale pennant with a dark rim, so neither is a red on red.
+- The walk home: the stop distance (22 px), the red of the accents (the first stripe's red, not the kingdom's blood), the choice of which post carries the cloth, 7 s of quiet and the card's wording are mine. The lantern is the last of Gray Hollow's, so a pit costs a hit and puts her back at the court.
 - A foe that is winding up or striking is drawn in front of her, so a blow being readied is never hidden.
-- The far banner shows only once she has stood on the watch tower or passed over it, and fades as she comes down the far side, so a red speck never sits beside a fight.
+- The far banner shows only once she has stood on the watch tower or passed over it, and fades as she comes down the far side, so a pale speck never sits beside a fight.
 - Your Executioner swing keeps its poses, but its long pause is 0.6 s in the game, shorter than in the guide, so the axe stays usable in a fight.
 - Your Hop Back leaves the ground and covers 47 pixels. The forward hop's pose is mine: the guide's dodges only go back.
 - Cast shadows are one checker pattern for every figure. Your Dithered per Light pick, where each light gives its own strength, is not built.
@@ -152,7 +163,7 @@ Your decisions are built as written. Everything below is something I had to choo
 
 - Lighting from the scene: light comes from the moon or the sun, and from a lit lantern when she stands near one. That is all.
 - Sound is generated placeholder. Nobody has listened to it.
-- No person has played either stage, and no controller has been tried. A bot finishes both (about a minute each) and 115 checks pass (rules, the bot's run of each stage, and random key-mashing), but every number is a first guess.
+- No person has played either stage, and no controller has been tried. A bot finishes all three (about a minute each, the walk home eight seconds) and 131 checks pass (rules, the bot's run of each of the three stages, and random key-mashing), but every number is a first guess.
 - After a parry's hold, the attacker still snaps to its rest pose.
 - The other three colors, mixing, the map between worlds, the hub, the companion.
 
