@@ -4,6 +4,7 @@
 const B=require("./bake-lib")();
 const {S,sel,pix,atlas,bake,bakeFrames,packFrames,makeClip,poseOf,Z}=B;
 const {MODELS,renderParts,state,pick,lookFrom,STRIDE,TUNE0,clamp,SPAN,merge}=S;
+B.setRed(true); /* the whole Red Kingdom is red: figures too, in the ramp's darkest and palest reds (Iris is baked below with setRed off) */
 const only=process.argv[2]||""; /* node bake-red.js beast   bakes just the clips whose name starts with "beast" */
 const want=prefix=>!only||prefix.startsWith(only)||only.startsWith(prefix);
 
@@ -89,13 +90,37 @@ if(want("thrower_")){
 
 /* ---------- the banner bearer ---------- */
 const iris=lookFrom(sel,state.tune);
+/* The bearer is the thief of the red, and is drawn wholly in it, backlit: a body of dark blood with
+   a thick rim of the brightest red along every edge that faces the light, a near-black line all
+   round, and the banner, in the banner's own #e5453a, the one bright mass. It stands out of a red sky
+   as a dark shape edged with red. Only the spearhead and the eye stay pale. The gray set (bearerg_) has the very same lightness in the game's gray, so
+   that the red can be drained out of the whole body and the gray be what is left. */
+const {PALETTES,RAMPS,colorCache}=MODELS.colorTables;
+const BLOOD="#0b0304 #70101a #d4302a #f24c3e #ffc8bc";
+PALETTES.push(["Blood","The bearer's red.",BLOOD]);
+const bloodPalette=PALETTES.length-1;
+S.STANCES.push(["Rose","#ffe1d8"]);
+const roseEye=S.STANCES.length-1;
+function bearerRamps(fn){
+  const keep=Object.assign({},RAMPS),body=[.06,.2,.4,.55,.8];
+  const hex=l=>{const v=Math.round(l*255).toString(16).padStart(2,"0");return "#"+v+v+v};
+  const set=(names,ls)=>names.forEach(n=>{RAMPS[n]=ls.map(hex).join(" ")});
+  set(Object.keys(RAMPS),body);
+  set(["face"],[.02,.04,.06,.09,.13]);
+  set(["shield"],[.8,.87,.93,.97,1]);
+  colorCache.clear();
+  /* the bearer has its own red and its own gray: the stage's ramp, where there is one, is kept off it */
+  const stageRed=B.setRed||(()=>{});
+  stageRed(false);
+  try{fn()}finally{Object.assign(RAMPS,keep);colorCache.clear();stageRed(true)}
+}
 const bearerLook=Object.assign({},iris,{real:Object.assign({},iris.real,{tall:1.5,bulk:iris.real.bulk*1.12}),hood:3,hair:0,cloak:6,scarf:0,legs:0,
   noAxe:true,noShield:true,noScarf:true,noSheath:true,tune:Object.assign({},TUNE0,{detail:4}),stripes:0});
-function bearerClips(prefix,look,names){
+function bearerClips(prefix,look,names,pixel){
   const banner=(poseFn,t)=>MODELS.bannerSim(look,poseFn,t);
   /* every clip carries the mark of the pale spearhead, whose middle stands 3 px past the end of the
      pole: the glint that warns of the thrust is drawn there */
-  const C=(name,keys,start,o)=>{if(!names||names.includes(name))bake(prefix+name,look,keys,start,Object.assign({pix:redEye,cloth:banner,mark:(P,lk)=>B.headMark(P,lk,3)},o))};
+  const C=(name,keys,start,o)=>{if(!names||names.includes(name))bake(prefix+name,look,keys,start,Object.assign({pix:pixel,cloth:banner,mark:(P,lk)=>B.headMark(P,lk,3)},o))};
   const BR=merge({hold:"banner",fa:.55,fe:1.15,w:3.0,ba:-.1,be:.5,lean:.04,c:.1});
   C("rest",[[50,BR],[50,Object.assign({},BR,{c:.17,w:3.05,head:.06})]],null,{loop:1});
   C("walk",STRIDE.map(s=>[14,Object.assign({},BR,{fl:s.fl*.5,fk:s.fk*.5,bl:s.bl*.5,bk:s.bk*.5,lean:.1,w:3.0+s.fl*.08})]),null,{loop:1,vel:.55});
@@ -129,9 +154,14 @@ function bearerClips(prefix,look,names){
   const knees=Object.assign({},BR,{c:1,lean:.3,head:.5,fa:1.1,fe:1.4,w:3.1,fl:1.3,fk:-1.6,bl:-.2,bk:-1.5,ba:.9,be:1.3});
   C("die",[[16,reel],[34,knees],[70,Object.assign({},knees,{head:.62,lean:.34})]],BR);
 }
-if(want("bearer_"))bearerClips("bearer_",bearerLook);
+/* a near-black line all round (the same pixels as the house outline, which softens it on the lit
+   side), a one-pixel rim of light on the lit edge and a faint one on the far edge (highlight 7) */
+const backlit={outline:1,highlight:7};
+const redBearer=Object.assign({},pix,{palette:bloodPalette,stance:roseEye},backlit),grayBearer=Object.assign({},pix,{stance:2},backlit);
+/* the cloth is the banner's own red, the brightest red there is, whatever the look says */
+if(want("bearer_"))bearerRamps(()=>bearerClips("bearer_",Object.assign({},bearerLook,{bannerColor:S.STRIPE[0]}),null,redBearer));
 /* once the red has left the cloth */
-if(want("bearerg_"))bearerClips("bearerg_",Object.assign({},bearerLook,{bannerGray:true}),["die"]);
+if(want("bearerg_"))bearerRamps(()=>bearerClips("bearerg_",Object.assign({},bearerLook,{bannerGray:true}),["die"],grayBearer));
 
 /* ---------- the beast keeper: the one person left out here ---------- */
 if(want("herd_")){
@@ -153,6 +183,7 @@ if(want("herd_")){
 
 /* ---------- Iris with her first stripe: red, for the red she took ---------- */
 if(want("iris1_")){
+  B.setRed(false); /* she stays gray: the only gray thing there */
   state.stripes=1;
   const look=lookFrom(sel,state.tune);
   state.stripes=0;

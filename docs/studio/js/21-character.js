@@ -303,17 +303,25 @@ function buildBody(P,look,time,isSable,sim){
   const scarfWidth=Math.max(.9,M.bulk*2.2);
 
   /* ---------------- cloak ---------------- */
-  const cloakBack=(along,side)=>{
+  const cloakBack=(along,side,fl)=>{
     const p=body(along,side);
-    p[0]-=flare*along*.5*(side<0?1:.22);
-    p[1]=Math.min(p[1]-flare*(side<0?along*.22:0),-1);
+    if(fl===undefined)fl=sim&&sim.hem?flare*.55+.15:flare;
+    /* moving cloth hangs close to her at the shoulders and swings out toward its hem, like a
+       pendulum, so its edge is a curve and not a ruler */
+    const k=clamp(along/(TL*1.3),0,1.4),g=sim&&sim.hem?Math.pow(k,1.6)*.95:1;
+    p[0]-=fl*along*.5*g*(side<0?1:.22);
+    p[1]=Math.min(p[1]-fl*(side<0?along*(sim&&sim.hem?.03:.22)*g:0),-1);
     return p;
   };
   const sway=i=>Math.sin(time/10-i*1.35)*(.35+flare*1.1);
   const HEMS=CLOAK_HEMS;
   const cloak=type=>{
     const len=cloakLength(type,M,real,look.tune);
-    const hem=HEMS[type].map(([a,s],i)=>cloakBack(len*a+(i?sway(i)*.5:0),w*s));
+    /* moving cloth is soft: the notches of the picked hem are eased toward their neighbours, the hem
+       ripples along its length, and the curve through its points is smoothed */
+    const raw=HEMS[type],soft=sim&&sim.hem,relax=(k,i)=>{const a=raw[i][k];return i&&i<raw.length-1?a*.4+(raw[i-1][k]+raw[i+1][k])*.3:a};
+    let hem=raw.map((h,i)=>cloakBack(len*(soft?relax(0,i):h[0])+(i?sway(i)*(soft?.9:.5):0),w*(soft?relax(1,i):h[1]),soft?clamp(flare*.3+sim.hem[i]*(i?.6:.2),0,1.05):undefined));
+    if(soft)hem=smooth(hem,3);
     const collar=[body(-TL*.02,-w*1.15),body(-TL*.12,-w*.2),body(-TL*.05,w*.88),body(TL*.13,w*1.22),cloakBack(len*.46,w*1.16)];
     const rear=[cloakBack(len*.62,-w*2.28),cloakBack(len*.3,-w*1.78)];
     if(type===2){
@@ -382,7 +390,7 @@ function buildBody(P,look,time,isSable,sim){
   };
 
   /* ================ back to front ================ */
-  if(P.hold!=="axe"&&!isSable&&!look.noAxe)axeShape([J.hip[0]-w*.5,J.hip[1]+1],Math.PI+.42,TL*1.38*look.tune.weapon,true);
+  if(P.hold!=="axe"&&(!isSable||look.axeOnBack)&&!look.noAxe)axeShape([J.hip[0]-w*.5,J.hip[1]+1],Math.PI+.42,TL*1.38*look.tune.weapon,true);
   /* a weapon resting on the shoulder passes behind the head */
   const shouldered=P.fe>1.8&&P.w>3.2;
   /* the village's cracked bell, swung by the stump of its yoke: [along the arm's line, out to the side].
@@ -395,10 +403,19 @@ function buildBody(P,look,time,isSable,sim){
     cap(at(-.3,0),at(.46,0),size*.1,size*.1);
     part("metal",{group:"clapper",sw:.4,line:false});
     ell(at(1.5,.04),size*.13);
-    part("shield",{group:"bell",sw:size*.22,base:2});
+    /* the bell's body stays in the husk's own dark, so it reads as a shape and not a flat pale disc;
+       only a glint along its mouth stays shield-pale, so it still reads at a glance as the one lit
+       thing on the keeper, but a crescent, not a second moon */
+    part("wood",{group:"bell",sw:size*.22,base:1});
     pol([at(.34,-.2),at(.44,-.36),at(.78,-.44),at(1.18,-.58),at(1.32,-.78),at(1.46,-.74),at(1.46,-.2-.14*crack),at(1.12-.14*crack,-.1),at(1.46,.04+.12*crack),at(1.46,.74),at(1.32,.78),at(1.18,.58),at(.78,.44),at(.44,.36),at(.34,.2)]);
-    mcap(-1,at(1.32,-.76),at(1.32,.76),size*.05);
-    mcap(1,at(.6,-.3),at(1.1,-.44),size*.05);
+    part("shield",{group:"bellRim",sw:size*.07,line:false});
+    cap(at(1.28,-.7),at(1.28,.7),size*.09,size*.09);
+    /* the pale bell carries ink on it so it reads as a bell and not a flag: a dark lip at the mouth, a band
+       round the waist, a seam down the shaded side, and the crack that has always been there */
+    mline({m:MAT.ink},[at(1.43,-.7),at(1.43,.7)],size*.04);
+    mline({m:MAT.ink},[at(.86,-.5),at(.86,.5)],size*.026);
+    mline({m:MAT.ink},[at(.5,.2),at(1.1,.4),at(1.38,.64)],size*.024);
+    if(!(crack>0))mline({m:MAT.ink},[[1.4,-.18],[1.22,-.06],[1.3,.04],[1.1,.1]].map(([u,s])=>at(u,s)),size*.03);
     if(crack>0){
       const top=1.12-.14*crack,reach=(top-.44)*crack;
       mline({m:MAT.ink},[[0,-.1],[.26,.05],[.48,-.12],[.74,.03],[1,-.07]].map(([u,s])=>at(top-reach*u,s)),size*.034);
@@ -422,7 +439,7 @@ function buildBody(P,look,time,isSable,sim){
     const outline=[upIsTop?top:bot,...rib.up.slice(1),...rib.down.slice(1).reverse(),upIsTop?bot:top];
     part("scarf",{group:"banner",sw:1.8,base:2});
     pol(outline);
-    if(!look.bannerGray)mpol({color:STRIPE[0]},outline);
+    if(!look.bannerGray)mpol({color:look.bannerColor||STRIPE[0]},outline);
     for(let i=1;i<n;i++){
       /* the folds that have turned away from the light */
       const s=Math.sin(time/9-i*1.1);

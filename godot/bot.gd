@@ -1,29 +1,53 @@
 extends RefCounted
 ## Plays the game by a few plain rules. The tests use it to prove each stage can be finished from
-## its first step to its last, and `--bot` lets the game play itself.
+## its first step to its last, and `--bot` lets the game play itself. It uses the new moves where
+## they belong in real play: slides on open ground and under bolts, the dash over pits, the vault at
+## walls two jumps nearly clear, the rising cut and the juggle on husks, and the answers to a parry.
 
 const Sim := preload("res://sim.gd")
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0}
-const STEP := Sim.RUN_SPEED + 0.1  # anything nearer than one stride counts as there
+const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
+
+var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
+var dashed := false      # it has dashed on this jump over a pit
+var juggled := 0         # air cuts made on a lifted husk this time off the ground
 
 
 func decide(g: Sim) -> Dictionary:
 	var p := g.iris
 	# nothing to press while she is down, kneeling, or being walked to where she kneels
-	if g.done or g.led or p.state == "dead" or p.state == "pickup" or p.state == "take":
+	if g.done or g.led or p.state == "dead" or p.state == "pickup" or p.state == "take" or p.state == "sit" or p.state == "sob":
 		return {}
+	if p.on_ground:
+		dashed = false
+		juggled = 0
+	if not p.on_ground or (absf(p.vx) < 0.01 and p.state == "free"):
+		slid = false
 	var out := {}
 	# once she has the red, she wears it
 	if g.has_red and p.stance != "red":
 		out["red"] = true
 
-	# a bolt about to reach her: face where it came from and turn it back
+	# a clean parry has just landed: answer it, the lunge before the axe and the crush after
+	if p.state == "free" and p.free > 0:
+		out["heavy" if g.has_axe and p.on_ground else "light"] = true
+		return out
+
+	# a bolt about to reach her: slide under it running at the first engine, else face it and turn it back
 	for b: Sim.Bolt in g.bolts:
 		if b.turned or (p.x - b.x) * b.vx <= 0.0 or b.y < p.y - 42.0 or b.y > p.y - 2.0:
 			continue
-		if absf(b.x - p.x) / absf(b.vx) <= 7.0:
-			var toward := -int(signf(b.vx))
+		var toward := -int(signf(b.vx))
+		var eta := absf(b.x - p.x) / absf(b.vx)
+		if b.from_x < 2100.0 and p.on_ground and p.state == "free" and p.want == toward and p.dodge_cooldown == 0 \
+				and eta <= 12.0 and eta >= 3.0:
+			out["right" if toward > 0 else "left"] = true
+			out["dodge"] = true
+			return out
+		if p.state == "slide" and p.t < 14:
+			return out  # it is going over her
+		if eta <= 7.0:
 			if p.state == "free":
 				if p.facing != toward:
 					out["right" if toward > 0 else "left"] = true
@@ -31,9 +55,26 @@ func decide(g: Sim) -> Dictionary:
 					out["parry"] = true
 			return out
 
-	# the nearest thing that can hurt her, if it is close and on her level
+	var foe := _nearest(g, 1e9, true)
+	if foe == null:
+		_travel(g, out)
+	elif foe.kind == "beast":
+		_fight_beast(g, foe, out)
+	elif foe.kind == "bearer":
+		_fight_bearer(g, foe, out)
+	elif foe.kind == "husk":
+		_fight_husk(g, foe, out)
+	else:
+		_fight(g, foe, out)
+	return out
+
+
+## The nearest thing that can hurt her, if it is close and on her level (a lifted husk up to 60 px
+## above her counts: she means to follow it up). sight: only as near as it would fight it.
+func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
+	var p := g.iris
 	var foe: Sim.Foe = null
-	var best := 1e9
+	var best := within
 	for f: Sim.Foe in g.foes:
 		if f.state == "dead" or f.state == "gone":
 			continue
@@ -53,31 +94,28 @@ func decide(g: Sim) -> Dictionary:
 		if f.kind == "thrower" and (p.x - f.x) * f.facing < 0.0:
 			continue
 		var d := absf(f.x - p.x)
-		if d < float(SIGHT[f.kind]) and d < best and absf(f.y - p.y) < 34.0:
+		# a husk she has thrown up, or that lies where it fell under her, is still hers to follow
+		var level := absf(f.y - p.y) < 34.0 or ((f.state == "launched" or f.state == "downed") and absf(f.y - p.y) < 70.0)
+		if (not sight or d < float(SIGHT[f.kind])) and d < best and level:
 			best = d
 			foe = f
-	if foe == null:
-		_travel(g, out)
-	elif foe.kind == "beast":
-		_fight_beast(g, foe, out)
-	elif foe.kind == "bearer":
-		_fight_bearer(g, foe, out)
-	else:
-		_fight(g, foe, out)
-	return out
+	return foe
 
 
 ## Whether something solid stands between two places whose top is more than 12 px above `top`
-## (the higher of the two): the same test as a blade's in Sim._in_reach.
+## (the higher of the two): the same test as a blade's in Sim._wall_between.
 func _wall_between(g: Sim, a: float, b: float, top: float) -> bool:
-	for s: Rect2 in g.solids:
-		if s.position.x >= minf(a, b) and s.end.x <= maxf(a, b) and s.position.y < top - 12.0:
+	for i in g.solids.size():
+		var s: Rect2 = g.solids[i]
+		if not g.hanging[i] and s.position.x >= minf(a, b) and s.end.x <= maxf(a, b) and s.position.y < top - 12.0:
 			return true
 	return false
 
 
-## Walk one way, getting over whatever is in it: jump at walls and pit edges, kick up walls she
-## catches, and use the second jump if a pit is opening under her.
+## Walk one way, getting over whatever is in it: jump at walls and pit edges, take the second jump
+## early at a wall one jump does not clear (two quick jumps come up just short of the tall walls,
+## and the vault takes her the rest of the way), kick up walls she catches, dash at the top of the
+## jump over a pit, and keep the second jump for a fall short.
 func _go(g: Sim, dir: int, out: Dictionary) -> void:
 	var p := g.iris
 	out["right" if dir > 0 else "left"] = true
@@ -90,10 +128,25 @@ func _go(g: Sim, dir: int, out: Dictionary) -> void:
 			var edge: float = pit[0] if dir > 0 else pit[1]
 			if (edge - p.x) * dir > 0.0 and (edge - p.x) * dir < 4.0:
 				out["jump"] = true
-	elif p.vy > 1.0 and p.jumps > 0 and p.y > g.ground - 30.0:
+	elif p.wall == dir and p.jumps == 1 and p.vy < 0.0 and p.vy >= -3.25 and p.state == "free":
+		out["jump"] = true  # nine frames into the first jump, still rising
+	else:
+		var over_pit := false
 		for pit: Array in g.pits:
 			if p.x > pit[0] - 4.0 and p.x < pit[1] + 4.0:
-				out["jump"] = true
+				over_pit = true
+		if over_pit and not dashed and p.dash_ready and p.state == "free" and p.vy > -0.5 and p.y < g.ground - 20.0:
+			out["dodge"] = true  # forward, the way it holds: it never dashes back
+			dashed = true
+		elif over_pit and p.vy > 1.0 and p.jumps > 0 and p.y > g.ground - 30.0:
+			out["jump"] = true
+	if g.stage == "gray" and g.village != "over":
+		# on the village roofs she goes as Sable showed her: a leap from each roof's edge, and the
+		# second jump when a wall stops her in the air
+		if p.on_ground and p.y < g.ground - 1.0 and g.floor_at(p.x + dir * 6.0, p.y) > p.y + 4.0:
+			out["jump"] = true
+		elif not p.on_ground and p.cling == 0 and p.wall == dir and p.jumps > 0 and p.kick == 0:
+			out["jump"] = true
 
 
 ## Close with it and cut it down; a landed cut flows straight into the axe.
@@ -125,22 +178,159 @@ func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 		out["parry"] = true
 
 
-## Sable, the husks, the bell keeper, and the bolt throwers (whose bolts are dealt with above).
+func _eta(foe: Sim.Foe) -> float:
+	var s := foe.spec
+	if foe.state == "windup":
+		return float(s.windup) - foe.t
+	if foe.state == "again":
+		return float(s.again) - foe.t
+	if foe.state == "strike":
+		return 0.0
+	return 999.0
+
+
+## Sable, the bell keeper, and the bolt throwers (whose bolts are dealt with above).
 func _fight(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 	var p := g.iris
-	var s := foe.spec
 	var dist := absf(foe.x - p.x)
-	var eta := 999.0
-	if foe.state == "windup":
-		eta = float(s.windup) - foe.t
-	elif foe.state == "again":
-		eta = float(s.again) - foe.t
-	elif foe.state == "strike":
-		eta = 0.0
-	if eta < 999.0 and dist < float(s.reach) + 10.0:
+	var eta := _eta(foe)
+	if eta < 999.0 and dist < float(foe.spec.reach) + 10.0:
 		_answer(g, foe, eta, out)
 	else:
 		_press(g, foe, out)
+
+
+## A husk. Before the axe it is lifted with the rising cut, cut three times in the air, and bounced
+## on; in the ruins the first is met with a slide and a cut at its feet, and one with no ledge over
+## it is lifted, cut and chopped down.
+func _fight_husk(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var dist := absf(foe.x - p.x)
+	var toward := 1 if foe.x >= p.x else -1
+	if foe.state == "launched" or (not p.on_ground and p.air_cuts > 0) or (p.state == "rising" and p.landed_hit and foe.state == "launched"):
+		_juggle(g, foe, out)
+		return
+	var in_ruins: bool = g.has_axe and g.stage == "gray"
+	# In the ruins a husk with no ledge over it is lifted and chopped down. A parry there would be
+	# answered with the crush, which ends a husk outright, so it is met as the field teaches: hop
+	# back as its arm goes up, and step in while it recovers.
+	var to_lift: bool = in_ruins and not _ledge_over(g, foe.x)
+	var eta := _eta(foe)
+	if to_lift and foe.state == "windup" and dist < float(foe.spec.reach) + 16.0:
+		if p.state == "free" and p.on_ground and foe.t >= 8 and p.dodge_cooldown == 0:
+			out["dodge"] = true
+		elif p.state == "free" and foe.t < 8 and p.facing != toward:
+			out["right" if toward > 0 else "left"] = true
+		return
+	if eta < 999.0 and dist < float(foe.spec.reach) + 10.0:
+		_answer(g, foe, eta, out)
+		return
+	if not p.on_ground or foe.state == "downed":
+		_press(g, foe, out)
+		return
+	if p.state == "riposte" or p.state == "rising":
+		return  # the lunge or the rising cut runs out: a J now would only chain more cuts on
+	var ahead := (foe.x - p.x) * p.facing
+	var arm_back := foe.state == "windup" or foe.state == "strike"
+	if in_ruins and p.state == "free" and p.facing == toward and ahead > 50.0 and ahead < 120.0 and not arm_back \
+			and p.dodge_cooldown == 0 and _open_floor(g, p.x, foe.x):
+		out["right" if toward > 0 else "left"] = true
+		out["dodge"] = true
+		return
+	if p.state == "slide":
+		if in_ruins:
+			out["light"] = true  # the cut at its feet
+		return
+	# it can be lifted only if its arm will not go back before the cut lands
+	var startup := int(Sim.RISING.startup)
+	var calm: bool = foe.state == "idle" or foe.state == "stagger" \
+		or (foe.state == "approach" and foe.t + startup < int(foe.spec.rest)) \
+		or (foe.state == "recover" and foe.t + startup < int(foe.spec.recovery)) \
+		or (foe.state == "hit" and foe.t + startup < int(foe.spec.hit_stun))
+	var liftable: bool = foe.poise == 0 and calm
+	if liftable and p.state == "free" and p.facing == toward and ahead > -4.0 and ahead < 30.0 \
+			and (not g.has_axe or to_lift):
+		out["up"] = true
+		out["light"] = true
+		return
+	_press(g, foe, out)
+
+
+## A husk thrown up: jump after it (straight out of the rising cut that landed), cut it three times
+## as it hangs there, then come down on it with the plunge (or, with the axe, the chop). Before the
+## axe, when one more cut would end it, the plunge ends it instead.
+func _juggle(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var toward := 1 if foe.x >= p.x else -1
+	if p.on_ground:
+		if p.state == "rising" and p.landed_hit:
+			out["jump"] = true  # it comes out on the cut's first recovery frame
+		elif p.state == "free":
+			if absf(foe.x - p.x) > 40.0:
+				out["right" if toward > 0 else "left"] = true
+			else:
+				if p.facing != toward and absf(foe.x - p.x) > 4.0:
+					out["right" if toward > 0 else "left"] = true
+				out["jump"] = true
+		return
+	var reach := (foe.x - p.x) * p.facing
+	# the cut to come, and whether it would leave the husk standing for the plunge
+	var next := p.combo + 1 if (p.state == "light" or p.chain > 0) else 0
+	var next_damage: int = Sim.AIR_LIGHT[mini(next, 2)].damage
+	var finish: bool = not g.has_axe and foe.hp <= next_damage
+	if p.state == "light" and p.aloft:
+		# the next cut of the chain once this one has landed, or after the third the chop
+		if p.air_cuts < 3 and not finish:
+			out["light"] = p.landed_hit and reach > -6.0 and reach < 28.0 and absf(foe.y - p.y) < 30.0
+		elif g.has_axe:
+			out["heavy"] = true
+		return
+	if p.state != "free":
+		return
+	if p.air_cuts < 3 and not finish:
+		if reach > -6.0 and reach < 28.0 and absf(foe.y - p.y) < 30.0:
+			out["light"] = true
+		elif absf(foe.x - p.x) > 4.0:
+			out["right" if toward > 0 else "left"] = true
+		return
+	if g.has_axe:
+		out["heavy"] = true  # the chop slams it down and ends the string
+		return
+	# over it, and down on it: the second jump first if the cuts have brought her down low
+	if absf(foe.x - p.x) > 6.0:
+		out["right" if toward > 0 else "left"] = true
+	if p.jumps > 0 and foe.y - p.y < 30.0:
+		out["jump"] = true
+	elif absf(foe.x - p.x) <= 8.0 and foe.y > p.y + 4.0:
+		out["down"] = true
+		out["light"] = true
+
+
+## Whether there is plain ground between two places: no pit, no wall, no change of floor.
+func _open_floor(g: Sim, a: float, b: float) -> bool:
+	var lo := minf(a, b)
+	var hi := maxf(a, b)
+	for pit: Array in g.pits:
+		if pit[1] > lo and pit[0] < hi:
+			return false
+	var y := g.iris.y
+	var x := lo
+	while x <= hi:
+		if absf(g.floor_at(x, y) - y) > 0.5:
+			return false
+		x += 4.0
+	return not _wall_between(g, a, b, y + 13.0)
+
+
+## Whether a ledge hangs 56 to 71 px over the floor near x: one she would vault onto, chasing a
+## husk she had lifted.
+func _ledge_over(g: Sim, x: float) -> bool:
+	var fl := g.stand_y(x)
+	for f: Rect2 in g.platforms:
+		var up := fl - f.position.y
+		if x > f.position.x - 40.0 and x < f.end.x + 40.0 and up >= 56.0 and up <= 71.0:
+			return true
+	return false
 
 
 func _fight_beast(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
@@ -205,6 +395,10 @@ func _travel(g: Sim, out: Dictionary) -> void:
 			target -= g.axe_dir * 2.0 * STEP
 	elif g.spark_live:
 		target = g.spark_x
+	elif g.stage == "gray" and g.village == "race":
+		target = g.seat_x()  # up the bell tower, to sit beside Sable
+	elif g.stage == "home":
+		target = g.home_x  # the red cloth, now tied on the tower; she stops a little short of it
 	elif g.stage == "red":
 		target = g.exit_x + 4.0
 		if g.bearer.state == "dead" and not g.has_red:
@@ -231,3 +425,31 @@ func _travel(g: Sim, out: Dictionary) -> void:
 					out["light"] = true
 			return
 	_go(g, dir, out)
+	# a slide on a clear run: once a stretch, at speed, with nothing near to fight and nothing ahead
+	if not slid and p.state == "free" and p.on_ground and p.facing == dir and p.momentum >= 0.5 \
+			and p.dodge_cooldown == 0 and not out.has("jump") and absf(target - p.x) > 100.0 \
+			and _nearest(g, 160.0, false) == null and _clear_ahead(g, dir, 100.0):
+		out["dodge"] = true
+		slid = true
+
+
+## Whether the next `span` px her way are plain running: no pit's lip, wall, edge, locked edge or end
+## of the stage.
+func _clear_ahead(g: Sim, dir: int, span: float) -> bool:
+	var p := g.iris
+	var to := p.x + dir * span
+	if to < Sim.HALF + 2.0 or to > g.width - Sim.HALF - 2.0:
+		return false
+	if g.locked.x >= 0.0 and (to < g.locked.x or to > g.locked.y):
+		return false
+	var d := 0.0
+	while d <= span:
+		if absf(g.floor_at(p.x + dir * d, p.y) - p.y) > 0.5:
+			return false
+		d += 4.0
+	for s: Rect2 in g.solids:
+		var lo := minf(p.x, to) - Sim.HALF
+		var hi := maxf(p.x, to) + Sim.HALF
+		if s.end.x > lo and s.position.x < hi and p.y > s.position.y + 0.01 and p.y - Sim.TALL < s.end.y:
+			return false
+	return true

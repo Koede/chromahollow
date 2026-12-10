@@ -18,13 +18,18 @@ Updated 2026-12-09. The design doc is `Chroma_Hollow_GDD.pdf`; your art picks ar
 | Sound for now | Placeholder bell and hit sounds and a short training tune, made by Claude |
 | Health and death | Five hits. Every third clean parry gives one back. If you fall, you return to the last lantern you lit and lose nothing |
 | Getting to know Sable | The village is longer and opens with Iris and Sable together: a rooftop race where Sable does each move first and waits at the hard spots, then a quiet moment side by side on the bell tower roof, looking at the moon. Sable then fights the field husks beside her, and they walk on to the yard for training (2026-12-09) |
-| The Red Kingdom's look | Monochrome red, as Gray Hollow is monochrome gray: ground, sky and backdrops in a ramp from near-black blood to pale rose; beasts, engines and the bearer in dark ink; Iris stays gray, the only gray thing there (2026-12-09) |
+| The Red Kingdom's look | Monochrome red, as Gray Hollow is monochrome gray, with no gray anywhere in it except Iris: ground, sky, backdrops, foreground, beasts, engines and every figure but Iris are all in a ramp from near-black blood to pale rose; Iris stays gray, lit by the red environment with a red sheen, with red accents (war banners, red hints on the war beasts, red cloth and stains) before the boss. The banner bearer is fully red, the brightest and most saturated red in the world, as the thief of it all (settled by the user 2026-12-09: Iris gray with red sheen, everything else painted red) |
 | Taking the red | Liberating the red restores it to the base kingdom. The Red Kingdom itself stays red, and the old blood still shows across the field (2026-12-09) |
-| Red comes home | After the Red Kingdom, a short walk home into Gray Hollow, which has red accents back: roofs and doors, cloth and flags (washing, the bell rope, a torn flag on the tower), small flowers and berries on the last tree, and a red cloth tied where Sable fell in the yard (2026-12-09) |
+| Red comes home | After the Red Kingdom, a short walk home into Gray Hollow, which has red accents back: roofs and doors, cloth and flags (washing, the bell rope, a torn flag on the tower), small flowers and berries on the last tree, and a red cloth tied on the bell tower, where she once sat with Sable (2026-12-09; moved from the yard on 2026-12-09 so the walk actually passes the village's own roofs and the tower, not only the ruined cottages added near the yard) |
+| The drained bearer and its cloth | Baked at the same lightness as their red, which runs lighter than the ramp's near-black: kept as an exception to "no gray except Iris", not matched down to near-black, since the body would read as a flat silhouette if it were (2026-12-09) |
 | More fluid combat and movement | New moves: the dodge-slide (Shift while running: low, keeps speed, under blows and gaps, jump out at full speed), one air dash per jump in 8 directions (refreshed by landing, a wall or a parry in the air), a ledge vault, and momentum (running builds speed that jumps, slides and kicks keep). Combat: up + J a rising launcher cut, down + J in the air a plunging pogo cut, the sword chain in the air with a heavy downward axe chop to end it, a riposte after a clean parry (J a lunge through the foe, K a crushing axe counter), and attacks out of a slide or dash (J a sweeping cut, K a spinning axe swing). Cancels stay tight: only what is there now plus jump and hop out of a landed sword cut (2026-12-09) |
 | Up and jump keys | W and S (and the arrows) aim up and down for the new moves; only Space jumps (2026-12-09) |
 | The last war beast | The way out past the gate stays shut until the last beast is down (2026-12-09) |
 | Follow-up blows | Once worn down, the bell keeper always swings twice and the banner bearer always sweeps the cloth after a thrust, parried or not (2026-12-09) |
+| Mouse | Left click strikes with the sword (J), right click is the parry (L) (2026-12-09; in the stable build) |
+| Sword hold | The sword is held more sharply, pointed up a little from where it hung, in idle and run (2026-12-09; baked once the moves round is in) |
+| Held guard | Holding the parry key past the parry window turns it into a guard: ordinary blows are blocked (a small shove, no counter, slower movement); it never parries, and does not stop cloth or red blows. A tap is still the parry (2026-12-09) |
+| Sable's death scene | When red takes Sable, Iris tries to parry, then kneels where Sable fell and sobs, silently, head bowed, shoulders shaking (about 6 to 8 seconds, no words, no music), before getting up and silently lifting the axe (2026-12-09) |
 | Companion | Not in Gray Hollow. After Sable, Iris is completely alone until the red world |
 
 ## Red
@@ -34,9 +39,9 @@ Decided: red is blood, devastation and anger. The design doc still describes fir
 - **World:** an endless battlefield, where the fighting never stopped. It hints at the war over color, which the doc saves for the ending, and never names it.
 - **Layout:** a march to the front, through trenches and siege lines to the boss, with sealed side paths to reopen later.
 - **Enemies:** war beasts and broken siege engines. Fewer, larger foes.
-- **Boss:** the banner bearer, still carrying the war's banner, the only red left. You parry the pole and dodge the sweeping cloth. The banner can move with the same cloth motion as the scarf.
+- **Boss:** the banner bearer, still carrying the war's banner, the one pale thing on a red field. You parry the pole and dodge the sweeping cloth. The banner can move with the same cloth motion as the scarf.
 - **Survivor:** the beast keeper, who raised the war beasts and has to live with what they became. Later settles in the hub.
-- **When red returns:** the old blood. Every old wound on the field shows again, so winning feels heavy.
+- **When red returns:** the old blood. Every old wound on the field shows again, so winning feels heavy. The kingdom itself is red throughout (a ramp of reds) and stays red; after the Red Kingdom comes a short walk home.
 - **Red parry:** the attacker is left bleeding, losing health over time.
 - **Boss power:** a slash that opens sealed paths.
 
@@ -72,7 +77,7 @@ The order and the training rules are decided. Other details are suggestions unti
 
 ## Built (2026-12-08, revised 2026-12-09)
 
-Gray Hollow and the Red Kingdom are both in the Godot project, played one after the other. See `README.md` for how to run them.
+Gray Hollow, the Red Kingdom and the short walk home are in the Godot project, played one after the other. See `README.md` for how to run them.
 
 Every blow that can be parried has the same cue: a glint on the weapon, or the bell's toll, 23 frames (0.38 s) before it lands. The shield is up for 14 frames, so a press 10 to 23 frames after any cue parries. Sable, the husks, the bell keeper, a war beast's toss and the bearer's pole all keep to it.
 
@@ -80,12 +85,12 @@ Every blow that can be parried has the same cue: a glint on the weapon, or the b
 
 | Beat | In the game |
 |---|---|
-| Rooftops | Two houses, a chimney, the bell tower (which needs the wall-cling), a tall house against the tower and one more roof down the far side. The belfry is empty: a bare yoke and a frayed rope |
-| Field | Two husks, the second lantern. A cut makes a husk flinch, at most once every 1.2 s, and never once its arm is back or while it reels; otherwise it comes on. Its knife glints before the blow, on the same beat as Sable's axe |
-| Sable's yard | Training with music. Sable turns her cuts aside with the haft (that is how the parry is shown), and swings the same axe swing Iris will use; the edge glints before the blow. A hit knocks her down and costs nothing. Nothing is written in the yard: only if Sable has put her down twice and the shield has never gone up does the shield's key show over her head, faint while the axe rises and bright when it glints |
-| The red flash | 0.8 s after the third parry the music stops; 1 s later the flash, a slash. She throws up her shield and there is nothing to turn aside. Sable dissolves in red and the axe drops where they stood, its head pointing away from her. When the quiet has passed she goes to its haft, kneels, lifts it and slings it on her back |
+| Village | Longer now (3070 px wide): a lake and a jetty at the far left (scenery only), five roofs and the bell tower (which needs the wall-cling), the belfry empty with a bare yoke and a frayed rope. Sable begins beside her and runs the roofs ahead with his own jumps, waits past each hard spot looking back until Iris has made it, and sits with her on the tower facing the moon (Iris state `sit`, 420 frames, no input) while the game's name fades in and out over the moon (the stable `tower-title` branch's work). A key is never shown here |
+| Field | Two husks, which Sable fights beside her (every blow turned with the haft, cuts with the axe, never below `MATE_FLOOR`, so Iris finishes each husk); then they walk on to the yard together. Also, the second lantern. A cut makes a husk flinch, at most once every 1.2 s, and never once its arm is back or while it reels; otherwise it comes on. Its knife glints before the blow, on the same beat as Sable's axe |
+| Sable's yard | It opens with his arm held out across her way, a step back and the axe drawn (training `intro`). Then training with music. Sable turns her cuts aside with the haft (that is how the parry is shown), and swings the same axe swing Iris will use; the edge glints before the blow. A hit knocks her down and costs nothing. Nothing is written in the yard: only if Sable has put her down twice and the shield has never gone up does the shield's key show over her head, faint while the axe rises and bright when it glints |
+| The red flash | 0.8 s after the third parry the music stops; 1 s later the flash, a slash. She throws up her shield and there is nothing to turn aside. Sable dissolves in red and the axe drops where they stood, its head pointing away from her. Iris kneels where she stands and sobs (state `sob`, about 6 to 8 s, silent, no music), then goes to its haft and kneels. She takes it, rises with it and keeps it in her hands for 2.6 s, still and silent: she looks at the blade, then bows her head to the haft, with two slow breaths. Then she slings it back over her shoulder onto her back and has 1.1 s to straighten, head up, in the stance she plays in. Nothing pressed counts until then (5.7 s from the kneel); after it the way on is hers |
 | Ruins | A pit, a broken wall, ledges, three husks. Two cuts and the axe end a husk, also straight after a parry; the axe needs no reach-back after a landed cut or a parry |
-| Broken court | The bell keeper: 24 health, each blow costs two (the second of a pair one). The bell tolls before it lands, and a ring spreads from the bell for that long. Sword and axe glance off the bell unless a parry has it reeling. Half down, the bell is drawn split, dust falls from it, and it comes down twice on anyone who does not parry the first |
+| Broken court | The bell keeper: 36 health, each blow costs two (the second of a pair one). The bell tolls before it lands, and a ring spreads from the bell for that long. Sword and axe glance off the bell unless a parry has it reeling. Half down, the bell is drawn split, dust falls from it, and it comes down twice on anyone who does not parry the first |
 | Last tree | One red drop, the only color on the screen. It rises in front of her, everything else fades, and it goes on ahead. Her eye stays gray |
 
 ### The Red Kingdom
@@ -96,14 +101,41 @@ Every blow that can be parried has the same cue: a glint on the weapon, or the b
 | First beast | A war beast: 12 health. It rakes the ground for 0.9 s with its head on her; if she slips past at the last moment it wheels round and rakes again, and if she is under its head it tosses instead. Then it charges. Parry the horns, leap it, or let it run into a wall. Close up its horns glint and it tosses its head |
 | Trenches | Raised banks with trenches between, a second beast, a kennel door bound shut. A beast will not charge the wall under someone standing above it: it trots off until she comes down |
 | Siege line | Two bolt throwers, each a husk at a winch on a wrecked cart. A bolt costs a hit; a parried bolt flies back, and two of those wreck the engine |
-| Tower | A watch tower to wall-kick over; from its top the banner shows far off on the skyline, a red pennant, the only color there is. Then a pit and a third beast |
-| The front | The banner bearer: 44 health, the only red in the world. The camera rises for this fight so the whole banner stays in the picture. A thrust of the pole, whose head glints red before it (parry it), and a sweep of the cloth, warned by a pale line running along the ground under the bearer (it cannot be parried: jump it). It goes thrust, thrust, sweep. Blades glance off it except while it reels from a parry, plants its pole, or draws back after a blow, and it keeps its front to her as it winds up. Half down, it drives the pole into the ground, and from then on every thrust she does not parry is followed by the cloth |
-| The red returns | The bearer falls and the banner stands. She goes to it, is brought round to the far side of the pole, clear of the body, and kneels facing it, as she did for the axe. The red leaves the cloth as drops of blood that cross to her eye; her eye turns red as the first arrive, and the cloth is left gray. Her scarf has its first stripe |
-| The old blood | Blood shows on the ground she fought across, spreading out from the banner over the whole field |
+| Tower | A watch tower to wall-kick over; from its top the banner shows far off on the skyline, the banner in its own red against the red sky, the red bearer at its foot and three others in council that turn and walk off after a while. Then a pit and a third beast |
+| The front | The banner bearer: 76 health, wholly red. The camera rises for this fight so the whole banner stays in the picture. A thrust of the pole, whose head glints red before it (parry it), and a sweep of the cloth, warned by a pale line running along the ground under the bearer (it cannot be parried: jump it). It goes thrust, thrust, sweep. Blades glance off it except while it reels from a parry, plants its pole, or draws back after a blow, and it keeps its front to her as it winds up. Half down, it drives the pole into the ground, and from then on every thrust is followed by the cloth, parried or not: a parry puts it in a shorter stagger (34 frames instead of 70) and the cloth comes out of that, with its warning line the usual 23 frames ahead |
+| The red returns | The bearer falls and the banner stands. She goes to it, is brought round to the far side of the pole, clear of the body, and kneels facing it, as she did for the axe. The red leaves the cloth as drops of blood (pale spark, red heart, ink rim) that cross to her eye; her eye turns red as the first arrive, and the body and the cloth are left gray. Her scarf has its first stripe. The kingdom itself stays red |
+| The old blood | Spreading out from the banner over the whole field: ground soaked dark with wet-bright rims, the dead where they fell (soldiers, war beasts, spears standing in the ground), blood running down every bank, palisade, tower and standard, hands on the timber, drag marks, the most of it at the front |
 | The slash | In red, the third cut of the chain opens what is sealed: the gate out of the front, and the kennel back in the trenches (cut at from the trench floor in front of its door), which has only small face plates on pegs inside |
-| Past the gate | One last beast that would not wake until the red came back. Its blows are red. The beast keeper watches it fall: "I TAUGHT HER THAT." |
+| Past the gate | One last beast that would not wake until the red came back. Its blows are red. The way out stays shut until it is down (nothing is shown if it is not: the exit just does not fire). The beast keeper watches it fall: "I TAUGHT HER THAT." Then the dark and the kingdom's name, and the way home |
+
+### The walk home
+
+| Beat | In the game |
+|---|---|
+| Look | Gray Hollow's own level, with nobody in it and its title ("GRAY HOLLOW", the stage's own name) again. Everything is gray except small red accents: roofs and doors, the bell tower's frayed rope and a torn flag on its peak, washing across the lanes between houses, small flowers along the grass, berries on the last tree, and three small ruined cottages (mended: gray walls, red roof and door) tucked under the old plank ledges near the yard, painted only on this walk. They are an overlay baked from `level.json`'s geometry (`bake-home.js`), so a longer village needs a re-bake and no other change |
+| Walk | She starts where the spark was, the far right end of Gray Hollow (at `level.spark`) with the axe, the red eye and the scarf stripe, and walks left the whole way: past the yard and the court, then up through the village's own houses and the bell tower, wall-clinging it the same way the village once taught her to. One lantern (the court's), no foes, nobody can hurt her; the pit still costs one hit |
+| End | She stops on the bell tower, beside a red cloth now tied there, where she once sat with Sable (`mate_seat()`, the race's own seat position, not `level.sable`). The cloth moves in the wind. Nothing is said for about 7 s, then the dark and the last card: "RED HAS COME BACK", begin again |
 
 Also in: five health marks with the three-parry mend counter under them, lanterns as return points (each lights as she passes it), the eye as stance readout (gray, black with the axe out, white behind the shield, red), a pause card that lists what she can do so far, controller buttons with the right stick's up-flick for red and its click for gray, F2 (or the left bumper on the pause card) to mark red blows with a shape, a plate behind the stage titles, shadows that stop at the edge of what they lie on, and a parry that holds the picture on the blow meeting the shield.
+
+### Moves (built 2026-12-09)
+
+Movement: a slide (Shift or ; with a direction: low, passes under a bolt, jump out of it at full speed), an air dash in eight directions (refreshed by landing, a wall, a vault or a parry in the air), a ledge vault, and momentum that builds while she runs. Combat: a rising cut (up + J) that lifts husks, a plunging cut (down + J in the air) that bounces off what it hits and gives the air jump back, the sword chain in the air with an axe chop to end it, a riposte after a clean parry (J a lunge through the foe, K a crushing axe), and a sweeping cut or a spinning axe out of a slide or dash. Cancels stay tight. Left click strikes and right click parries. The sword is held more sharply, pointed up a little. The boss fights are longer (bell keeper 36 health, banner bearer 76) so the riposte and air string do not shorten the parry lessons.
+
+**Guesses in the moves:** the hop still cuts short a missed cut and comes out of the axe's recovery; a pogo foe is bounced twice per time off the ground, and only the first harms; no move forces her down over a pit; a held-back air dash keeps her facing; the riposte homes across the bearer's full thrust reach; only husks are lifted; only the bearer's thrust is high enough to slide under; the slide nets no more ground than running; running does not build speed, and loses it, while an awake war beast has her in sight (so walking or running past one is no answer); the keeper's and bearer's health.
+
+## Merge of the six session branches (2026-12-09)
+
+village-sable, red-home, red-boss, cloth-flow, tower-title and axe-hold are merged into one build. Where two branches made contradictory choices, the Decided table won:
+
+- The banner bearer: red-home painted it pale rose in the ramp, red-boss fully red. The table says fully red, the brightest and most saturated red, so red-boss's bearer stands, and red-home's pale rose banner (and the pale far banner) is dropped. The far banner is the bearer's own red with a dark rim, under red-boss's council.
+- The bearer's and keeper's health: red-home kept the old numbers (44, 24), the moves build re-tuned them (76, 36) so a string of blows in one reel still needs the right parries. The moves build's numbers stand, with red-home's `owed` second blow added.
+- The cloth the red leaves: the bearer's body goes gray and the cloth near-black (red-boss), not a dull rose cloth (red-home).
+- The walk home's red accents sit on the longer village, since it reads positions from `level.json`.
+- The moves' tests assumed the old field (flat, 600 to 1080). The village has houses there now, so they run on `flat()`, a cleared copy, and use the village's wall and tower indices.
+- The walk home used to stop in the yard, well short of the village, so the roofs and the tower's rope and flag were never seen there; only the ruined cottages added near the yard stood in for them. Fixed 2026-12-09: the stop (`home_x`) moved to the tower seat, so the walk actually climbs through the village on the way. `bake-home.js`'s own cloth tie-point (still in the yard, on a fence post) needs to move to match, which is the art side of this same fix.
+
+Left over: the `sit` and `sob` clips keep their own baked scarf (they are slack on purpose), every other Iris clip has the game's scarf. (Fixed 2026-12-09: Iris's afterimages (dash, riposte, crush) in the Red Kingdom now get the same red sheen her own figure does, via an `amount`/`sheen` uniform added to `TRAIL_SHADER`.)
 
 ## How the choices were met, and what was guessed
 
@@ -122,10 +154,12 @@ Your decisions are built as written. Everything below is something I had to choo
 - White only deflects. The design doc's "shield slash" does not strike anything yet.
 - A blow or a hop backward never carries her over a pit's lip she was beside, and a foe beside a pit comes close enough to the lip to reach anyone standing there.
 - When she is near the axe, or near the fallen banner, the game walks her the last steps and turns her before she kneels, so the picture comes out right.
+- The axe pickup is the one place the game stops for her, on your word ("hold it longingly, solemnly, then put it on her back and regain her composure, then you take back over"). The lengths are mine: kneel 0.67 s, rise 0.73 s, the held moment 2.6 s, the sling 0.57 s, composure 1.1 s. They are the `PICKUP_*` constants in `sim.gd`, and the baked clip `iris_lift` is stretched to fit them, so the picture and the rules cannot drift. The music and wind stay off all through it (the wind returns as control does), and her eye is black only while the axe is in her hands.
 - In the Red Kingdom: the bolt thrower is my reading of "broken siege engines". Taking the red by kneeling at the banner, the slash being the third cut of the chain, the last beast waking only once red is back, and the bearer's two attacks and its second half are all mine. So is a beast backing off from anyone standing above it.
 - On the keyboard U again returns to gray (your scheme gives the keys no way back to gray), and red is put on for her when she takes it.
 - A parry made in red leaves the attacker bleeding, whatever color its blow was, and a bolt turned back in red leaves its engine bleeding.
-- The bell keeper's second swing only happens if the first is not parried, and the same holds for the cloth after the bearer's thrust, so a player who parries everything never sees either.
+- A parry does not cancel the follow-up of a worn-down keeper or a planted bearer. A parried foe is in stagger, so the follow-up comes out of a shortened stagger (spec `owed`: 40 frames for the keeper against 80, 34 for the bearer against 70) with its whole wind-up and its cue 23 frames before the blow. She has the free window and about half a stagger to punish, then must answer the second blow too. The keeper's second blow still costs one.
+- The exit waits for the last war beast (the one that wakes with the red). I show nothing for it: the exit simply does not fire until it is dead.
 - Standing right at the bearer's feet is out of the cloth's reach (she must still answer every thrust there).
 
 **Looks**
@@ -133,10 +167,13 @@ Your decisions are built as written. Everything below is something I had to choo
 - Iris and Sable are your guide build, drawn by the guide's own renderer, each baked twice so the light stays on the side it comes from.
 - Husks and the bell keeper are ink silhouettes with one pale eye; the keeper carries a pale bell with a wedge out of its rim, drawn split once it is half down. Not picked from options.
 - War beasts, the bolt thrower, the banner bearer and the beast keeper are first designs, in the same ink. The banner uses the scarf's cloth motion, as you asked.
-- The backdrops are painted in layers for the game. Under your High Contrast palette the guide's Pale Moon scene came out almost solid black, so distance is shown by haze and the walls she passes are gray. A strip of stones and grass passes in front of the figures along the bottom edge. The Red Kingdom has no red in it at all until the banner.
-- The look of the cues is mine: a pale glint with an ink rim on the weapon (red when the blow is red), a ring from the bell, a pale line along the ground before the cloth, and the triangle F2 adds.
+- Iris's scarf is simulated in the game as she moves (`godot/scarf.gd`), so it answers her jump: streaming back as she rises, arching at the top, pulled up over her head in a fast fall, whipped down on landing, kicked again by the second jump (the knees come in then). Her cloak is baked with a soft, lagging hem. Nothing in the rules or timings changed.
+- The backdrops are painted in layers for the game. Under your High Contrast palette the guide's Pale Moon scene came out almost solid black, so distance is shown by haze and the walls she passes are gray. A strip of stones and grass passes in front of the figures along the bottom edge. 
+- The look of the cues is mine: a pale glint with an ink rim on the weapon (in the Red Kingdom always a pale rose core inside a double rim of the darkest blood, red blows included, as the F2 triangle tells them apart), a ring from the bell, a pale line along the ground before the cloth (rimmed above and below with ink in the Red Kingdom), and the triangle F2 adds.
+- The Red Kingdom's ramp is mine: every picture there, the figures too, is repainted by lightness into one ramp of cold crimsons from near-black blood to pale rose (no orange or yellow anywhere, no glow on the sun, nothing that could be fire or heat). Iris is not: she keeps the gray sheets (`iris_`, `iris1_`) and gets a red sheen from a view shader that lives on the red-boss branch, not here. The bearer and its banner are the one saturated red; the far banner has the bearer's red with a dark rim.
+- The walk home: the stop band (within 30 px of the cloth, either side), the red of the accents (the first stripe's red, not the kingdom's blood), the choice of which post carries the cloth, 7 s of quiet and the card's wording are mine. The lantern is the last of Gray Hollow's, so a pit costs a hit and puts her back at the court; the level picture still stands posts for the other lanterns, which never light. The hand-over from the red card to the walk home fades in from black. Red rags are also tied to every lantern post and every third post of the yard fence, from when the walk stopped in the yard and the houses, far left of it, would never be seen; now that the walk reaches the village itself (2026-12-09), those yard rags are a trace of that, still true on their own (the yard really is passed) but no longer the only red the walk shows.
 - A foe that is winding up or striking is drawn in front of her, so a blow being readied is never hidden.
-- The far banner shows only once she has stood on the watch tower or passed over it, and fades as she comes down the far side, so a red speck never sits beside a fight.
+- The far banner shows only once she has stood on the watch tower or passed over it, and fades as she comes down the far side, so a pale speck never sits beside a fight.
 - Your Executioner swing keeps its poses, but its long pause is 0.6 s in the game, shorter than in the guide, so the axe stays usable in a fight.
 - Your Hop Back leaves the ground and covers 47 pixels. The forward hop's pose is mine: the guide's dodges only go back.
 - Cast shadows are one checker pattern for every figure. Your Dithered per Light pick, where each light gives its own strength, is not built.
@@ -152,13 +189,29 @@ Your decisions are built as written. Everything below is something I had to choo
 
 - Lighting from the scene: light comes from the moon or the sun, and from a lit lantern when she stands near one. That is all.
 - Sound is generated placeholder. Nobody has listened to it.
-- No person has played either stage, and no controller has been tried. A bot finishes both (about a minute each) and 115 checks pass (rules, the bot's run of each stage, and random key-mashing), but every number is a first guess.
+- No person has played any stage, and no controller has been tried. A bot finishes all three stages (about a minute and a quarter each for the first two, the walk home about fifteen seconds now that it climbs the village) and 220 checks pass (rules, the bot's run of each stage, and random key-mashing), but every number is a first guess.
 - After a parry's hold, the attacker still snaps to its rest pose.
 - The other three colors, mixing, the map between worlds, the hub, the companion.
 
+## The blue world (planning, 2026-12-09)
+
+Decided so far, from your picks. Nothing here is built yet.
+
+- **Name and theme:** the Azure Drowned Cathedral, the design doc's blue world. Blue: water physics, slow and heavy combat, freeze water into platforms, a blue parry that freezes the attacker.
+- **Story:** grief that flooded it. The blue Chromarch hoarded blue as sorrow, and the city drowned in its tears.
+- **How it plays:** water levels. Each flooded room has a tide that rises and falls on a cycle. In water she is slower and floaty and her blows are delayed. She can freeze the surface into ice platforms to cross (the blue stance), or drain a room by ringing a bell.
+- **Foes:** a mix. Mourners in veils who wail (a sound wave to parry), pallbearers carrying heavy coffins (slow, heavy slams), bell-ringers whose toll is the cue, and sea things (eels, jellyfish, crabs, anglers) in the deep water.
+- **Boss:** the weeping keeper, a towering veiled figure on the cathedral's altar who weeps the tide itself: slow overhead slams, a sweeping tide wave to jump or freeze, tears that fall in lines you read. Taking the blue drains the water.
+- **Power:** a blue parry briefly freezes the attacker (a longer stagger for her counters), and the blue stance turns water into ice platforms for a few seconds. Right stick left on a controller, I on the keyboard.
+- **Survivors:** two. The last bell-ringer, still ringing the hours for no one, and a ferryman who still rows the flooded streets.
+- **Look:** monochrome blue, as the Red Kingdom is monochrome red (everything, Iris included, in a blue ramp from near-black deep to pale foam; the weeping keeper the brightest, most saturated blue), plus moving light on the water: caustics and drifting reflections on the walls, drawn as dithered patterns, not glow.
+- **The route:** a map that is the player's choice, built so more colors fit later. The ride to the blue kingdom is by the ferryman, who comes to the lake the starting village is built on, to the village's left. So Gray Hollow's village needs a lake on its left side, with a jetty. (Built: the village is lengthened, with the lake at [0, 96] and the jetty at [40, 96].)
+- **Length:** longer, about 2 to 3 minutes: several flooded rooms and a bell puzzle before the boss, since the water rules need room to teach.
+- **Teaching the blue:** by the bell-ringer. They show it without words: ring a bell, the water drops, a puddle freezes under a step; then she tries it at the first flooded gap. A prompt only if she is plainly stuck.
+
 ## Next, in the order I would take them
 
-1. You play both stages; we tune the feel from what you find.
+1. You play all three stages; we tune the feel from what you find.
 2. Listen to the sounds and replace what grates.
 3. Pick looks for the husks, the bell keeper and the Red Kingdom's creatures from options in the guide, the way you picked Iris.
 4. Settle the open questions below, then the second color.
@@ -169,5 +222,6 @@ Your decisions are built as written. Everything below is something I had to choo
 - Can the war beasts be spared? The beast keeper raised them. Right now they can only be killed, and the way out waits for the last one.
 - Should white's shield slash strike, and should the hop be able to cancel the axe?
 - Leaping off the top of the tall palisade in the Red Kingdom with a double jump can still carry her into the pit beyond it (plain jumps and wall kicks over it come down short). The new moves will change every arc, so the layout waits for them.
+- The launcher has no target in the Red Kingdom yet, and neither stage has a gap to slide under. The village is lengthened and teaches the cling (the tower wall is 118 px against a two-jump reach of about 98). Eight rules of the moves are not pinned by a test. The sword snaps at the end of the air dash. Pad input for the aim, the slide and the dash has not been tried.
 - Something to find off the main path in Gray Hollow. The kennel is the only such thing so far.
 - The hidden eye, the release mechanic, the keep-the-color ending.

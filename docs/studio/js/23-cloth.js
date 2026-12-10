@@ -54,7 +54,8 @@ function simulateCloth(look,poseFn,t,coatOnly){
   const tails=coatOnly?[]:SCARF_TAILS[look.scarf]||SCARF_TAILS[0];
   const ang=tails.map(()=>new Float64Array(SCARF_SEGS).fill(1)),vel=tails.map(()=>new Float64Array(SCARF_SEGS));
   const air=[];
-  let swing=0,swingV=0,last=null,vx=0,vy=0,out=null;
+  let swing=0,swingV=0,last=null,vx=0,vy=0,out=null,pvy=0;
+  const hem=new Float64Array(12),hemV=new Float64Array(12);
   for(let step=0;step<=CLOTH_WINDOW;step++){
     const tm=t-CLOTH_WINDOW+step,st=poseFn(tm),P=st.P,face=P.sq<0?-1:1;
     const J=skeleton(P,M),T=transform(P,M),body=torsoFrame(J),W=p=>{const q=T(p);return [q[0]+st.x,q[1]+st.y]};
@@ -72,6 +73,18 @@ function simulateCloth(look,poseFn,t,coatOnly){
     const want=clamp(Math.max(0,-fx-.4)*.85+Math.max(0,-fy)*.7+.06+.05*Math.sin(tm/11),0,1.4);
     swingV=(swingV+(want-swing)*.07)*.86;
     swing=clamp(swing+swingV,0,1.5);
+    /* the hem: each point trails the body on its own spring, the lower ones later and looser, so
+       the edge ripples and settles with weight. Falling or rising air lifts it, a stop (landing,
+       the end of a hop) throws it out, a push upward lets it sag. It only ever goes back and up. */
+    const acc=vy-pvy;pvy=vy;
+    for(let i=0;i<12;i++){
+      const [hx,hy]=air[Math.max(0,air.length-1-Math.round(1+i*1.3))];
+      const k=.1-i*.004,load=Math.max(0,-hx-.4)*.5+Math.max(0,-hy)*.16+Math.max(0,hy)*.03;
+      const billow=Math.max(0,-acc)*.5+Math.max(0,acc-.5)*.1;
+      const t=clamp(load+billow+.1*Math.sin(tm/(9+i*.7)-i*.9),0,1.15);
+      hemV[i]=(hemV[i]+(t-hem[i])*k)*.9;
+      hem[i]=clamp(hem[i]+hemV[i],0,1.3);
+    }
 
     /* the back line of her torso, as an angle: the scarf must stay behind it */
     const c=W(J.chest),h=W(J.hip),backLine=Math.atan2(-(h[0]-c[0])*face,h[1]-c[1]);
@@ -110,5 +123,6 @@ function simulateCloth(look,poseFn,t,coatOnly){
       if(last_){const back=untransform(P,M),loc=pts.map(q=>back([q[0]-st.x,q[1]-st.y]));loc.wave=wave;out.push(loc)}
     });
   }
-  return {tails:out,swing};
+  /* the soft hem is for the looks the game flags (Iris); every other figure's cloak is as it was */
+  return {tails:out,swing,hem:look.runScarf?Array.from(hem):undefined};
 }
