@@ -74,6 +74,7 @@ const POLE_AHEAD := 29.0        # the banner's pole stands this far in front of 
 const POLE_NEAR := 40.0         # this close to the pole the game walks her to her place beside it
 const POLE_STAND := 16.0        # ... which is this far beyond the pole, clear of the body
 const BLEED_EVERY := 45         # a red parry: the attacker loses one health this often
+const FREEZE_TICKS := 150       # a blue parry: the attacker is held in ice this long
 const BLEED_TICKS := 8          # ... this many times
 const SEAL_REACH := 64.0        # how close the slash must land to open a sealed way
 
@@ -199,6 +200,7 @@ class Foe extends Actor:
 	var planted := false      # the bearer has reached its second half
 	var bleed := 0            # health it will still lose to a red parry
 	var bleed_t := 0
+	var frozen := 0           # frames it is still held in ice by a blue parry
 	var poise := 0            # frames in which a cut will not make it flinch again
 
 
@@ -236,6 +238,7 @@ var locked := Vector2(-1, -1)      # the stretch she cannot leave while a fight 
 var heal_count := 0
 var has_axe := false
 var has_red := false
+var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
 var led := false                   # the game itself is walking her to where she kneels: nothing she presses counts
@@ -478,7 +481,7 @@ func _start_heavy(linked: bool) -> void:
 ## Color is a layer over the sword, axe and shield. It can change at any moment, mid-swing too:
 ## what counts is the color she wears at the instant of contact.
 func _swap_stance(color: String) -> void:
-	if color != "" and not (color == "red" and has_red):
+	if color != "" and not ((color == "red" and has_red) or (color == "blue" and has_blue)):
 		events.append({"type": "locked"})
 		return
 	iris.stance = "" if iris.stance == color else color
@@ -566,6 +569,8 @@ func _control(input: Dictionary) -> void:
 	var jump: bool = p.buf_jump > 0
 	if input.get("red", false):
 		_swap_stance("red")
+	elif input.get("blue", false):
+		_swap_stance("blue")
 	elif input.get("gray", false) and p.stance != "":
 		_swap_stance(p.stance)
 	var ph := phase()
@@ -963,6 +968,7 @@ func _damage(f: Foe, amount: int, heavy: bool) -> void:
 func _kill(f: Foe) -> void:
 	f.hp = 0
 	f.bleed = 0
+	f.frozen = 0
 	f.enter("dead")
 	events.append({"type": "kill", "foe": f.kind, "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
 	if f.kind == "keeper":
@@ -1011,6 +1017,14 @@ func _foe_think(f: Foe) -> void:
 	if f.poise > 0:
 		f.poise -= 1
 	if f.state == "dead":
+		return
+	if f.frozen > 0:
+		# held in ice: its clock and its bleeding stand still until it thaws
+		f.frozen -= 1
+		f.t -= 1
+		f.moving = false
+		if f.frozen == 0:
+			events.append({"type": "thaw", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
 		return
 	if f.bleed > 0:
 		# what a red parry leaves behind
@@ -1463,6 +1477,10 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			# (Sable has no health to lose: nothing done in the yard can hurt them)
 			f.bleed = BLEED_TICKS
 			f.bleed_t = 0
+		if p.stance == "blue" and int(f.spec.hp) > 0:
+			# a blue parry holds the attacker in ice, whatever color its blow was
+			f.frozen = FREEZE_TICKS
+			events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
@@ -1536,6 +1554,7 @@ func _respawn() -> void:
 		f.second = false
 		f.echo = false
 		f.bleed = 0
+		f.frozen = 0
 		f.enter("idle")
 		if f.kind == "keeper" or f.kind == "bearer":
 			f.hp = int(f.spec.hp)

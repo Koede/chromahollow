@@ -18,6 +18,7 @@ const Bot := preload("res://bot.gd")
 
 const VIEW := Vector2(320, 180)
 const RED := Color("ff4438")
+const BLUE := Color("3d9bff")
 const GRAY_EYE := Color("b4b4b4")
 const PRESS_KEYS := {
 	KEY_SPACE: "jump", KEY_W: "jump", KEY_UP: "jump",
@@ -32,7 +33,7 @@ const PRESS_PAD := {
 const NAMES := {
 	"move": ["A D", "STICK"], "jump": ["SPACE", "A"], "light": ["J", "X"], "heavy": ["K", "Y"],
 	"parry": ["L", "RB"], "dodge": ["SHIFT", "B"], "red": ["U", "RIGHT STICK UP"],
-	"gray": ["U", "CLICK RIGHT STICK"], "shapes": ["F2", "LB"],
+	"gray": ["U", "CLICK RIGHT STICK"], "blue": ["I", "I"], "shapes": ["F2", "LB"],
 }
 const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jump", "land", "step",
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
@@ -145,6 +146,7 @@ var bot: Bot = null
 var stage := "gray"
 var start_stage := "gray"
 var start_at := ""
+var blue_start := false       # `--blue`: wear blue from the start (no stage grants it yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
 var level: Dictionary = {}
@@ -255,6 +257,8 @@ func _ready() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a == "--bot":
 			bot = Bot.new()
+		elif a == "--blue":
+			blue_start = true
 		elif a.begins_with("--at="):
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
@@ -331,6 +335,7 @@ func _begin(stage_name: String, at := "") -> void:
 	art = atlas[stage]
 	if at != "":
 		game.skip_to(at)
+	game.has_blue = blue_start
 	pressed.clear()
 	fx.clear()
 	motes.clear()
@@ -637,6 +642,8 @@ func _react() -> void:
 					used["bolt_parried"] = true
 				if e.get("color", "") == "red":
 					_burst(e.pos, 14, RED, 2.4, 0.12, 26)
+				elif e.get("color", "") == "blue":
+					_burst(e.pos, 14, BLUE, 2.4, 0.12, 26)
 				# The picture holds on the blow meeting her shield. In the rules the attacker is
 				# already reeling, so for as long as the picture is held it is shown as it was a
 				# frame ago, with its weapon where the shield met it. Its reeling pictures are baked
@@ -1159,6 +1166,8 @@ func _eye_color() -> Color:
 		return Color.BLACK
 	if p.stance == "red":
 		return RED
+	if p.stance == "blue":
+		return BLUE
 	if p.state == "take" and eye_red:
 		return RED  # the first of the red has crossed from the cloth
 	return GRAY_EYE
@@ -1457,6 +1466,13 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		sable_drawn = {"clip": pose[0], "frame": pose[1], "x": f.x, "y": f.y, "facing": f.facing}
 	if f.flash <= 4 or f.state == "dead":
 		_figure(c, pose, f.x, f.y, f.facing)
+	if f.frozen > 0 and f.state != "dead":
+		# held in ice by a blue parry: a pale blue block over it, clearing as it thaws
+		var at := _screen(f.x, f.y)
+		var tall := float(f.spec.tall)
+		var a := 0.5 if f.frozen > 30 else 0.5 * f.frozen / 30.0
+		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, tall), Color(BLUE.r, BLUE.g, BLUE.b, a))
+		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, 1.0), Color(0.85, 0.95, 1.0, a + 0.3))
 
 
 ## Everyone but her, and everything that is not about to strike her.
@@ -1598,6 +1614,8 @@ func _paint_pause(c: CanvasItem) -> void:
 		rows.append([NAMES.gray[k], "GRAY"])
 	elif game.has_red:
 		rows.append([NAMES.red[k], "RED, AND BACK TO GRAY"])
+	if game.has_blue and not on_pad:
+		rows.append([NAMES.blue[k], "BLUE, AND BACK TO GRAY"])
 	var y := 42
 	for r: Array in rows:
 		var w := _words_width(r[0], 1)
