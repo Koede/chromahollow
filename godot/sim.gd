@@ -196,6 +196,9 @@ const WADE := 0.6               # her sideways speed in shallow water, as a part
 # A blue parry or a sword cut begun in blue near water freezes a slab of its surface. One slab at a
 # time: a new one melts the last. It is a ledge she can stand on, a little slippery, and it melts.
 const ICE := {"w": 32.0, "life": 240, "crack": 30, "reach_x": 26.0, "reach_y": 56.0, "cooldown": 8}
+const DEEP := 24.0              # water deeper than this over its bed sinks her; shallower, she wades
+const BELL_REST := 30           # frames a rung bell rests, so one chain of cuts rings it once
+const TIDE_RATE := 2.0          # the most a tidal basin moves toward its tide in a frame
 const ICE_GRIP := 0.3           # on ice her speed comes round to what she steers this much a frame
 const BLEED_TICKS := 8          # ... this many times
 const SEAL_REACH := 64.0        # how close the slash must land to open a sealed way
@@ -362,6 +365,7 @@ class Foe extends Actor:
 	var planted := false      # the bearer has reached its second half
 	var bleed := 0            # health it will still lose to a red parry
 	var bleed_t := 0
+	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
 	var frozen := 0           # frames it is still held in ice by a blue parry
 	var poise := 0            # frames in which a cut will not make it flinch again
 	var vy := 0.0             # a husk thrown up, or one falling dead
@@ -423,7 +427,14 @@ var heal_count := 0
 var has_axe := false
 var has_red := false
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
-var waters: Array = []             # the blue world: {x0, x1, top, deep}; deep water is a pit's
+var waters: Array = []             # the blue world: every water there is, {x0, x1, top, bed, deep, dry, ...}
+var basins: Array = []             # the waters whose level moves: {id, x0, x1, bed, top, cap, tide, flow, deep, dry}
+var gates := {}                    # the blue world's sluice gates, by name: open or shut
+var bells: Array = []              # {x, y, gate, rest}: a blow rings one, and it toggles its gate
+var sluices: Array = []            # {a, b, to, rate, gate}: water running to a level, or between two basins
+var falls: Array = []              # {id, x, w, top, bottom, into, rate, gate, block}: water falling into a basin
+var tide := {}                     # the dungeon's tide clock: {low, rise, high, fall, toll}
+var tide_offset := 0
 var ice := {}                      # the one slab of ice there is, or {}: {x, y, t}
 var ice_cool := 0
 var base_platforms: Array[Rect2] = []
@@ -559,10 +570,37 @@ func _setup_blue(lv: Dictionary) -> void:
 	has_red = true
 	stripes = 1
 	exit_x = lv.exit
+	# the level file is shared by every game made from it: the pits are copied before the basins join them
+	pits = lv.pits.duplicate(true)
 	for pit: Array in pits:
-		waters.append({"x0": float(pit[0]), "x1": float(pit[1]), "top": ground + WATER_DIP, "deep": true})
-	for w: Array in lv.shallows:
-		waters.append({"x0": float(w[0]), "x1": float(w[1]), "top": ground - float(w[2]), "deep": false})
+		waters.append({"x0": float(pit[0]), "x1": float(pit[1]), "top": ground + WATER_DIP, "bed": INF,
+			"deep": true, "dry": false})
+	for w: Array in lv.get("shallows", []):
+		waters.append({"x0": float(w[0]), "x1": float(w[1]), "top": ground - float(w[2]), "bed": ground,
+			"deep": false, "dry": false})
+	gates = lv.get("gates", {}).duplicate()
+	for d: Dictionary in lv.get("basins", []):
+		var w := {"id": String(d.id), "x0": float(d.x0), "x1": float(d.x1), "bed": float(d.bed), "top": float(d.level),
+			"cap": float(d.get("cap", -INF)), "tide": d.get("tide", {}), "flow": d.get("flow", {}), "deep": false, "dry": false}
+		_basin_flags(w)
+		waters.append(w)
+		basins.append(w)
+		pits.append([w.x0, w.x1])
+	for d: Dictionary in lv.get("bells", []):
+		bells.append({"x": float(d.x), "y": float(d.y), "gate": String(d.gate), "rest": 0})
+	for d: Dictionary in lv.get("sluices", []):
+		sluices.append({"a": basin(String(d.a)), "b": basin(String(d.get("b", ""))), "to": float(d.get("to", 0.0)),
+			"rate": float(d.rate), "gate": String(d.get("gate", ""))})
+	for d: Dictionary in lv.get("falls", []):
+		var x := float(d.x)
+		var top := float(d.top)
+		blocks.append({"rect": Rect2(x, top, float(d.w), 1.0), "kind": "ice", "open": true, "hanging": true})
+		falls.append({"id": String(d.id), "x": x, "w": float(d.w), "top": top, "bottom": float(d.get("bottom", ground)),
+			"into": basin(String(d.get("into", ""))), "rate": float(d.get("rate", 0.0)), "gate": String(d.get("gate", "")),
+			"block": blocks.size() - 1})
+	_stand_blocks()
+	tide = lv.get("tide", {})
+	tide_offset = int(tide.get("offset", 0))
 	base_platforms = platforms.duplicate()
 	var b: Dictionary = lv.boat
 	boat = {"x": float(b.from), "w": float(b.w), "from": float(b.from), "to": float(b.to),
@@ -570,6 +608,7 @@ func _setup_blue(lv: Dictionary) -> void:
 	for d: Dictionary in lv.foes:
 		var f := _add_foe(d.kind, d.x, float(d.get("roam", 90.0)))
 		f.facing = int(d.get("facing", -1))
+		f.reform = int(d.get("reform", 0))
 	sable = _add_foe("sable", 0.0, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 0.0, 0.0)
@@ -577,27 +616,66 @@ func _setup_blue(lv: Dictionary) -> void:
 	_set_platforms()
 
 
-## The ledges this frame: the stage's own, the boat's deck, and the slab of ice if there is one.
+## A basin by its name, or {}.
+func basin(id: String) -> Dictionary:
+	for w: Dictionary in basins:
+		if w.id == id:
+			return w
+	return {}
+
+
+## Dry when the water is down to the bed; deep when there is more than DEEP of it.
+func _basin_flags(w: Dictionary) -> void:
+	w.dry = float(w.top) >= float(w.bed) - 0.01
+	w.deep = float(w.bed) - float(w.top) > DEEP
+
+
+## The ledges this frame: the stage's own, the boat's deck, the slab of ice, and the head of any
+## foe held in ice by a blue parry.
 func _set_platforms() -> void:
 	platforms = base_platforms.duplicate()
 	if not boat.is_empty():
 		platforms.append(Rect2(boat.x, ground, boat.w, 4))
-	if not ice.is_empty():
+	if ice.get("kind", "") == "slab":
 		platforms.append(Rect2(ice.x - ICE.w * 0.5, ice.y, ICE.w, 4))
+	for f: Foe in foes:
+		if f.frozen > 0 and f.state != "dead" and f.state != "gone":
+			platforms.append(Rect2(f.x - 12.0, f.y - float(f.spec.tall), 24.0, 4.0))
 
 
-## The water at a point, or {}.
+## The water at a point, or {}. A dry basin has none.
 func water_at(x: float) -> Dictionary:
 	for w: Dictionary in waters:
-		if x > w.x0 and x < w.x1:
+		if x > w.x0 and x < w.x1 and not w.dry:
 			return w
 	return {}
+
+
+## The bed under a point: a basin's floor, or INF over open water with no bottom.
+func _bed_at(x: float) -> float:
+	for w: Dictionary in basins:
+		if x > w.x0 and x < w.x1:
+			return float(w.bed)
+	return INF
+
+
+func pit_at(x: float) -> bool:
+	for pit: Array in pits:
+		if x > pit[0] and x < pit[1]:
+			return true
+	return false
+
+
+## A gate with no name is always open.
+func _open(g: String) -> bool:
+	return g == "" or bool(gates.get(g, false))
 
 
 ## She stands on the slab of ice.
 func on_ice() -> bool:
 	var p := iris
-	return not ice.is_empty() and p.on_ground and absf(p.y - ice.y) < 0.5 and absf(p.x - ice.x) <= ICE.w * 0.5 + 0.5
+	return ice.get("kind", "") == "slab" and p.on_ground and absf(p.y - ice.y) < 0.5 \
+			and absf(p.x - ice.x) <= ICE.w * 0.5 + 0.5
 
 
 ## She stands on the boat's deck.
@@ -607,26 +685,187 @@ func on_boat() -> bool:
 			and p.x >= boat.x and p.x <= boat.x + boat.w and water_at(p.x).get("deep", false)
 
 
-## A blue blow near water freezes its surface there. Returns whether it made a slab.
+# ---------------------------------------------------------------- the tide
+func _tide_period() -> int:
+	return int(tide.low) + int(tide.rise) + int(tide.high) + int(tide.fall)
+
+
+func tide_t(lag := 0) -> int:
+	return posmod(frame + tide_offset + lag, _tide_period())
+
+
+## "low", "rise", "high" or "fall".
+func tide_stage(lag := 0) -> String:
+	if tide.is_empty():
+		return "low"
+	var t := tide_t(lag)
+	if t < int(tide.low):
+		return "low"
+	if t < int(tide.low) + int(tide.rise):
+		return "rise"
+	if t < int(tide.low) + int(tide.rise) + int(tide.high):
+		return "high"
+	return "fall"
+
+
+## 0 at low water, 1 at high, in between on the turns.
+func tide_s(lag := 0) -> float:
+	if tide.is_empty():
+		return 0.0
+	var t := tide_t(lag)
+	var lo := int(tide.low)
+	var ri := int(tide.rise)
+	var hi := int(tide.high)
+	if t < lo:
+		return 0.0
+	if t < lo + ri:
+		return float(t - lo) / float(ri)
+	if t < lo + ri + hi:
+		return 1.0
+	return 1.0 - float(t - lo - ri - hi) / float(tide.fall)
+
+
+## Each turn of the tide is tolled a while before it comes, with no words: the same idea as a cue.
+func _tide_events() -> void:
+	if tide.is_empty():
+		return
+	var t := tide_t()
+	var period := _tide_period()
+	var starts := [[0, "low"], [int(tide.low), "rise"], [int(tide.low) + int(tide.rise), "high"],
+		[int(tide.low) + int(tide.rise) + int(tide.high), "fall"]]
+	for st: Array in starts:
+		if t == posmod(int(st[0]) - int(tide.get("toll", 60)), period):
+			events.append({"type": "tide_toll", "next": st[1]})
+		if t == int(st[0]):
+			events.append({"type": "tide_turn", "stage": st[1]})
+
+
+# ---------------------------------------------------------------- how water moves
+func _flow() -> void:
+	for w: Dictionary in basins:
+		var td: Dictionary = w.tide
+		if not td.is_empty() and _open(String(td.get("gate", ""))):
+			w.top = move_toward(float(w.top), lerpf(float(td.low), float(td.high), tide_s(int(td.get("lag", 0)))), TIDE_RATE)
+	for sl: Dictionary in sluices:
+		if not _open(sl.gate):
+			continue
+		var a: Dictionary = sl.a
+		if sl.b.is_empty():
+			a.top = move_toward(float(a.top), clampf(sl.to, float(a.cap), float(a.bed)), sl.rate)
+		else:
+			_pour(a, sl.b, sl.rate)
+	for i in falls.size():
+		var fa: Dictionary = falls[i]
+		if _flowing(i) and not fa.into.is_empty():
+			var w: Dictionary = fa.into
+			w.top = maxf(float(w.top) - fa.rate, float(w.cap))
+	for w: Dictionary in basins:
+		w.top = clampf(float(w.top), float(w.cap), float(w.bed))
+		_basin_flags(w)
+
+
+## Water runs from the higher of two joined basins to the lower, keeping its volume, until they
+## stand level.
+func _pour(a: Dictionary, b: Dictionary, rate: float) -> void:
+	if absf(float(a.top) - float(b.top)) < 0.001:
+		return
+	var hi: Dictionary = a if float(a.top) < float(b.top) else b
+	var lo: Dictionary = b if hi == a else a
+	var wh: float = hi.x1 - hi.x0
+	var wl: float = lo.x1 - lo.x0
+	var even: float = (wh * float(hi.top) + wl * float(lo.top)) / (wh + wl)
+	var dh := minf(rate, minf(even - float(hi.top), float(hi.bed) - float(hi.top)))
+	var dl := minf(dh * wh / wl, float(lo.top) - float(lo.cap))
+	dh = dl * wl / wh
+	hi.top = float(hi.top) + dh
+	lo.top = float(lo.top) - dl
+
+
+## The current along a basin this frame: always, with the tide's ebb or flood, or while a gate is open.
+func _current(w: Dictionary) -> float:
+	var fl: Dictionary = w.get("flow", {})
+	if fl.is_empty():
+		return 0.0
+	var v := float(fl.dir) * float(fl.speed)
+	var st := tide_stage()
+	match String(fl.when):
+		"always":
+			return v
+		"ebb":
+			return v if st == "fall" else (-v if st == "rise" else 0.0)
+		"flood":
+			return v if st == "rise" else (-v if st == "fall" else 0.0)
+		_:
+			return v if _open(String(fl.when)) else 0.0
+
+
+# ---------------------------------------------------------------- falls
+func _fall_bottom(fa: Dictionary) -> float:
+	if fa.into.is_empty():
+		return fa.bottom
+	return float(fa.into.bed) if fa.into.dry else float(fa.into.top)
+
+
+func _flowing(i: int) -> bool:
+	return _open(falls[i].gate) and not (ice.get("kind", "") == "fall" and int(ice.i) == i)
+
+
+# ---------------------------------------------------------------- ice
+## There is only ever one ice: a slab, or a frozen fall. This takes it away.
+func _melt_ice() -> void:
+	if ice.is_empty():
+		return
+	events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y), "kind": ice.kind})
+	if ice.kind == "fall":
+		blocks[falls[ice.i].block].open = true
+		_stand_blocks()
+	ice = {}
+	_set_platforms()
+
+
+## A blue blow near water freezes it: a falling ribbon of water whole, or a slab of a deep surface.
+## Returns whether it made ice.
 func _freeze_water(x: float, y: float) -> bool:
 	if stage != "blue" or ice_cool > 0:
 		return false
+	var p := iris
+	for i in falls.size():
+		var fa: Dictionary = falls[i]
+		var bot := _fall_bottom(fa)
+		if _flowing(i) and x >= fa.x - 8.0 and x <= fa.x + fa.w + 8.0 and y >= fa.top and y <= bot + 60.0:
+			if p.x + HALF > fa.x and p.x - HALF < fa.x + fa.w and p.y > fa.top and p.y - TALL < bot:
+				return false  # she stands in it: it would freeze around her
+			_melt_ice()
+			var b: Dictionary = blocks[fa.block]
+			b.rect = Rect2(fa.x, fa.top, fa.w, bot - fa.top)
+			b.hanging = bot < ground - 0.5
+			b.open = false
+			_stand_blocks()
+			ice = {"kind": "fall", "i": i, "x": fa.x + fa.w * 0.5, "y": fa.top, "t": 0}
+			ice_cool = int(ICE.cooldown)
+			events.append({"type": "ice", "fall": fa.id, "pos": Vector2(fa.x + fa.w * 0.5, y)})
+			return true
 	var w := water_at(x)
-	if w.is_empty() or y > float(w.top) + 4.0 or float(w.top) - y > float(ICE.reach_y):
+	if w.is_empty() or not w.deep or y > float(w.top) + 4.0 or float(w.top) - y > float(ICE.reach_y):
 		return false
-	if not ice.is_empty():
-		events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y)})
+	_melt_ice()
 	var cx := clampf(x, float(w.x0) + ICE.w * 0.5, float(w.x1) - ICE.w * 0.5)
-	ice = {"x": cx, "y": float(w.top), "t": 0}
+	ice = {"kind": "slab", "x": cx, "y": float(w.top), "t": 0, "w": w if w.has("id") else {}}
 	ice_cool = int(ICE.cooldown)
 	events.append({"type": "ice", "pos": Vector2(cx, float(w.top))})
 	_set_platforms()
 	return true
 
 
-## The ice ages and melts; the boat rows on with her on it. Before her own movement each frame.
+## Before her own movement each frame: the tide and the water move, the ice ages, rides its water
+## and melts, and the boat rows on with her on it.
 func _blue_world() -> void:
 	var p := iris
+	_tide_events()
+	_flow()
+	for b: Dictionary in bells:
+		if b.rest > 0:
+			b.rest -= 1
 	if ice_cool > 0:
 		ice_cool -= 1
 	if not ice.is_empty():
@@ -634,8 +873,24 @@ func _blue_world() -> void:
 		if ice.t == int(ICE.life) - int(ICE.crack):
 			events.append({"type": "ice_crack", "pos": Vector2(ice.x, ice.y)})
 		if ice.t >= int(ICE.life):
-			events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y)})
-			ice = {}
+			_melt_ice()
+	if ice.get("kind", "") == "slab" and not ice.w.is_empty():
+		var w: Dictionary = ice.w
+		if not w.deep or w.dry:
+			_melt_ice()
+		else:
+			var aboard := on_ice()
+			var nx := clampf(float(ice.x) + _current(w), float(w.x0) + 16.0, float(w.x1) - 16.0)
+			var ny: float = w.top
+			if aboard:
+				if _fits(p.x + nx - float(ice.x), ny, TALL):
+					p.x += nx - float(ice.x)
+					p.y = ny
+				else:
+					nx = ice.x  # pinned under stone: the water goes over her
+					ny = ice.y
+			ice.x = nx
+			ice.y = ny
 	if not boat.is_empty():
 		var aboard := on_boat()
 		if aboard and not boat.on and boat.x < boat.to:
@@ -652,6 +907,17 @@ func _blue_world() -> void:
 			if boat.x >= boat.to:
 				events.append({"type": "boat_stall", "pos": Vector2(boat.x + boat.w, ground)})
 	_set_platforms()
+
+
+## A blow rings a bell it reaches: the bell's gate opens, or shuts again.
+func _ring_bells() -> void:
+	var p := iris
+	for b: Dictionary in bells:
+		var ahead: float = (b.x - p.x) * p.facing
+		if b.rest == 0 and ahead > -12.0 and ahead < SEAL_REACH and absf(b.y - (p.y - 24.0)) < 34.0:
+			gates[b.gate] = not bool(gates.get(b.gate, false))
+			b.rest = BELL_REST
+			events.append({"type": "bell", "pos": Vector2(b.x, b.y), "gate": b.gate, "open": gates[b.gate]})
 
 
 func _setup_red(lv: Dictionary) -> void:
@@ -680,7 +946,7 @@ func _stand_blocks() -> void:
 	for b: Dictionary in blocks:
 		if not b.open:
 			solids.append(b.rect)
-			smooth.append(b.kind == "gate")
+			smooth.append(b.kind == "gate" or b.kind == "slick")
 			hanging.append(bool(b.get("hanging", false)))
 
 
@@ -748,7 +1014,7 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 ## For trying one part of a stage on its own.
 ##  Gray Hollow: "field", "yard", "ruins", "court", "spark".
 ##  The Red Kingdom: "trench", "siege", "tower", "front", "after".
-##  The blue world: "landing", "wing", "door".
+##  The blue world: "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern" (each at its lantern).
 func skip_to(beat: String) -> void:
 	# whatever was thrown up comes down where it stands
 	for f: Foe in foes:
@@ -756,7 +1022,8 @@ func skip_to(beat: String) -> void:
 		f.vy = 0.0
 	if stage == "blue":
 		# "landing": over the water, at the Antechamber's lantern; "wing": past the second pool
-		var n := ["crossing", "landing", "wing", "door"].find(beat)
+		var beats := ["crossing", "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern"]
+		var n := beats.find({"landing": "font", "door": "cistern"}.get(beat, beat))
 		if n <= 0:
 			return
 		lit = mini(n, lanterns.size() - 1)
@@ -1681,13 +1948,14 @@ func floor_at(x: float, before: float) -> float:
 	var floor_y := ground
 	for p: Array in pits:
 		if x > p[0] and x < p[1]:
-			floor_y = INF
+			floor_y = _bed_at(x) if stage == "blue" else INF
 	for s in solids:
 		if x > s.position.x - HALF + 0.5 and x < s.end.x + HALF - 0.5 \
 				and before <= s.position.y + 0.01 and s.position.y < floor_y:
 			floor_y = s.position.y
 	for f in platforms:
-		if x >= f.position.x and x <= f.end.x and before <= f.position.y and f.position.y < floor_y:
+		# +0.01: a Rect2 keeps 32-bit floats, so a deck that rises must not slip out from under her
+		if x >= f.position.x and x <= f.end.x and before <= f.position.y + 0.01 and f.position.y < floor_y:
 			floor_y = f.position.y
 	return floor_y
 
@@ -1728,7 +1996,7 @@ func _physics() -> void:
 		p.hang = 0
 	var grav := GRAVITY
 	var cap := MAX_FALL
-	var over_pit := floor_at(p.x, p.y) == INF
+	var over_pit := pit_at(p.x) if stage == "blue" else floor_at(p.x, p.y) == INF
 	var wet := water_at(p.x) if stage == "blue" else {}
 	var sunk: bool = not wet.is_empty() and wet.deep and p.y > float(wet.top)
 	match p.state:
@@ -1817,7 +2085,7 @@ func _physics() -> void:
 			p.drive = false
 		grav = SINK_GRAVITY
 		cap = SINK_TOP
-		p.vy = minf(p.vy, SINK_TOP)
+		p.vy = clampf(p.vy, 0.0, SINK_TOP)
 		p.jumps = 0
 		p.coyote = 0
 		p.dash_ready = false
@@ -1842,7 +2110,7 @@ func _physics() -> void:
 
 	# sideways, stopping at walls: every block on the way is tested, so nothing fast goes through one
 	var wading: bool = not wet.is_empty() and not wet.deep and p.y > float(wet.top)
-	var nx := p.x + p.vx * (WADE if wading else 1.0)
+	var nx := p.x + p.vx * (WADE if wading or sunk else 1.0)
 	p.wall = 0
 	var wall_i := -1
 	var no_hold := false
@@ -2216,6 +2484,8 @@ func _iris_hits() -> void:
 				hits = _in_reach(p, f, reach, f.spec.get("girth", 0.0))
 		if hits:
 			_strike(f, int(spec.damage), heavy, move)
+	if stage == "blue" and (SWORD_CUTS.has(p.state) or AXE_MOVES.has(p.state)):
+		_ring_bells()
 	# the red she took from the banner: the slash opens what is sealed
 	if is_slash():
 		for s: Dictionary in seals:
@@ -2440,6 +2710,14 @@ func _foe_think(f: Foe) -> void:
 			if f.y >= fl:
 				f.y = fl
 				f.vy = 0.0
+		if f.reform > 0 and f.t >= int(f.spec.die) + f.reform:
+			# a puzzle husk rises again where it stood, so a room never needs one that is gone
+			f.hp = int(f.spec.hp)
+			f.x = f.home
+			f.y = stand_y(f.home)
+			f.frozen = 0
+			f.enter("idle")
+			events.append({"type": "reform", "pos": Vector2(f.x, f.y)})
 		return
 	if f.frozen > 0:
 		# held in ice: its clock and its bleeding stand still until it thaws
@@ -3079,7 +3357,7 @@ func _to_lantern() -> void:
 	if stage == "blue":
 		# out of the water at the jetty, or the lantern: the ice is gone, and from the jetty the
 		# boat comes back for her
-		ice = {}
+		_melt_ice()
 		if lit == 0 and not boat.is_empty():
 			boat.x = boat.from
 			boat.on = false
@@ -3130,12 +3408,23 @@ func _story_common(from_x: float) -> void:
 			events.append({"type": "lantern", "index": i})
 	# a pit: one hit, and back to the lantern
 	if p.y > ground + 70.0 and p.state != "dead":
-		p.hp -= PIT_COST
-		events.append({"type": "fell"})
-		if p.hp <= 0:
-			_respawn()
-		else:
-			_to_lantern()
+		_fell()
+	elif stage == "blue" and p.state != "dead" and p.on_ground:
+		# under deep water and standing on something: the bed, or a slab the water rose over
+		var w := water_at(p.x)
+		if not w.is_empty() and w.deep and p.y > float(w.top) + 0.5:
+			events.append({"type": "drowned", "pos": Vector2(p.x, float(w.top))})
+			_fell()
+
+
+func _fell() -> void:
+	var p := iris
+	p.hp -= PIT_COST
+	events.append({"type": "fell"})
+	if p.hp <= 0:
+		_respawn()
+	else:
+		_to_lantern()
 
 
 ## What she can be doing when the red flash comes and still throw up her shield at it: anything but

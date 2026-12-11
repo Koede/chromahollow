@@ -7,6 +7,8 @@ extends Node2D
 ##   --stage=red       start in the Red Kingdom; --stage=home the walk home through Gray Hollow
 ##   --at=yard         start partway (Gray Hollow: field, yard, ruins, court, spark;
 ##                     the Red Kingdom: trench, siege, tower, front, after; the walk home: court, yard)
+##                     the blue world: crossing, font, twins, well, culvert, step, stair, weep, cistern)
+##   --x=1100          and stand her there; --open=font,twins opens the blue world's sluice gates
 ##   --bot             let it play itself
 ##
 ## Esc (Start on a controller) pauses and lists the controls. R held for a second (Back on a
@@ -250,6 +252,8 @@ var stage := "gray"           # the rules in play: "gray", "red" or "home" (the 
 var world := "gray"           # the look: "gray" (Gray Hollow, and the walk home through it) or "red"
 var start_stage := "gray"
 var start_at := ""
+var start_x := 0.0
+var start_open: PackedStringArray = []
 var blue_start := false       # `--blue`: wear blue from the start (no stage grants it yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
@@ -396,6 +400,10 @@ func _ready() -> void:
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
 			start_stage = a.substr(8)
+		elif a.begins_with("--x="):
+			start_x = float(a.substr(4))
+		elif a.begins_with("--open="):
+			start_open = a.substr(7).split(",")
 	_begin(start_stage, start_at)
 
 
@@ -472,7 +480,11 @@ func _begin(stage_name: String, at := "") -> void:
 	art = atlas[world] if atlas.has(world) else atlas.gray  # blue has no pictures of its own yet
 	if at != "":
 		game.skip_to(at)
-	game.has_blue = blue_start
+	game.has_blue = game.has_blue or blue_start  # a start past the jetty keeps the blue it was given
+	if start_x > 0.0:
+		game.iris.x = start_x
+	for gate: String in start_open:
+		game.gates[gate] = true
 	pressed.clear()
 	fx.clear()
 	motes.clear()
@@ -1228,6 +1240,17 @@ func _react() -> void:
 				_play("land", 1.4, -8.0)
 			"boat_stall":
 				_play("thud", 0.8, -4.0)
+			"bell":
+				_play("tick", 0.6 if e.open else 0.5, -2.0)
+				_play("swell", 1.6 if e.open else 1.3, -8.0)
+			"tide_toll":
+				_play("swell", 0.7, -10.0)
+			"tide_turn":
+				_play("creak", 0.7, -12.0)
+			"drowned":
+				_play("land", 0.6, -4.0)
+			"reform":
+				_play("creak", 0.9, -6.0)
 			# ---- Sable in the village
 			"mate_jump":
 				_play("jump", 0.85 if not e.wall else 1.05, -5.0)
@@ -1961,16 +1984,69 @@ func _paint_blue_stage(c: CanvasItem) -> void:
 	for f: Rect2 in game.base_platforms:
 		var o := _screen(f.position.x, f.position.y)
 		c.draw_rect(Rect2(o, Vector2(f.size.x, 3)), edge)
-	# the water: deep in the pools, a shimmer along every surface
+	# the basins: a dark well down to the bed, with the stone below it
+	for w: Dictionary in game.basins:
+		var a := _screen(float(w.x0), g)
+		var wid := float(w.x1) - float(w.x0)
+		var bed := float(w.bed)
+		c.draw_rect(Rect2(a.x, a.y, wid, bed - g), Color("0a1222"))
+		var b := _screen(float(w.x0), bed)
+		c.draw_rect(Rect2(b.x, b.y, wid, VIEW.y), stone)
+		c.draw_rect(Rect2(b.x, b.y, wid, 1), edge * Color(1, 1, 1, 0.6))
+	# the water: deep in the pools, a shimmer along every surface, and the run of a current
 	for w: Dictionary in game.waters:
+		if w.get("dry", false):
+			continue
 		var a := _screen(float(w.x0), float(w.top))
 		var wid := float(w.x1) - float(w.x0)
+		var bed := float(w.bed)
+		var depth := VIEW.y if bed == INF else bed - float(w.top)
 		if w.deep:
-			c.draw_rect(Rect2(a.x, a.y, wid, VIEW.y), DEEP_BLUE)
-		c.draw_rect(Rect2(a.x, a.y, wid, VIEW.y if w.deep else g - float(w.top)), WATER_BLUE)
+			c.draw_rect(Rect2(a.x, a.y, wid, depth), DEEP_BLUE)
+		c.draw_rect(Rect2(a.x, a.y, wid, depth if w.deep or bed != INF else g - float(w.top)), WATER_BLUE)
+		var run := game._current(w) if w.has("flow") else 0.0
 		for i in int(wid / 9.0):
-			var sx := a.x + i * 9.0 + fposmod(tick * 0.25 + i * 3.7, 9.0)
-			c.draw_rect(Rect2(roundf(sx), a.y, 3, 1), Color(0.7, 0.85, 1.0, 0.55))
+			var sx := a.x + i * 9.0 + fposmod(tick * (0.25 + run * 0.6) + i * 3.7, 9.0)
+			c.draw_rect(Rect2(roundf(sx), a.y, 3 if run == 0.0 else 5, 1), Color(0.7, 0.85, 1.0, 0.55))
+		if run != 0.0:
+			for i in int(wid / 23.0):
+				var sx := a.x + fposmod(i * 23.0 + tick * run, wid)
+				c.draw_rect(Rect2(roundf(sx), a.y + 5 + (i % 3) * 4, 6, 1), Color(0.6, 0.8, 1.0, 0.3))
+	# the falls: a ribbon of water from the spout while they run, a column of ice when frozen
+	for i in game.falls.size():
+		var fa: Dictionary = game.falls[i]
+		var bot: float = game._fall_bottom(fa)
+		var frozen: bool = game.ice.get("kind", "") == "fall" and int(game.ice.i) == i
+		var o := _screen(float(fa.x), float(fa.top))
+		var h := bot - float(fa.top)
+		c.draw_rect(Rect2(o.x - 3, o.y - 3, float(fa.w) + 6, 4), stone)  # the spout
+		if frozen:
+			var left := int(Sim.ICE.life) - int(game.ice.t)
+			var al := 1.0 if left > int(Sim.ICE.crack) else 0.5 + 0.5 * float(left) / float(Sim.ICE.crack)
+			c.draw_rect(Rect2(o.x, o.y, float(fa.w), h), Color(0.72, 0.88, 1.0, 0.9 * al))
+			c.draw_rect(Rect2(o.x, o.y, 1, h), Color(1, 1, 1, al))
+			for k in int(h / 14.0):
+				c.draw_line(Vector2(o.x + 2, o.y + k * 14.0 + 4), Vector2(o.x + float(fa.w) - 2, o.y + k * 14.0 + 9), Color(0.5, 0.7, 0.95, 0.6 * al), 1.0)
+		elif game._flowing(i):
+			c.draw_rect(Rect2(o.x, o.y, float(fa.w), h), Color(0.35, 0.6, 1.0, 0.45))
+			for k in 4:
+				var sy := fposmod(tick * 3.0 + k * h * 0.25, h)
+				c.draw_rect(Rect2(o.x + 1 + (k % 3) * 3, o.y + sy, 1, 6), Color(0.8, 0.92, 1.0, 0.7))
+			var foot := _screen(float(fa.x), bot)
+			c.draw_rect(Rect2(foot.x - 3, foot.y - 1, float(fa.w) + 6, 2), Color(0.85, 0.95, 1.0, 0.5 + 0.3 * sin(tick * 0.4)))
+		else:
+			c.draw_rect(Rect2(o.x + 2, o.y + 1, float(fa.w) - 4, 2), Color(0.35, 0.6, 1.0, 0.4))  # a drip at the dry spout
+	# the bells: each hangs from a bracket; an open gate's bell glows and swings after a blow
+	for b: Dictionary in game.bells:
+		var o := _screen(float(b.x), float(b.y))
+		var open: bool = game.gates.get(b.gate, false)
+		var sw := sin(tick * 0.5) * 2.0 * float(b.rest) / float(Sim.BELL_REST)
+		c.draw_rect(Rect2(o.x - 1, o.y - 14, 2, 8), Color("0b1220"))
+		var body := Color(0.55, 0.75, 1.0) if open else Color("3a4f72")
+		c.draw_colored_polygon(PackedVector2Array([o + Vector2(-3 + sw, -7), o + Vector2(3 + sw, -7), o + Vector2(6 + sw, 3), o + Vector2(-6 + sw, 3)]), body)
+		c.draw_rect(Rect2(o.x - 6 + sw, o.y + 3, 12, 1), edge)
+		if open:
+			c.draw_circle(o + Vector2(sw, 0), 9.0, Color(0.5, 0.75, 1.0, 0.12))
 	# the ferryman's boat, and the ferryman at its stern with his oar
 	if not game.boat.is_empty():
 		var bx := float(game.boat.x)
@@ -1988,7 +2064,7 @@ func _paint_blue_stage(c: CanvasItem) -> void:
 		var dip := sin(tick / 18.0) * 3.0 if game.boat.on and game.boat.x < game.boat.to else 0.0
 		c.draw_line(Vector2(fx_ + 2, o.y - 18), Vector2(fx_ - 8 + dip, o.y + 9), Color("4a3a2c"), 1.0)
 	# the slab of ice: pale, rimmed, and cracking at the end
-	if not game.ice.is_empty():
+	if game.ice.get("kind", "") == "slab":
 		var w := float(Sim.ICE.w)
 		var o := _screen(float(game.ice.x) - w * 0.5, float(game.ice.y))
 		var left := int(Sim.ICE.life) - int(game.ice.t)
