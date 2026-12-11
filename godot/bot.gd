@@ -6,7 +6,8 @@ extends RefCounted
 
 const Sim := preload("res://sim.gd")
 
-const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0}
+const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
+	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -31,7 +32,12 @@ func decide(g: Sim) -> Dictionary:
 		out["color"] = wear
 
 	# a clean parry has just landed: answer it, the lunge before the axe and the crush after
-	if p.state == "free" and p.free > 0:
+	# (a bolt turned back leaves nobody to answer, and a second bolt may be on its way)
+	# (and not when another blow will land before the crush is done)
+	var first := _first_blow(g)
+	var soon := _blow_eta(g, first) if first != null else 999.0
+	if p.state == "free" and p.free > 0 and (p.riposte_foe != null or g.bolts.is_empty()) and (soon > 40.0 or first == p.riposte_foe) \
+			and _bolt_eta(g) > 40.0:
 		out["heavy" if g.has_axe and p.on_ground else "light"] = true
 		return out
 
@@ -41,7 +47,7 @@ func decide(g: Sim) -> Dictionary:
 			continue
 		var toward := -int(signf(b.vx))
 		var eta := absf(b.x - p.x) / absf(b.vx)
-		if b.from_x < 2100.0 and p.on_ground and p.state == "free" and p.want == toward and p.dodge_cooldown == 0 \
+		if b.from_x < _first_engine(g) and p.on_ground and p.state == "free" and p.want == toward and p.dodge_cooldown == 0 \
 				and eta <= 12.0 and eta >= 3.0:
 			out["right" if toward > 0 else "left"] = true
 			out["dodge"] = true
@@ -56,6 +62,12 @@ func decide(g: Sim) -> Dictionary:
 					out["parry"] = true
 			return out
 
+	# two at once: whichever blow lands first is the one to turn, whoever she meant to fight
+	# (no cut is begun that would still be swinging when it lands)
+	if soon <= 28.0:
+		_answer(g, first, soon, out)
+		return out
+
 	var foe := _nearest(g, 1e9, true)
 	if foe == null:
 		_travel(g, out)
@@ -65,9 +77,80 @@ func decide(g: Sim) -> Dictionary:
 		_fight_bearer(g, foe, out)
 	elif foe.kind == "husk":
 		_fight_husk(g, foe, out)
+	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"]:
+		_fight_guarded(g, foe, out)
 	else:
 		_fight(g, foe, out)
 	return out
+
+
+## Frames until the nearest bolt flying at her reaches her, or 999.
+func _bolt_eta(g: Sim) -> float:
+	var p := g.iris
+	var soon := 999.0
+	for b: Sim.Bolt in g.bolts:
+		if b.turned or (p.x - b.x) * b.vx <= 0.0 or b.y < p.y - 42.0 or b.y > p.y - 2.0:
+			continue
+		soon = minf(soon, absf(b.x - p.x) / absf(b.vx))
+	return soon
+
+
+## Frames until this foe's blow lands on her where she stands, or 999 if none is coming.
+func _blow_eta(g: Sim, f: Sim.Foe) -> float:
+	var p := g.iris
+	var s := f.spec
+	if absf(f.y - p.y) > 34.0 and f.kind != "hookman":
+		return 999.0
+	var dist := absf(f.x - p.x)
+	match f.kind:
+		"beast":
+			return _beast_eta(g, f)
+		"thrower":
+			# the next bolt it looses, if she stands in its line
+			var ahead := (p.x - f.x) * f.facing
+			if ahead <= 12.0 or ahead >= float(s.sight) or absf(f.y - p.y) > 44.0:
+				return 999.0
+			var flight := maxf(0.0, ahead - 28.0) / float(s.bolt_speed)
+			if f.state == "wind":
+				return float(s.wind) - f.t + flight
+			if f.state == "loose" and f.count < int(s.get("volley", 1)):
+				return float(s.volley_gap) * f.count - f.t + flight
+			return 999.0
+		"hookman":
+			# it throws from its ledge, above her: whatever the height, if it has a line to her
+			if g._hook_line(f):
+				var eta := _eta(f)
+				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
+			return 999.0
+		"pike", "bulwark", "warden", "lieutenant", "scrambler":
+			if dist < float(s.reach) + 16.0:
+				var eta := _eta(f)
+				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
+	return 999.0
+
+
+## The foe whose blow will land on her soonest.
+func _first_blow(g: Sim) -> Sim.Foe:
+	var best: Sim.Foe = null
+	var soon := 999.0
+	for f: Sim.Foe in g.foes:
+		if f.state == "dead" or f.state == "gone":
+			continue
+		var eta := _blow_eta(g, f)
+		if eta < soon:
+			soon = eta
+			best = f
+	return best
+
+
+## Where the first bolt thrower stands: the bot slides under bolts only from the engines before the
+## tower, and takes the later ones head on.
+func _first_engine(g: Sim) -> float:
+	var at := 1e9
+	for f: Sim.Foe in g.foes:
+		if f.kind == "thrower":
+			at = minf(at, f.home)
+	return at + 200.0
 
 
 ## The nearest thing that can hurt her, if it is close and on her level (a lifted husk up to 60 px
@@ -83,6 +166,8 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue
 		if f.kind == "sable" and g.training != "on" and g.training != "quiet":
 			continue
+		if f.kind == "dropper" and f.state in ["hang", "drop_tell", "fall", "crush"]:
+			continue  # walk on: out from under it is the answer
 		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
@@ -151,7 +236,7 @@ func _go(g: Sim, dir: int, out: Dictionary) -> void:
 
 
 ## Close with it and cut it down; a landed cut flows straight into the axe.
-func _press(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+func _press(g: Sim, foe: Sim.Foe, out: Dictionary, axe := true) -> void:
 	var p := g.iris
 	var toward := 1 if foe.x >= p.x else -1
 	var gap: float = absf(foe.x - p.x) - float(foe.spec.get("girth", 0.0))
@@ -161,7 +246,7 @@ func _press(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 		# turn to it; but not when she stands on its middle, where every step would carry her across
 		# it and turn her again: there she strikes as she stands, and a blade reaches a little behind her
 		out["right" if toward > 0 else "left"] = true
-	elif g.has_axe and p.state == "light" and p.landed_hit and foe.state == "stagger":
+	elif axe and g.has_axe and p.state == "light" and p.landed_hit and foe.state == "stagger":
 		out["heavy"] = true
 	else:
 		out["light"] = true
@@ -171,11 +256,15 @@ func _press(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 	var p := g.iris
 	var toward := 1 if foe.x >= p.x else -1
+	if absf(foe.x - p.x) < 6.0 and foe.kind != "thrower":
+		toward = -foe.facing  # standing on it: face the way it faces her, not the way the pixel tips
 	if p.state != "free":
 		return
 	if p.facing != toward:
 		out["right" if toward > 0 else "left"] = true
-	elif eta <= 6.0:
+	elif eta <= 6.0 and eta + 2.0 >= float(p.safe):
+		# (in the safe frames a clean parry gives her, the blow cannot touch her: keep the shield
+		# for whatever comes after)
 		out["parry"] = true
 
 
@@ -188,6 +277,28 @@ func _eta(foe: Sim.Foe) -> float:
 	if foe.state == "strike":
 		return 0.0
 	return 999.0
+
+
+## A pike or a bulwark: neither flinches, and a bulwark's shield turns a blade from the front, so
+## cutting at one only gives it time to strike. Wait just outside its reach, parry the blow, and
+## answer the parry; cut at it only while it reels.
+func _fight_guarded(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var dist := absf(foe.x - p.x)
+	var toward := 1 if foe.x >= p.x else -1
+	var eta := _eta(foe)
+	if eta < 999.0 and dist < float(foe.spec.reach) + 16.0:
+		_answer(g, foe, eta + float(foe.spec.get("lands", 0)), out)
+	elif foe.state == "stagger" and float(foe.spec.stagger) - foe.t > 16.0:
+		# the sword only: an axe begun late in the reel is still rising when the shield comes back
+		_press(g, foe, out, false)
+	elif foe.state == "stagger" or foe.state == "recover":
+		pass
+	elif dist > float(foe.spec.range) - 4.0:
+		# walk in until it raises its weapon: it will not come out past its post
+		_go(g, toward, out)
+	elif p.state == "free" and p.facing != toward:
+		out["right" if toward > 0 else "left"] = true
 
 
 ## Sable, the bell keeper, and the bolt throwers (whose bolts are dealt with above).
@@ -334,22 +445,31 @@ func _ledge_over(g: Sim, x: float) -> bool:
 	return false
 
 
-func _fight_beast(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+## Frames until a beast's horns reach her, or 999.
+func _beast_eta(g: Sim, foe: Sim.Foe) -> float:
 	var p := g.iris
 	var s := foe.spec
 	var ahead := (p.x - foe.x) * foe.facing  # how far in front of its horns she stands
-	var eta := 999.0
 	match foe.state:
 		"tell":
-			eta = float(s.tell) - foe.t + maxf(0.0, (ahead - float(s.front) - 8.0) / float(s.charge_speed))
+			if ahead < float(s.get("under", 10.0)):
+				return float(s.tell) - foe.t + float(s.toss_tell)  # too close to charge: it will toss
+			return float(s.tell) - foe.t + maxf(0.0, (ahead - float(s.front) - 8.0) / float(s.charge_speed))
 		"charge":
 			if ahead > 0.0:
-				eta = maxf(0.0, (ahead - float(s.front) - 8.0) / float(s.charge_speed))
+				return maxf(0.0, (ahead - float(s.front) - 8.0) / float(s.charge_speed))
 		"toss_tell":
 			if absf(foe.x - p.x) < float(s.toss_reach) + 10.0:
-				eta = float(s.toss_tell) - foe.t
+				return float(s.toss_tell) - foe.t
 		"toss":
-			eta = 0.0
+			return 0.0
+	return 999.0
+
+
+func _fight_beast(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var s := foe.spec
+	var eta := _beast_eta(g, foe)
 	if eta < 999.0:
 		_answer(g, foe, eta, out)
 	elif foe.state == "charge":
