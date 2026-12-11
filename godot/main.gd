@@ -18,8 +18,14 @@ extends Node2D
 const Sim := preload("res://sim.gd")
 const Bot := preload("res://bot.gd")
 const Scarf := preload("res://scarf.gd")
+const Colors := preload("res://colors.gd")
+const ColorInput := preload("res://color_input.gd")
 
-const VIEW := Vector2(320, 180)
+const VIEW := Vector2(384, 216)
+## The picture the stages are painted for, and where its bottom edge is: the camera may never show
+## under the art's last row, so on the flat it rests this much above the ground band's 0.
+const ART_VIEW := Vector2(320, 180)
+const REST_Y := ART_VIEW.y - VIEW.y
 const RED := Color("ff4438")
 const BLUE := Color("3d9bff")
 const GRAY_EYE := Color("b4b4b4")
@@ -34,10 +40,16 @@ const BLUE_MOD := Color(0.46, 0.62, 1.0)   # what a gray picture is multiplied b
 const DEEP_BLUE := Color("071226")
 const WATER_BLUE := Color(0.16, 0.36, 0.7, 0.72)
 const INK_RED := Color("1c0306")
+const TouchScript := preload("res://touch.gd")
+# The instant the flash takes Sable she is on her feet and looks about her, frantic, not understanding:
+# this many ticks, turning to look the other way every SOB_TURN of them. Only then does she go down on
+# her knees and weep. (The view's alone: it takes these ticks from the front of the rules' SOB
+# frames, whose total is unchanged.)
+const SOB_LOOK := 72
+const SOB_TURN := 18
 const PRESS_KEYS := {
 	KEY_SPACE: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge", KEY_SEMICOLON: "dodge",
-	KEY_U: "red", KEY_I: "blue", KEY_O: "green", KEY_P: "yellow",
 }
 const PRESS_PAD := {
 	JOY_BUTTON_A: "jump", JOY_BUTTON_X: "light", JOY_BUTTON_Y: "heavy",
@@ -47,7 +59,7 @@ const PRESS_PAD := {
 const NAMES := {
 	"move": ["A D", "STICK"], "jump": ["SPACE", "A"], "light": ["J", "X"], "heavy": ["K", "Y"],
 	"parry": ["L", "RB"], "dodge": ["SHIFT ;", "B"], "red": ["U", "RIGHT STICK UP"],
-	"gray": ["U", "CLICK RIGHT STICK"], "blue": ["I", "I"], "shapes": ["F2", "LB"],
+	"gray": ["U", "CLICK RIGHT STICK"], "blue": ["I", "I"], "yellow": ["P", "P"], "shapes": ["F2", "LB"],
 	"up": ["W", "UP"], "down": ["S", "DOWN"], "aim": ["W A S D", "STICK"],
 }
 # Numbers of the rules this view needs, copied rather than named so that it also runs against
@@ -73,7 +85,7 @@ const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant t
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
 const LIFT_HOLD := 3           # frames the lying axe stays drawn into the lift, until the lifted one has its shape
-const FLOOR_ON_SCREEN := 166.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
+const FLOOR_ON_SCREEN := 166.0 * 216.0 / 180.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
 const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
 const HOME_CARD := 640         # ... and until the last card can be answered
@@ -254,7 +266,7 @@ var start_stage := "gray"
 var start_at := ""
 var start_x := 0.0
 var start_open: PackedStringArray = []
-var blue_start := false       # `--blue`: wear blue from the start (no stage grants it yet)
+var start_colors: Array = []  # `--blue`, `--colors=red,blue,yellow,orange`: own these from the start (no stage grants them yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
 var level: Dictionary = {}
@@ -266,8 +278,10 @@ var field: AudioStreamPlayer
 var wind_want := 1.0
 var pressed := {}
 var on_pad := false           # the last thing pressed or pushed was on a controller
-var stick_up := false
-var stick_left := false
+var color_in := ColorInput.new()   # the color keys and the right stick, turned into the color she should wear
+var color_down := {}               # primary id -> true while its key is down
+var color_tap := {}                # primary id -> true if its key went down since the last frame
+var ring_t := 0                    # frames the color ring stays on screen
 var shapes := false           # also mark colored blows with a shape, for anyone who cannot tell the colors apart
 var bone := Color("f3ecdd")
 var ink := Color("120e1b")
@@ -362,6 +376,7 @@ var over: Layer
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	add_child(TouchScript.new(OS.has_feature("web") and _url_has_touch()))
 	atlas = JSON.parse_string(FileAccess.get_file_as_string("res://art/atlas.json"))
 	bone = Color(String(atlas.colors.bone))
 	ink = Color(String(atlas.colors.ink))
@@ -391,11 +406,16 @@ func _ready() -> void:
 	front = _layer(_paint_front, "")
 	over = _layer(_paint_over, "")
 	_make_audio()
+	get_window().size_changed.connect(_fit_scale)
+	_fit_scale()
 	for a: String in OS.get_cmdline_user_args():
 		if a == "--bot":
 			bot = Bot.new()
 		elif a == "--blue":
-			blue_start = true
+			start_colors.append("blue")
+		elif a.begins_with("--colors="):
+			for c: String in a.substr(9).split(",", false):
+				start_colors.append(c)
 		elif a.begins_with("--at="):
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
@@ -405,6 +425,15 @@ func _ready() -> void:
 		elif a.begins_with("--open="):
 			start_open = a.substr(7).split(",")
 	_begin(start_stage, start_at)
+
+
+## Whole-number scaling keeps the pixels square, but on a phone held sideways (about 390 px tall)
+## the picture is now taller than two copies of it and would drop to one: below three copies of
+## the picture's height it is scaled by any amount instead.
+func _fit_scale() -> void:
+	var w := get_window()
+	w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if w.size.y >= int(VIEW.y) * 3 \
+			else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 
 
 func _layer(paint: Callable, shader: String) -> Layer:
@@ -480,11 +509,12 @@ func _begin(stage_name: String, at := "") -> void:
 	art = atlas[world] if atlas.has(world) else atlas.gray  # blue has no pictures of its own yet
 	if at != "":
 		game.skip_to(at)
-	game.has_blue = game.has_blue or blue_start  # a start past the jetty keeps the blue it was given
 	if start_x > 0.0:
 		game.iris.x = start_x
 	for gate: String in start_open:
 		game.gates[gate] = true
+	for c: String in start_colors:
+		game.grant(c)
 	pressed.clear()
 	fx.clear()
 	motes.clear()
@@ -557,6 +587,12 @@ func _notification(what: int) -> void:
 		paused = true
 
 
+## `?touch` on the web address shows the touch controls on a desktop (to try them with a mouse-less
+## touch emulation).
+func _url_has_touch() -> bool:
+	return bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('touch')", true))
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var code: Key = event.physical_keycode
@@ -570,8 +606,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		elif code == KEY_F2:
 			shapes = not shapes
+		elif Colors.KEY_OF.has(code) and not paused:
+			color_down[Colors.KEY_OF[code]] = true
+			color_tap[Colors.KEY_OF[code]] = true
 		elif PRESS_KEYS.has(code) and not paused:
 			pressed[PRESS_KEYS[code]] = true
+	elif event is InputEventKey and not event.pressed:
+		if Colors.KEY_OF.has(event.physical_keycode):
+			color_down.erase(Colors.KEY_OF[event.physical_keycode])
 	elif event is InputEventMouseButton and event.pressed and not paused:
 		# the left button strikes and the right one raises the shield, as J and L do
 		on_pad = false
@@ -594,7 +636,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pressed[PRESS_PAD[button]] = true
 			if PRESS_PAD[button] == "gray":
 				# the click is the way back to gray: it also takes back a press for red still waiting
-				pressed.erase("red")
+				pressed.erase("color")
 
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
@@ -682,42 +724,39 @@ func _aim() -> Vector2i:
 		keys.call(KEY_S, KEY_DOWN) - keys.call(KEY_W, KEY_UP))
 
 
-## The right stick is the color wheel. (Red is up, blue is left.)
-func _read_wheel() -> void:
-	var up := false
-	var left := false
+## The color keys and the right stick are the color ring (colors.gd, color_input.gd): the stick is
+## twelve slots, a key wears its primary, two keys mix. What it asks for goes to the rules as a pick.
+func _read_colors() -> void:
+	var down := color_down.keys()
+	for id: String in color_tap:
+		if not down.has(id):
+			down.append(id)  # a tap let go before this frame still counts
+	color_tap.clear()
+	var stick := Vector2.ZERO
 	for id in Input.get_connected_joypads():
-		up = up or Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y) < -0.6
-		left = left or Input.get_joy_axis(id, JOY_AXIS_RIGHT_X) < -0.6
-	_wheel(up, left)
-
-
-## A flick puts a color on. It never takes it off (the click of the stick is the way back to gray),
-## so a flick while she already wears that color does nothing, and it takes back any press still
-## waiting that would have taken it off. Nothing is set while the game is paused.
-func _wheel(up: bool, left := false) -> void:
-	if up and not stick_up and not paused:
-		_flick("red")
-	if left and not stick_left and not paused:
-		_flick("blue")
-	stick_up = up
-	stick_left = left
-
-
-func _flick(color: String) -> void:
-	on_pad = true
-	if game.iris.stance == color:
-		pressed.erase(color)
+		var v := Vector2(Input.get_joy_axis(id, JOY_AXIS_RIGHT_X), Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y))
+		if v.length() > stick.length():
+			stick = v
+	if paused:
+		down = []
+		stick = Vector2.ZERO
+	var ask: Variant = color_in.step(down, stick, game.iris.stance)
+	if stick.length() > Colors.DEAD:
+		on_pad = true
+	if ask != null:
+		pressed["color"] = String(ask)
 		pressed.erase("gray")
-	else:
-		pressed[color] = true
+	if ask != null or color_in.active():
+		ring_t = 90
+	elif ring_t > 0:
+		ring_t -= 1
 
 
 func _physics_process(_delta: float) -> void:
 	_hold_to_restart()
 	# before anything that returns early: a flick made while the picture is held on a hit is kept,
 	# as a key pressed then is
-	_read_wheel()
+	_read_colors()
 	for s in [tune, wind, field]:
 		if s != null:
 			s.stream_paused = paused
@@ -959,8 +998,8 @@ func _react() -> void:
 					used["bolt_parried"] = true
 				if e.get("color", "") == "red":
 					_burst(e.pos, 14, _blood(), 2.4, 0.12, 26)
-				elif e.get("color", "") == "blue":
-					_burst(e.pos, 14, BLUE, 2.4, 0.12, 26)
+				elif e.get("color", "") != "":
+					_burst(e.pos, 14, Colors.rgb(e.color), 2.4, 0.12, 26)
 				# The picture holds on the blow meeting her shield. In the rules the attacker is
 				# already reeling, so for as long as the picture is held it is shown as it was a
 				# frame ago, with its weapon where the shield met it. Its reeling pictures are baked
@@ -1304,10 +1343,20 @@ func _swing_sound(move: String, heavy: bool) -> void:
 			_play("swing", 0.62 if heavy else randf_range(0.95, 1.1), -4.0)
 
 
+## A distance the stages were framed with at 320 x 180, scaled to the wider picture, so that she
+## sits in it where she always did.
+func _kx(v: float) -> float:
+	return v * VIEW.x / ART_VIEW.x
+
+
+func _ky(v: float) -> float:
+	return v * VIEW.y / ART_VIEW.y
+
+
 func _cam_target() -> Vector2:
 	var p := game.iris
 	# the faster she runs, the further ahead of her it looks
-	var x := p.x - 140.0 + p.facing * (22.0 + 14.0 * float(_f(p, "momentum", 0.0)))
+	var x := p.x - _kx(140.0) + p.facing * (22.0 + 14.0 * float(_f(p, "momentum", 0.0)))
 	if game.locked.x >= 0.0:
 		# a fight holds the camera on its ground
 		var a := game.locked.x - 18.0
@@ -1315,26 +1364,26 @@ func _cam_target() -> Vector2:
 		x = clampf(x, minf(a, b), maxf(a, b))
 	x = clampf(x, 0.0, game.width - VIEW.x)
 	# it only rises when she climbs, and dips to show her what is under a drop
-	var y := clampf(p.y - 100.0 + look_down, float(level.top), 0.0)
+	var y := clampf(p.y - _ky(100.0) + look_down, float(level.top), REST_Y)
 	if stage == "gray" and game.village != "over":
 		var m: Sim.Foe = game.sable
 		if p.state == "sit":
 			# the two of them on the tower, the moon over their shoulders
-			x = (p.x + m.x) * 0.5 - 118.0
-			y = p.y - 112.0
+			x = (p.x + m.x) * 0.5 - _kx(118.0)
+			y = p.y - _ky(112.0)
 		elif absf(m.x - p.x) < 260.0 and absf(m.y - p.y) < 170.0:
 			# Sable in the picture with her: halfway between them, as long as she herself stays
 			# well inside it
-			x = clampf((p.x + m.x) * 0.5 - VIEW.x * 0.5, p.x - 250.0, p.x - 70.0)
-			y = clampf(minf(p.y, m.y) - 100.0 + look_down, p.y - 150.0, p.y - 60.0)
+			x = clampf((p.x + m.x) * 0.5 - VIEW.x * 0.5, p.x - _kx(250.0), p.x - _kx(70.0))
+			y = clampf(minf(p.y, m.y) - _ky(100.0) + look_down, p.y - _ky(150.0), p.y - _ky(60.0))
 		x = clampf(x, 0.0, game.width - VIEW.x)
-		y = clampf(y, float(level.top), 0.0)
+		y = clampf(y, float(level.top), REST_Y)
 	if p.y < stood_y:
 		# A launcher, a juggle or a pogo throws her up a long way for a moment: the floor she rose
 		# from, and the feet of what she is fighting on it, stay on the screen. Only once she is
 		# higher than FLOOR_HOLD above it does the camera rise with her, step for step, so the
 		# floor leaves the bottom smoothly and never jumps.
-		y = maxf(y, minf(stood_y - FLOOR_ON_SCREEN - maxf(0.0, stood_y - p.y - FLOOR_HOLD), 0.0))
+		y = maxf(y, minf(stood_y - FLOOR_ON_SCREEN - maxf(0.0, stood_y - p.y - FLOOR_HOLD), REST_Y))
 	if banner_view > 0.0:
 		# at the front it rises further, until the tallest picture of the bearer fits under the top
 		# of the screen: the cloth going up is the only warning the sweep gives before its line
@@ -1395,7 +1444,7 @@ func _follow() -> void:
 	cam.y = lerpf(cam.y, want.y, 0.12)
 	# however far behind the easing is (stepping off the arena at the front, it starts 41 px up),
 	# her feet never leave the bottom of the screen; nor does it ever look under the ground
-	cam.y = maxf(cam.y, minf(p.y - VIEW.y + 4.0, 0.0))
+	cam.y = maxf(cam.y, minf(p.y - VIEW.y + 4.0, REST_Y))
 	if game.axe_x >= 0.0:
 		axe_lay = {"x": game.axe_x, "dir": game.axe_dir, "t": -1}
 	if lash >= 0:
@@ -1447,9 +1496,9 @@ func _follow() -> void:
 		land_t -= 1
 	if dash_settle_t < DASH_SETTLE_FRAMES:
 		dash_settle_t += 1
-	if p.state == "sob" and p.t >= int(Sim.SOB.down) and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
+	if p.state == "sob" and p.t >= int(Sim.SOB.down) + SOB_LOOK and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
 		# a breath caught at each shudder of the weeping, barely there (iris0_sobbing's beats)
-		var beat := (p.t - int(Sim.SOB.down)) % 120
+		var beat := (p.t - int(Sim.SOB.down) - SOB_LOOK) % 120
 		if beat == 0 or beat == 14 or beat == 52 or beat == 66:
 			_play("dodge", 0.42, -21.0)
 	if mate_land > 0:
@@ -1639,10 +1688,13 @@ func _iris_pose() -> Array:
 			var s: Dictionary = Sim.SOB
 			var down := int(s.down)
 			var held := down + int(s.weep)
-			if p.t < down:
-				return ["iris0_sob", p.t]
+			if p.t < SOB_LOOK:
+				# the flash has just taken him: on her feet, head snapping round, looking for him
+				return ["iris0_search", mini(p.t, int(atlas.clips["iris0_search"].n) - 1)]
+			if p.t < SOB_LOOK + down:
+				return ["iris0_sob", p.t - SOB_LOOK]
 			if p.t < held:
-				return ["iris0_sobbing", (p.t - down) % int(atlas.clips["iris0_sobbing"].n)]
+				return ["iris0_sobbing", (p.t - SOB_LOOK - down) % int(atlas.clips["iris0_sobbing"].n)]
 			if p.t < held + int(s.still):
 				return ["iris0_sob", down - 1]
 			return ["iris0_sob", maxi(0, down - 1 - (p.t - held - int(s.still)) * down / int(s.rise))]
@@ -1733,6 +1785,10 @@ func _loop(clip: String, offset := 0) -> Array:
 	return [clip, (tick + offset) % int(atlas.clips[clip].n)]
 
 
+const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "husk_", "dropper": "husk_",
+	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_"}
+
+
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
@@ -1770,6 +1826,16 @@ func _foe_pose(f: Sim.Foe) -> Array:
 					return _hold("bearerg_die" if (absorb >= 0 or game.has_red) else "bearer_die", f.t)
 			return _loop("bearer_walk") if f.moving else _loop("bearer_rest")
 	var k := f.kind + "_"
+	if not atlas.clips.has(k + "rest"):
+		# the red's new foes have no pictures of their own yet: a pike stands in a husk's, a
+		# bulwark in the keeper's (placeholders until their sheets are drawn)
+		k = PLACEHOLDER_CLIPS.get(f.kind, "husk_")
+		if (f.state == "again" or f.state == "drop_tell") and not atlas.clips.has(k + "again"):
+			return [k + "windup", f.t]
+		if f.state == "fall":
+			return _pick(k + "launched", tick % 16, k + "stagger", 8)
+		if f.state == "crush":
+			return [k + "strike", f.t]
 	if f.kind == "keeper" and f.hp * 2 <= int(f.spec.hp) and atlas.clips.has("keeperc_rest"):
 		# half down, its bell is split from the rim to the crown: the same pictures with that bell.
 		# (By its health, not by _cracked(): it falls with the split bell too.)
@@ -1900,8 +1966,8 @@ func _eye_color() -> Color:
 		return Color.BLACK
 	if p.stance == "red":
 		return RED
-	if p.stance == "blue":
-		return BLUE
+	if p.stance != "":
+		return Colors.rgb(p.stance)
 	if p.state == "take" and eye_red:
 		return RED  # the first of the red has crossed from the cloth
 	return GRAY_EYE
@@ -2082,33 +2148,60 @@ func _sheen() -> Color:
 	return Color(0.24, 0.55, 1.0) if stage == "blue" else Color(0.93, 0.27, 0.23)
 
 
-func _paint_back(c: CanvasItem) -> void:
-	var sky: Dictionary = art.sky
-	var tint := BLUE_MOD if world == "blue" else Color.WHITE
-	c.draw_texture(_texture(sky.file),
-		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)), tint)
-	_paint_far_council(c, true)
-	_layer_at(c, art.far, tint * Color(0.7, 0.7, 0.8))
-	_paint_far_banner(c)
-	_paint_far_council(c, false)
-	_layer_at(c, art.mid, tint * Color(0.8, 0.8, 0.9))
-	if world == "blue":
-		_paint_blue_stage(c)
-		for i in game.lanterns.size():
-			# a post for each lantern; the ones she has lit burn
-			var at := _screen(float(game.lanterns[i]) + 5.0, float(game.lantern_y[i]))
-			c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), Color("0b1220"))
-			c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color("0b1220"))
-			if i <= game.lit:
-				c.draw_texture(_texture(atlas.lantern.file), at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
-				c.draw_rect(Rect2(at.x - 2, at.y - 27, 4, 4), Color(0.7, 0.85, 1.0))
+## A sealed way the climb added before its art: a shut door in the wall, and once the slash has
+## cut it, the dark room behind with what it keeps (the shed: a cold brazier and a cairn; the
+## council tower: a torn bill on the wall). Placeholder shapes until the pictures are drawn.
+func _paint_seal_placeholder(c: CanvasItem, s: Dictionary) -> void:
+	var base := game.stand_y(float(s.x))
+	var at := _screen(float(s.x) - 12.0, base - 40.0)
+	var ink := Color(0.12, 0.02, 0.03)
+	var rose := Color(0.93, 0.72, 0.7)
+	if not s.open:
+		c.draw_rect(Rect2(at, Vector2(24, 40)), Color(0.36, 0.08, 0.1))
+		c.draw_rect(Rect2(at, Vector2(24, 40)), ink, false, 1.0)
+		for i in 3:
+			c.draw_rect(Rect2(at + Vector2(2, 8 + i * 12), Vector2(20, 1)), ink)
 		return
-	if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
-		# once the red is back, the middle distance is stained too, coming in as the old blood spreads
-		var d: Dictionary = art.mid_old
-		var slide := float(d.slide)
-		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)),
-			Color(1, 1, 1, clampf((blood_reach - 20.0) / 200.0, 0.0, 1.0)))
+	c.draw_rect(Rect2(at, Vector2(24, 40)), ink)
+	c.draw_rect(Rect2(at, Vector2(24, 40)), rose, false, 1.0)
+	if s.id == "shed":
+		c.draw_rect(Rect2(at + Vector2(4, 30), Vector2(8, 10)), Color(0.55, 0.2, 0.12))   # the brazier, cold
+		c.draw_rect(Rect2(at + Vector2(15, 26), Vector2(6, 14)), Color(0.5, 0.42, 0.42))  # the cairn
+	elif s.id == "playbill":
+		c.draw_rect(Rect2(at + Vector2(5, 8), Vector2(14, 18)), rose)
+		c.draw_rect(Rect2(at + Vector2(12, 8), Vector2(7, 9)), ink)  # torn
+
+
+func _paint_back(c: CanvasItem) -> void:
+	if level.get("tall", false):
+		_paint_back_tall(c)
+	else:
+		var sky: Dictionary = art.sky
+		var tint := BLUE_MOD if world == "blue" else Color.WHITE
+		c.draw_texture(_texture(sky.file),
+			Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)), tint)
+		_paint_far_council(c, true)
+		_layer_at(c, art.far, tint * Color(0.7, 0.7, 0.8))
+		_paint_far_banner(c)
+		_paint_far_council(c, false)
+		_layer_at(c, art.mid, tint * Color(0.8, 0.8, 0.9))
+		if world == "blue":
+			_paint_blue_stage(c)
+			for i in game.lanterns.size():
+				# a post for each lantern; the ones she has lit burn
+				var at := _screen(float(game.lanterns[i]) + 5.0, float(game.lantern_y[i]))
+				c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), Color("0b1220"))
+				c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color("0b1220"))
+				if i <= game.lit:
+					c.draw_texture(_texture(atlas.lantern.file), at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
+					c.draw_rect(Rect2(at.x - 2, at.y - 27, 4, 4), Color(0.7, 0.85, 1.0))
+			return
+		if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
+			# once the red is back, the middle distance is stained too, coming in as the old blood spreads
+			var d: Dictionary = art.mid_old
+			var slide := float(d.slide)
+			c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)),
+				Color(1, 1, 1, clampf((blood_reach - 20.0) / 200.0, 0.0, 1.0)))
 	if world == "gray":
 		# pale motes adrift in the moonlight, behind everything she touches
 		for i in 16:
@@ -2117,11 +2210,17 @@ func _paint_back(c: CanvasItem) -> void:
 			var mx := fposmod(hx * 360.0 + tick * (0.05 + hy * 0.08) - eye_cam.x * 0.3, 340.0) - 10.0
 			var my := 24.0 + hy * 112.0 + sin(tick / 47.0 + i) * 4.0 - eye_cam.y * 0.3
 			c.draw_rect(Rect2(roundf(mx), roundf(my), 1, 1), Color(bone, 0.25 + 0.3 * hx))
-	c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
+	if level.get("tall", false):
+		_paint_level_tall(c)
+	else:
+		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
 	if stage == "home":
 		_paint_home(c)
 	# the ways that are shut, or have been cut open
 	for s: Dictionary in game.seals:
+		if not art.has(s.id):
+			_paint_seal_placeholder(c, s)
+			continue
 		var d: Dictionary = art[s.id]
 		var base := game.stand_y(float(s.x))
 		var at := _screen(float(s.x) - 6.0, base - float(d.h)) if s.id == "gate" else _screen(float(s.x), base)
@@ -2224,6 +2323,70 @@ func _paint_home(c: CanvasItem) -> void:
 						c.draw_rect(Rect2(q.x + rdir * (1 + i), roundf(q.y + r + sw), 1, 1), Color("e5453a") if r == 0 else Color("a8281f"))
 
 
+## PLACEHOLDER art for the battlefield: the Red Kingdom is 10,140 px wide, too large to bake as one
+## picture, so the sky and the ground are drawn here with rectangles, in the same ramp of reds, until
+## there is baked art for it, and two far ridges of blocky teeth slide behind it.
+const TALL_SKY := [Color("2a0a0e"), Color("5b1a20"), Color("8c3a3e"), Color("b8666a")]
+
+
+func _paint_back_tall(c: CanvasItem) -> void:
+	var span := maxf(1.0, -float(level.top))
+	var alt := clampf(-eye_cam.y / span, 0.0, 1.0)
+	for band in 18:
+		var t0 := clampf(alt + (band - 9.0) * 0.012, 0.0, 1.0) * (TALL_SKY.size() - 1.0)
+		var i0 := mini(int(t0), TALL_SKY.size() - 2)
+		var col: Color = (TALL_SKY[i0] as Color).lerp(TALL_SKY[i0 + 1], t0 - i0)
+		c.draw_rect(Rect2(0, band * 10, 320, 10), col)
+	# a pale disc of a sun, high and far
+	c.draw_circle(Vector2(250, 40 + alt * 20.0), 14.0, Color("e8b4b0"))
+	c.draw_circle(Vector2(250, 40 + alt * 20.0), 10.0, Color("ffd9d3"))
+	for layer in 2:
+		var slide := 0.12 + layer * 0.2
+		var base := 150.0 - layer * 22.0 + clampf(-eye_cam.y * slide * 0.1, 0.0, 400.0)
+		var col2: Color = Color("3a0f14") if layer == 0 else Color("1c0306")
+		var off := -roundf(eye_cam.x * slide)
+		var step := 28
+		var x := int(-fposmod(off, float(step))) - step
+		while x < 340:
+			var k := int(floorf((x - off) / float(step)))
+			var h := 10.0 + fposmod(sin(k * 12.9898 + layer * 7.0) * 43758.5453, 1.0) * 26.0
+			c.draw_rect(Rect2(x, base - h * 0.5, step, 400), col2)
+			c.draw_rect(Rect2(x + step * 0.25, base - h, step * 0.5, h * 0.5 + 2), col2)
+			x += step
+
+
+## The ridge's ground and walls as plain shapes: dark blood, a pale rose lip, an ink rim.
+func _paint_level_tall(c: CanvasItem) -> void:
+	for b: Dictionary in game.blocks:
+		if b.open:
+			continue
+		var r: Rect2 = b.rect
+		var tl := _screen(r.position.x, r.position.y)
+		var sz := Vector2(r.size.x, r.size.y)
+		if tl.x > 330.0 or tl.x + sz.x < -10.0 or tl.y > 190.0 or tl.y + sz.y < -10.0:
+			continue
+		var kind := String(b.kind)
+		var fill := Color("35090d")
+		if kind == "palisade":
+			fill = Color("4a1218")
+		elif kind == "gate":
+			fill = Color("6a2228")
+		elif kind == "tower" or kind == "cart":
+			fill = Color("2a0709")
+		c.draw_rect(Rect2(tl, sz), fill)
+		c.draw_rect(Rect2(tl.x, tl.y, 1, sz.y), INK_RED)
+		c.draw_rect(Rect2(tl.x + sz.x - 1, tl.y, 1, sz.y), INK_RED)
+		c.draw_rect(Rect2(tl.x, tl.y, sz.x, 2), PALE_RED)
+		c.draw_rect(Rect2(tl.x, tl.y + 2, sz.x, 1), INK_RED)
+	# the ground itself, below the first tier
+	var g0 := _screen(0.0, game.ground)
+	c.draw_rect(Rect2(0, g0.y, 330, 400), Color("35090d"))
+	c.draw_rect(Rect2(0, g0.y, 330, 2), PALE_RED)
+	for p: Array in game.pits:
+		var a := _screen(float(p[0]), game.ground)
+		c.draw_rect(Rect2(a.x, a.y, float(p[1]) - float(p[0]), 400), Color("0a0102"))
+
+
 ## The banner, seen far off: a thin dark pole and a red pennant standing on the far layer's
 ## skyline, among the gray ones. It is the banner she will fight under, the only color in the
 ## kingdom: it first shows from the top of the watch tower, it fades from sight as she comes down
@@ -2313,6 +2476,8 @@ func _said_at() -> Vector2i:
 ## How strongly the far banner shows now: 0 before she has been on the tower, away from it, or once
 ## the fight under it has begun.
 func _far_alpha() -> float:
+	if level.get("tall", false):
+		return 0.0  # the far banner and its council are drawn on the baked far layer, which the battlefield does not use yet
 	if stage != "red" or far_seen < 0 or front_begun or game.has_red or game.bearer.state == "dead":
 		return 0.0
 	return clampf(far_seen / 40.0, 0.0, 1.0) \
@@ -2336,8 +2501,17 @@ func _far_skyline(x: int) -> float:
 
 ## The old blood, over the ground she fought across.
 func _paint_blood(c: CanvasItem) -> void:
-	if stage == "red" and blood_reach >= 0.0:
+	if stage == "red" and blood_reach >= 0.0 and not level.get("tall", false):
 		c.draw_texture(_texture(art.blood.file), _screen(0.0, float(art.blood.top)))
+
+
+## The way she is drawn facing: as the rules have it, but while she looks about for Sable (as the
+## flash takes him) she turns to look the other way every SOB_TURN ticks, starting toward where he was.
+func _drawn_facing() -> int:
+	var p := game.iris
+	if p.state == "sob" and p.t < SOB_LOOK:
+		return p.facing if (p.t / SOB_TURN) % 2 == 0 else -p.facing
+	return p.facing
 
 
 ## What casts a shadow: [clip, frame, x, floor y, facing].
@@ -2366,7 +2540,7 @@ func _casters() -> Array:
 		var floor_y := game.floor_at(p.x, p.y)
 		if floor_y < INF and floor_y - p.y < 70.0:
 			var pose := _iris_pose()
-			out.append([pose[0], pose[1], p.x, floor_y, p.facing])
+			out.append([pose[0], pose[1], p.x, floor_y, _drawn_facing()])
 	return out
 
 
@@ -2506,7 +2680,7 @@ func _paint_hero(c: CanvasItem) -> void:
 	if white_t == 0 and not blink:
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
-		_figure(c, pose, p.x, p.y + _lift(pose), p.facing)
+		_figure(c, pose, p.x, p.y + _lift(pose), _drawn_facing())
 		if dash_settle_t < DASH_SETTLE_FRAMES:
 			# her last dash picture, held over what follows it and fading out: the sword's reach
 			# changes under a dissolve instead of in one jump cut
@@ -2565,13 +2739,13 @@ func _paint_flat(c: CanvasItem) -> void:
 		var p := game.iris
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
-		_sprite(c, pose[0], pose[1], _screen(p.x, p.y + _lift(pose)), p.facing)
+		_sprite(c, pose[0], pose[1], _screen(p.x, p.y + _lift(pose)), _drawn_facing())
 
 
 ## What stands in front of her: dark stones and grass along the bottom edge, sliding by faster
 ## than the ground she walks on, and in Gray Hollow a few pale motes adrift close to the eye.
 func _paint_front(c: CanvasItem) -> void:
-	if art.has("fore") and world != "blue":
+	if art.has("fore") and world != "blue" and not level.get("tall", false):
 		var d: Dictionary = art.fore
 		var slide := float(d.slide)
 		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), float(d.top) - roundf(eye_cam.y * slide)))
@@ -2713,6 +2887,10 @@ func _paint_pause(c: CanvasItem) -> void:
 		rows.append([NAMES.red[k], "RED, AND BACK TO GRAY"])
 	if game.has_blue and not on_pad:
 		rows.append([NAMES.blue[k], "BLUE, AND BACK TO GRAY"])
+	if game.owns("yellow") and not on_pad and rows.size() < 11:
+		rows.append([NAMES.yellow[k], "YELLOW, AND BACK TO GRAY"])
+	if game.owned.size() > 1 and rows.size() < 11:
+		rows.append(["TWO KEYS" if not on_pad else "STICK", "A MIX" if not on_pad else "TWELVE COLORS"])
 	# the more rows, the closer they sit: ten still end (at 122) above GO ON
 	var gap := 11 if rows.size() <= 8 else (10 if rows.size() == 9 else (9 if rows.size() == 10 else 8))
 	var y := 34
@@ -3023,9 +3201,34 @@ func _paint_hud(c: CanvasItem) -> void:
 	# and how close the next mended one is: three clean parries
 	for i in game.heal_count:
 		c.draw_rect(Rect2(6 + i * 3, 13, 2, 1), bone)
+	_paint_ring(c)
 	var hint := _hint()
 	if hint != "" and hold_r <= 8:
 		_words(c, hint, 166, bone, 1, 0.85)
+
+
+## The color ring: twelve marks round a circle, red at the top, shown for a moment after a color is
+## asked for and while a color key or the stick is down. A mark is bright if she owns the color, dim
+## if not; the one she wears has a frame, and the slot the stick points at is larger. (Placeholder
+## look: a plain drawing the art can replace.)
+func _paint_ring(c: CanvasItem) -> void:
+	if ring_t <= 0 or game.owned.is_empty():
+		return
+	var mid := Vector2(VIEW.x - 24.0, 26.0)
+	var worn := Colors.slot_of(game.iris.stance)
+	var aimed := color_in.slot()
+	var fade := clampf(float(ring_t) / 20.0, 0.0, 1.0)
+	c.draw_rect(Rect2(mid - Vector2(19, 19), Vector2(38, 38)), Color(ink, 0.55 * fade))
+	for i in Colors.SLOTS:
+		var id := Colors.id_at(i)
+		var at := mid + Vector2.from_angle(deg_to_rad(i * Colors.SLOT_DEG - 90.0)) * 13.0
+		var size := 5.0 if i == aimed else (3.0 if Colors.is_primary(id) else 2.0)
+		var col := Colors.rgb(id)
+		col = Color(col, fade) if game.owns(id) else Color(col, 0.2 * fade)
+		var r := Rect2((at - Vector2(size, size) / 2.0).round(), Vector2(size, size))
+		c.draw_rect(r, col)
+		if i == worn:
+			c.draw_rect(r.grow(1.0), Color(bone, fade), false)
 
 
 # ---------------------------------------------------------------- prompts
