@@ -261,6 +261,7 @@ var on_pad := false           # the last thing pressed or pushed was on a contro
 var stick_up := false
 var stick_left := false
 var shapes := true            # every colored blow carries a shape of its own and a tone (F2 turns the shapes off)
+var rhythm_world := 1         # --world=2 tries the varied parry rhythm (delays, doubles, feints) before a world two exists
 var hollow := false           # Hollow mode: fewer hits, no mending from parries (H on the pause card)
 var bone := Color("f3ecdd")
 var ink := Color("120e1b")
@@ -393,6 +394,8 @@ func _ready() -> void:
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
 			start_stage = a.substr(8)
+		elif a.begins_with("--world="):
+			rhythm_world = int(a.substr(8))
 	_begin(start_stage, start_at)
 
 
@@ -466,6 +469,7 @@ func _begin(stage_name: String, at := "") -> void:
 	ink = INK_RED if world == "red" else Color(String(atlas.colors.ink))
 	game = Sim.new(stage)
 	game.set_hollow(hollow)
+	game.world = rhythm_world
 	level = Sim.level(stage)
 	art = atlas[world]
 	if at != "":
@@ -1011,9 +1015,9 @@ func _react() -> void:
 				# a blade, a claw or a horn catches the light, and CUE frames later it lands: Sable's
 				# axe at the top of its rise, a husk's knife as it draws back, a beast's horns as its
 				# head goes down for a toss. One cue for all of them, as the yard taught it.
-				glints.append({"who": e.who, "pos": e.pos, "t": 0})
+				glints.append({"who": e.who, "pos": e.pos, "t": 0, "tag": String(e.get("tag", "plain"))})
 				# the cue has a tone for each color, on by default: gray's is the plain one
-				_play("glance", _tone(String(e.get("color", ""))), -8.0)
+				_play("glance", _tone(String(e.get("color", ""))) * (0.6 if e.get("tag", "plain") == "slow" else (1.25 if e.get("tag", "plain") == "feint" else 1.0)), -8.0)
 			"keeper_half":
 				# half gone: the crack runs up the bell, and from here it comes down twice
 				shake = maxi(shake, 12)
@@ -1757,7 +1761,10 @@ func _foe_pose(f: Sim.Foe) -> Array:
 		k = "keeperc_"
 	match f.state:
 		"windup", "again", "strike", "recover", "stagger":
-			return [k + f.state, f.t]
+			var clip := k + f.state
+			if not atlas.clips.has(clip):
+				clip = k + "windup"  # a husk's second swing is wound up like its first
+			return [clip, f.t]
 		"guard":
 			return [k + "guard", f.t]
 		"launched":
@@ -2631,6 +2638,22 @@ func _paint_glints(c: CanvasItem) -> void:
 		var rim := _rim()
 		var t := int(g.t)
 		var r := 2 + (t if t < 5 else 10 - t)
+		var tag := String(g.get("tag", "plain"))
+		if tag == "slow":
+			# a slow ring that closes: it hangs, and the real cue comes later
+			var q := 5 - mini(t, 10) / 3
+			c.draw_rect(Rect2(at.x - q - 1, at.y - q - 1, q * 2 + 3, q * 2 + 3), rim)
+			c.draw_rect(Rect2(at.x - q, at.y - q, q * 2 + 1, q * 2 + 1), col)
+			c.draw_rect(Rect2(at.x - q + 1, at.y - q + 1, q * 2 - 1, q * 2 - 1), rim)
+			continue
+		if tag == "feint":
+			# a thin cross, upright: it is not a blow
+			for d in range(-r, r + 1):
+				c.draw_rect(Rect2(at.x + d - 1, at.y + d - 1, 3, 3), rim)
+			for d in range(-r, r + 1):
+				c.draw_rect(Rect2(at.x + d, at.y + d, 1, 1), col)
+				c.draw_rect(Rect2(at.x + d, at.y - d, 1, 1), col)
+			continue
 		# a rim of ink first: a pale glint has to read on a pale horn, a pale bell or pale fog too
 		c.draw_rect(Rect2(at.x - r - 1, at.y - 1, r * 2 + 3, 3), rim)
 		c.draw_rect(Rect2(at.x - 1, at.y - r - 1, 3, r * 2 + 3), rim)

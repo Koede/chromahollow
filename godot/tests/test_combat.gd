@@ -220,7 +220,69 @@ func hollow_tests() -> void:
 	check("a lantern restores a Hollow health bar to three, not five", g.iris.hp == 3)
 
 
+# A husk of the second world swings at her; returns [events by frame] of one blow, `n` times in turn.
+func husk_swings(world: int, n: int) -> Array:
+	var g := Sim.new("red")
+	g.world = world
+	g.iris.x = 1000.0
+	g.iris.hp = 99
+	g.lit = 1
+	var f := g._add_foe("husk", 1022.0, 0.0)
+	f.awake = true
+	f.facing = -1
+	var out := []
+	for k in n:
+		f.enter("approach")
+		f.t = int(f.spec.rest) + 1
+		var rec := {"variant": "", "cues": [], "tags": [], "lands": [], "feint": false}
+		var started := false
+		for i in 260:
+			g.iris.safe = 0
+			var before := g.taken
+			g.step({})
+			if f.state == "windup" and not started:
+				started = true
+				rec.variant = f.variant
+			for e: Dictionary in g.events:
+				if e.type == "glint" and e.who == f:
+					rec.cues.append(i)
+					rec.tags.append(String(e.get("tag", "plain")))
+				if e.type == "feint":
+					rec.feint = true
+			if g.taken > before:
+				rec.lands.append(i)
+			if started and f.state == "recover" and f.t > 2:
+				break
+		out.append(rec)
+		g.iris.x = 1000.0
+		f.x = 1022.0
+	return out
+
+
+func rhythm_tests() -> void:
+	var one := husk_swings(1, 4)
+	var plain := true
+	for r: Dictionary in one:
+		plain = plain and r.variant == "single" and r.tags == ["plain"] and r.lands.size() == 1 and r.lands[0] - r.cues[0] == Sim.CUE
+	check("world one: every swing is single, one cue, landing exactly CUE frames later", plain)
+	var two := husk_swings(2, 4)
+	check("world two: the rhythms come in order (single, delay, double, feint)",
+		[two[0].variant, two[1].variant, two[2].variant, two[3].variant] == ["single", "delay", "double", "feint"])
+	var d: Dictionary = two[1]
+	check("delay: a slow cue first, then the plain cue, and the blow lands CUE after the plain one",
+		d.tags == ["slow", "plain"] and d.lands.size() == 1 and d.lands[0] - d.cues[1] == Sim.CUE)
+	check("... and it lands later than a single would have (a press at the slow cue is early)", d.lands[0] - d.cues[0] > Sim.CUE + Sim.DELAY_EXTRA - 3)
+	d = two[2]
+	check("double: two swings, each with its plain cue CUE before it lands",
+		d.tags == ["plain", "plain"] and d.lands.size() == 2 and d.lands[0] - d.cues[0] == Sim.CUE and d.lands[1] - d.cues[1] == Sim.CUE)
+	check("... the second DOUBLE_GAP frames after the first", d.lands[1] - d.lands[0] == Sim.DOUBLE_GAP)
+	d = two[3]
+	check("feint: a feint cue, a draw-back, then the plain cue and one blow CUE after it",
+		d.tags == ["feint", "plain"] and d.feint and d.lands.size() == 1 and d.lands[0] - d.cues[1] == Sim.CUE)
+
+
 func _init() -> void:
+	rhythm_tests()
 	weak_tests()
 	hollow_tests()
 	guard_tests()

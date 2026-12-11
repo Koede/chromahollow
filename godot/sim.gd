@@ -66,6 +66,19 @@ const GUARD_BAR := {"max": 90.0, "cost": 30.0, "delay": 40, "regen": 0.35, "stag
 	"late_dodge": 24.0}
 # A hop that is only just in time (the blow lands in its first LATE_DODGE frames) is a late dodge:
 # it gives back a slice of the guard bar and opens a short window in which J lunges at the attacker.
+# Parry rhythm. In world one every blow keeps the one cue and the one gap (CUE). From world two a foe
+# that has "rhythm" in its spec varies its swings in turn, and each variation announces itself:
+#   delay   a slow cue at the usual moment, then the blow hangs DELAY_EXTRA frames longer; the plain
+#           cue comes again CUE frames before it lands (a press at the slow cue is too early)
+#   double  two swings, the second DOUBLE_GAP frames after the first, each with its plain cue
+#   feint   a feint cue at the usual moment, the wind-up is pulled back with nothing landing, and a
+#           whole real wind-up follows with the plain cue
+# So the plain cue always means: it lands CUE frames from now. What changes is what comes before it,
+# and that is read, not timed finer. The order is fixed (single, delay, double, feint, ...) so a
+# pattern can be learned.
+const DELAY_EXTRA := 16
+const DOUBLE_GAP := 30
+const RHYTHM_ORDER := ["single", "delay", "double", "feint"]
 const WEAK_BONUS := 0.25   # a boss's soft weakness: this much more from the one color it is weak to
 const LATE_DODGE := 8
 const LATE_DODGE_WINDOW := 26
@@ -223,7 +236,7 @@ const FOES := {
 	# axe does. Two chains of the sword end it, or two cuts and the axe.
 	"husk": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 32.0,
 		"range": 26.0, "rest": 20, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 38.0, "die": 40,
-		"cue": 21, "lands": 2, "poise": 70},
+		"cue": 21, "lands": 2, "poise": 70, "again": 24, "rhythm": true},
 	# the bell keeper: neither sword nor axe bites unless it reels from a parry, and its bell costs
 	# two (worn down it swings twice, and the second of the pair costs one). Its health is set so
 	# that the longest string that fits in one reel still needs three parries.
@@ -374,6 +387,8 @@ class Foe extends Actor:
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
+	var variant := "single"   # the rhythm of the swing it is making (see RHYTHM_ORDER)
+	var swings := 0           # swings begun, to take the rhythms in order
 	var weak_carry := 0.0     # the fraction of a point of weakness damage not yet paid out
 	var armor := 0            # axe blows it can take before its armor breaks (spec "armor")
 
@@ -429,6 +444,7 @@ var lantern_y: Array = []
 var lit := 0                       # the last lantern she lit; she comes back to it
 var locked := Vector2(-1, -1)      # the stretch she cannot leave while a fight holds her
 var heal_count := 0
+var world := 1                     # which world's rules: rhythm varies from world 2 on
 var hollow := false                # Hollow mode: HOLLOW_HP hits, and parries no longer mend
 var has_axe := false
 var has_red := false
@@ -2424,11 +2440,9 @@ func _think_melee(f: Foe) -> void:
 				f.echo = false
 				# worn down, the keeper swings twice
 				f.second = f.kind == "keeper" and f.hp * 2 <= int(s.hp)
+				_pick_rhythm(f)
 		"windup":
-			_toll(f, int(s.windup))
-			if f.t >= s.windup:
-				f.enter("strike")
-				f.hit_done = false
+			_windup(f)
 		"again":
 			_toll(f, int(s.again))
 			if f.t >= s.again:
@@ -2614,6 +2628,45 @@ func _think_beast(f: Foe) -> void:
 		"hit":
 			if f.t >= s.hit_stun:
 				f.enter("approach")
+
+
+## The rhythm of the swing a foe is about to make: always the plain one in world one.
+func _pick_rhythm(f: Foe) -> void:
+	f.variant = "single"
+	if world >= 2 and f.spec.get("rhythm", false) and f.kind != "sable":
+		f.variant = RHYTHM_ORDER[f.swings % RHYTHM_ORDER.size()]
+	f.swings += 1
+	if f.variant == "double":
+		f.second = true
+
+
+## One frame of a wind-up, in whichever rhythm it has.
+func _windup(f: Foe) -> void:
+	var s := f.spec
+	var length := int(s.windup)
+	var cue_at := length - int(s.get("cue", 0))
+	match f.variant:
+		"delay":
+			if f.t == cue_at:
+				events.append({"type": "glint", "who": f, "tag": "slow", "color": f.color,
+					"pos": Vector2(f.x + f.facing * 6.0, f.y - 10.0)})
+			length += DELAY_EXTRA
+		"feint":
+			if not f.tolled and f.t >= cue_at:
+				f.tolled = true
+				events.append({"type": "glint", "who": f, "tag": "feint", "color": f.color,
+					"pos": Vector2(f.x + f.facing * 6.0, f.y - 10.0)})
+			if f.t >= length:
+				# nothing lands: it draws back and winds up for real
+				f.variant = "single"
+				f.t = 0
+				f.tolled = false
+				events.append({"type": "feint", "who": f, "pos": Vector2(f.x, f.y - 20.0)})
+				return
+	_toll(f, length)
+	if f.t >= length:
+		f.enter("strike")
+		f.hit_done = false
 
 
 ## A bolt thrower, and the husk that still winds it: three pulls, then the bolt.
@@ -2878,6 +2931,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		# a parry does not cancel the follow-up of a worn-down keeper or a bearer's thrust: it is
 		# still owed, and comes out of the stagger (see _owed_blow)
 		f.enter("stagger")
+		if f.kind == "husk":
+			f.second = false  # a husk's second swing is lost with the parry
 		_parried(f)
 		p.safe = 12
 		if p.stance == "red" and int(f.spec.hp) > 0:
