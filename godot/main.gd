@@ -16,6 +16,8 @@ extends Node2D
 const Sim := preload("res://sim.gd")
 const Bot := preload("res://bot.gd")
 const Scarf := preload("res://scarf.gd")
+const Colors := preload("res://colors.gd")
+const ColorInput := preload("res://color_input.gd")
 
 const VIEW := Vector2(320, 180)
 const RED := Color("ff4438")
@@ -32,7 +34,6 @@ const INK_RED := Color("1c0306")
 const PRESS_KEYS := {
 	KEY_SPACE: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge", KEY_SEMICOLON: "dodge",
-	KEY_U: "red", KEY_I: "blue", KEY_O: "green", KEY_P: "yellow",
 }
 const PRESS_PAD := {
 	JOY_BUTTON_A: "jump", JOY_BUTTON_X: "light", JOY_BUTTON_Y: "heavy",
@@ -42,7 +43,7 @@ const PRESS_PAD := {
 const NAMES := {
 	"move": ["A D", "STICK"], "jump": ["SPACE", "A"], "light": ["J", "X"], "heavy": ["K", "Y"],
 	"parry": ["L", "RB"], "dodge": ["SHIFT ;", "B"], "red": ["U", "RIGHT STICK UP"],
-	"gray": ["U", "CLICK RIGHT STICK"], "blue": ["I", "I"], "shapes": ["F2", "LB"],
+	"gray": ["U", "CLICK RIGHT STICK"], "blue": ["I", "I"], "yellow": ["P", "P"], "shapes": ["F2", "LB"],
 	"up": ["W", "UP"], "down": ["S", "DOWN"], "aim": ["W A S D", "STICK"],
 }
 # Numbers of the rules this view needs, copied rather than named so that it also runs against
@@ -246,7 +247,7 @@ var stage := "gray"           # the rules in play: "gray", "red" or "home" (the 
 var world := "gray"           # the look: "gray" (Gray Hollow, and the walk home through it) or "red"
 var start_stage := "gray"
 var start_at := ""
-var blue_start := false       # `--blue`: wear blue from the start (no stage grants it yet)
+var start_colors: Array = []  # `--blue`, `--colors=red,blue,yellow,orange`: own these from the start (no stage grants them yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
 var level: Dictionary = {}
@@ -258,8 +259,10 @@ var field: AudioStreamPlayer
 var wind_want := 1.0
 var pressed := {}
 var on_pad := false           # the last thing pressed or pushed was on a controller
-var stick_up := false
-var stick_left := false
+var color_in := ColorInput.new()   # the color keys and the right stick, turned into the color she should wear
+var color_down := {}               # primary id -> true while its key is down
+var color_tap := {}                # primary id -> true if its key went down since the last frame
+var ring_t := 0                    # frames the color ring stays on screen
 var shapes := false           # also mark colored blows with a shape, for anyone who cannot tell the colors apart
 var bone := Color("f3ecdd")
 var ink := Color("120e1b")
@@ -387,7 +390,10 @@ func _ready() -> void:
 		if a == "--bot":
 			bot = Bot.new()
 		elif a == "--blue":
-			blue_start = true
+			start_colors.append("blue")
+		elif a.begins_with("--colors="):
+			for c: String in a.substr(9).split(",", false):
+				start_colors.append(c)
 		elif a.begins_with("--at="):
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
@@ -468,7 +474,8 @@ func _begin(stage_name: String, at := "") -> void:
 	art = atlas[world]
 	if at != "":
 		game.skip_to(at)
-	game.has_blue = blue_start
+	for c: String in start_colors:
+		game.grant(c)
 	pressed.clear()
 	fx.clear()
 	motes.clear()
@@ -554,8 +561,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		elif code == KEY_F2:
 			shapes = not shapes
+		elif Colors.KEY_OF.has(code) and not paused:
+			color_down[Colors.KEY_OF[code]] = true
+			color_tap[Colors.KEY_OF[code]] = true
 		elif PRESS_KEYS.has(code) and not paused:
 			pressed[PRESS_KEYS[code]] = true
+	elif event is InputEventKey and not event.pressed:
+		if Colors.KEY_OF.has(event.physical_keycode):
+			color_down.erase(Colors.KEY_OF[event.physical_keycode])
 	elif event is InputEventMouseButton and event.pressed and not paused:
 		# the left button strikes and the right one raises the shield, as J and L do
 		on_pad = false
@@ -578,7 +591,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pressed[PRESS_PAD[button]] = true
 			if PRESS_PAD[button] == "gray":
 				# the click is the way back to gray: it also takes back a press for red still waiting
-				pressed.erase("red")
+				pressed.erase("color")
 
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
@@ -666,42 +679,39 @@ func _aim() -> Vector2i:
 		keys.call(KEY_S, KEY_DOWN) - keys.call(KEY_W, KEY_UP))
 
 
-## The right stick is the color wheel. (Red is up, blue is left.)
-func _read_wheel() -> void:
-	var up := false
-	var left := false
+## The color keys and the right stick are the color ring (colors.gd, color_input.gd): the stick is
+## twelve slots, a key wears its primary, two keys mix. What it asks for goes to the rules as a pick.
+func _read_colors() -> void:
+	var down := color_down.keys()
+	for id: String in color_tap:
+		if not down.has(id):
+			down.append(id)  # a tap let go before this frame still counts
+	color_tap.clear()
+	var stick := Vector2.ZERO
 	for id in Input.get_connected_joypads():
-		up = up or Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y) < -0.6
-		left = left or Input.get_joy_axis(id, JOY_AXIS_RIGHT_X) < -0.6
-	_wheel(up, left)
-
-
-## A flick puts a color on. It never takes it off (the click of the stick is the way back to gray),
-## so a flick while she already wears that color does nothing, and it takes back any press still
-## waiting that would have taken it off. Nothing is set while the game is paused.
-func _wheel(up: bool, left := false) -> void:
-	if up and not stick_up and not paused:
-		_flick("red")
-	if left and not stick_left and not paused:
-		_flick("blue")
-	stick_up = up
-	stick_left = left
-
-
-func _flick(color: String) -> void:
-	on_pad = true
-	if game.iris.stance == color:
-		pressed.erase(color)
+		var v := Vector2(Input.get_joy_axis(id, JOY_AXIS_RIGHT_X), Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y))
+		if v.length() > stick.length():
+			stick = v
+	if paused:
+		down = []
+		stick = Vector2.ZERO
+	var ask: Variant = color_in.step(down, stick, game.iris.stance)
+	if stick.length() > Colors.DEAD:
+		on_pad = true
+	if ask != null:
+		pressed["color"] = String(ask)
 		pressed.erase("gray")
-	else:
-		pressed[color] = true
+	if ask != null or color_in.active():
+		ring_t = 90
+	elif ring_t > 0:
+		ring_t -= 1
 
 
 func _physics_process(_delta: float) -> void:
 	_hold_to_restart()
 	# before anything that returns early: a flick made while the picture is held on a hit is kept,
 	# as a key pressed then is
-	_read_wheel()
+	_read_colors()
 	for s in [tune, wind, field]:
 		if s != null:
 			s.stream_paused = paused
@@ -943,8 +953,8 @@ func _react() -> void:
 					used["bolt_parried"] = true
 				if e.get("color", "") == "red":
 					_burst(e.pos, 14, _blood(), 2.4, 0.12, 26)
-				elif e.get("color", "") == "blue":
-					_burst(e.pos, 14, BLUE, 2.4, 0.12, 26)
+				elif e.get("color", "") != "":
+					_burst(e.pos, 14, Colors.rgb(e.color), 2.4, 0.12, 26)
 				# The picture holds on the blow meeting her shield. In the rules the attacker is
 				# already reeling, so for as long as the picture is held it is shown as it was a
 				# frame ago, with its weapon where the shield met it. Its reeling pictures are baked
@@ -1858,8 +1868,8 @@ func _eye_color() -> Color:
 		return Color.BLACK
 	if p.stance == "red":
 		return RED
-	if p.stance == "blue":
-		return BLUE
+	if p.stance != "":
+		return Colors.rgb(p.stance)
 	if p.state == "take" and eye_red:
 		return RED  # the first of the red has crossed from the cloth
 	return GRAY_EYE
@@ -2534,6 +2544,10 @@ func _paint_pause(c: CanvasItem) -> void:
 		rows.append([NAMES.red[k], "RED, AND BACK TO GRAY"])
 	if game.has_blue and not on_pad:
 		rows.append([NAMES.blue[k], "BLUE, AND BACK TO GRAY"])
+	if game.owns("yellow") and not on_pad and rows.size() < 11:
+		rows.append([NAMES.yellow[k], "YELLOW, AND BACK TO GRAY"])
+	if game.owned.size() > 1 and rows.size() < 11:
+		rows.append(["TWO KEYS" if not on_pad else "STICK", "A MIX" if not on_pad else "TWELVE COLORS"])
 	# the more rows, the closer they sit: ten still end (at 122) above GO ON
 	var gap := 11 if rows.size() <= 8 else (10 if rows.size() == 9 else (9 if rows.size() == 10 else 8))
 	var y := 34
@@ -2835,9 +2849,34 @@ func _paint_hud(c: CanvasItem) -> void:
 	# and how close the next mended one is: three clean parries
 	for i in game.heal_count:
 		c.draw_rect(Rect2(6 + i * 3, 13, 2, 1), bone)
+	_paint_ring(c)
 	var hint := _hint()
 	if hint != "" and hold_r <= 8:
 		_words(c, hint, 166, bone, 1, 0.85)
+
+
+## The color ring: twelve marks round a circle, red at the top, shown for a moment after a color is
+## asked for and while a color key or the stick is down. A mark is bright if she owns the color, dim
+## if not; the one she wears has a frame, and the slot the stick points at is larger. (Placeholder
+## look: a plain drawing the art can replace.)
+func _paint_ring(c: CanvasItem) -> void:
+	if ring_t <= 0 or game.owned.is_empty():
+		return
+	var mid := Vector2(VIEW.x - 24.0, 26.0)
+	var worn := Colors.slot_of(game.iris.stance)
+	var aimed := color_in.slot()
+	var fade := clampf(float(ring_t) / 20.0, 0.0, 1.0)
+	c.draw_rect(Rect2(mid - Vector2(19, 19), Vector2(38, 38)), Color(ink, 0.55 * fade))
+	for i in Colors.SLOTS:
+		var id := Colors.id_at(i)
+		var at := mid + Vector2.from_angle(deg_to_rad(i * Colors.SLOT_DEG - 90.0)) * 13.0
+		var size := 5.0 if i == aimed else (3.0 if Colors.is_primary(id) else 2.0)
+		var col := Colors.rgb(id)
+		col = Color(col, fade) if game.owns(id) else Color(col, 0.2 * fade)
+		var r := Rect2((at - Vector2(size, size) / 2.0).round(), Vector2(size, size))
+		c.draw_rect(r, col)
+		if i == worn:
+			c.draw_rect(r.grow(1.0), Color(bone, fade), false)
 
 
 # ---------------------------------------------------------------- prompts
