@@ -21,6 +21,7 @@ const Bot := preload("res://bot.gd")
 const Scarf := preload("res://scarf.gd")
 const Colors := preload("res://colors.gd")
 const ColorInput := preload("res://color_input.gd")
+const ColorWheel := preload("res://color_wheel.gd")
 
 const VIEW := Vector2(384, 216)
 ## The picture the stages are painted for, and where its bottom edge is: the camera may never show
@@ -288,11 +289,18 @@ var field: AudioStreamPlayer
 var wind_want := 1.0
 var pressed := {}
 var on_pad := false           # the last thing pressed or pushed was on a controller
+var wheel := ColorWheel.new()      # the held quick-select wheel (O, or the left trigger): time slows while it is open
+var wheel_cycle := 0               # Q / E presses waiting for the wheel to read them
+var wheel_fav := 0                 # a number key waiting for it: 1 to 4
+var wheel_assign := false          # ... pressed with Shift: store the aimed color there
+var wheel_tick := 0
 var color_in := ColorInput.new()   # the color keys and the right stick, turned into the color she should wear
 var color_down := {}               # primary id -> true while its key is down
 var color_tap := {}                # primary id -> true if its key went down since the last frame
 var ring_t := 0                    # frames the color ring stays on screen
-var shapes := false           # also mark colored blows with a shape, for anyone who cannot tell the colors apart
+var shapes := true            # every colored blow carries a shape of its own and a tone (F2 turns the shapes off)
+var rhythm_world := 1         # --world=2 tries the varied parry rhythm (delays, doubles, feints) before a world two exists
+var hollow := false           # Hollow mode: fewer hits, no mending from parries (H on the pause card)
 var bone := Color("f3ecdd")
 var ink := Color("120e1b")
 var stop := 4                 # the picked impact: frames a light hit holds the picture
@@ -439,6 +447,8 @@ func _ready() -> void:
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
 			start_stage = a.substr(8)
+		elif a.begins_with("--world="):
+			rhythm_world = int(a.substr(8))
 		elif a.begins_with("--x="):
 			start_x = float(a.substr(4))
 		elif a.begins_with("--open="):
@@ -524,6 +534,8 @@ func _begin(stage_name: String, at := "") -> void:
 	bone = PALE_RED if world == "red" else Color(String(atlas.colors.bone))
 	ink = INK_RED if world == "red" else Color(String(atlas.colors.ink))
 	game = Sim.new(stage)
+	game.set_hollow(hollow)
+	game.world = rhythm_world
 	level = Sim.level(stage)
 	art = atlas[world] if atlas.has(world) else atlas.gray  # blue has no pictures of its own yet
 	if at != "":
@@ -629,6 +641,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		elif code == KEY_F2:
 			shapes = not shapes
+		elif code == KEY_H and paused:
+			hollow = not hollow
+			game.set_hollow(hollow)
+		elif (code == KEY_Q or code == KEY_E) and not paused:
+			wheel_cycle = -1 if code == KEY_Q else 1
+		elif code >= KEY_1 and code <= KEY_4 and not paused:
+			wheel_fav = code - KEY_1 + 1
+			wheel_assign = event.shift_pressed
 		elif Colors.KEY_OF.has(code) and not paused:
 			color_down[Colors.KEY_OF[code]] = true
 			color_tap[Colors.KEY_OF[code]] = true
@@ -773,13 +793,26 @@ func _read_colors() -> void:
 	if paused:
 		down = []
 		stick = Vector2.ZERO
+	var held_wheel := Input.is_physical_key_pressed(KEY_O) and not paused
+	for id in Input.get_connected_joypads():
+		if Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.5 and not paused:
+			held_wheel = true
+			on_pad = true
+	var picked: Variant = wheel.step(held_wheel, stick, game.iris.stance, game.owns, wheel_cycle, wheel_fav, wheel_assign)
+	wheel_cycle = 0
+	wheel_fav = 0
+	wheel_assign = false
+	if wheel.open or picked != null:
+		stick = Vector2.ZERO  # the wheel has the stick: it must not flick colors as well
 	var ask: Variant = color_in.step(down, stick, game.iris.stance)
+	if picked != null:
+		ask = picked
 	if stick.length() > Colors.DEAD:
 		on_pad = true
 	if ask != null:
 		pressed["color"] = String(ask)
 		pressed.erase("gray")
-	if ask != null or color_in.active():
+	if ask != null or color_in.active() or wheel.open:
 		ring_t = 90
 	elif ring_t > 0:
 		ring_t -= 1
@@ -796,6 +829,12 @@ func _physics_process(_delta: float) -> void:
 	if paused:
 		_redraw()
 		return
+	if wheel.open:
+		# the wheel slows time: one game frame in WHEEL_SLOW, the picture still drawn every frame
+		wheel_tick += 1
+		if wheel_tick % ColorWheel.WHEEL_SLOW != 0:
+			_redraw()
+			return
 	_run_clocks()
 	if freeze > 0:
 		freeze -= 1  # presses stay buffered through hitstop
@@ -1063,6 +1102,23 @@ func _react() -> void:
 				shake = maxi(shake, 3)
 				_play("glance", 0.7)
 				_dust(e.pos, 3, Vector2(-p.facing * 0.5, -0.3), 0.4, Color(bone, 0.6), 0.05, 12)
+			"guard_break":
+				_fx("fx_hurt", e.pos)
+				freeze = maxi(freeze, stop + 4)
+				shake = maxi(shake, 12)
+				white_t = 4
+				_play("crash", 0.6, -2.0)
+				_dust(e.pos, 8, Vector2(-p.facing * 0.8, -0.5), 0.9, Color(bone, 0.8), 0.05, 18)
+			"weak_hit":
+				_fx("fx_parry", e.pos)
+				_play("hit", 1.25, -4.0)
+			"late_dodge":
+				_fx("fx_parry", e.pos)
+				_play("glance", 1.4, -3.0)
+			"armor_crack", "armor_break":
+				_fx("fx_hurt", e.pos)
+				shake = maxi(shake, 8 if e.type == "armor_break" else 4)
+				_play("crash" if e.type == "armor_break" else "glance", 0.7)
 			"block":
 				_fx("fx_hurt", e.pos)
 				shake = maxi(shake, 6)
@@ -1082,8 +1138,9 @@ func _react() -> void:
 				# a blade, a claw or a horn catches the light, and CUE frames later it lands: Sable's
 				# axe at the top of its rise, a husk's knife as it draws back, a beast's horns as its
 				# head goes down for a toss. One cue for all of them, as the yard taught it.
-				glints.append({"who": e.who, "pos": e.pos, "t": 0})
-				_play("glance", 1.7, -8.0)
+				glints.append({"who": e.who, "pos": e.pos, "t": 0, "tag": String(e.get("tag", "plain"))})
+				# the cue has a tone for each color, on by default: gray's is the plain one
+				_play("glance", _tone(String(e.get("color", ""))) * (0.6 if e.get("tag", "plain") == "slow" else (1.25 if e.get("tag", "plain") == "feint" else 1.0)), -8.0)
 			"slam":
 				# the Vigil Keeper's staff comes down
 				shake = maxi(shake, 10)
@@ -1930,7 +1987,10 @@ func _foe_pose(f: Sim.Foe) -> Array:
 		k = "keeperc_"
 	match f.state:
 		"windup", "again", "strike", "recover", "stagger":
-			return [k + f.state, f.t]
+			var clip := k + f.state
+			if not atlas.clips.has(clip):
+				clip = k + "windup"  # a husk's second swing is wound up like its first
+			return [clip, f.t]
 		"guard":
 			return [k + "guard", f.t]
 		"launched":
@@ -3198,6 +3258,8 @@ func _paint_pause(c: CanvasItem) -> void:
 	# the shapes only matter once a colored blow can come
 	if stage == "red" or game.has_red:
 		low.append("%s  SHAPES ON COLORED BLOWS: %s" % [NAMES.shapes[k], "ON" if shapes else "OFF"])
+	if not on_pad:
+		low.append("H  HOLLOW MODE (3 HITS, NO MENDING): %s" % ("ON" if hollow else "OFF"))
 	var ly := 150
 	for line in low:
 		_words(c, line, ly, bone, 1, 0.6)
@@ -3251,6 +3313,22 @@ func _paint_glints(c: CanvasItem) -> void:
 		var rim := _rim()
 		var t := int(g.t)
 		var r := 2 + (t if t < 5 else 10 - t)
+		var tag := String(g.get("tag", "plain"))
+		if tag == "slow":
+			# a slow ring that closes: it hangs, and the real cue comes later
+			var q := 5 - mini(t, 10) / 3
+			c.draw_rect(Rect2(at.x - q - 1, at.y - q - 1, q * 2 + 3, q * 2 + 3), rim)
+			c.draw_rect(Rect2(at.x - q, at.y - q, q * 2 + 1, q * 2 + 1), col)
+			c.draw_rect(Rect2(at.x - q + 1, at.y - q + 1, q * 2 - 1, q * 2 - 1), rim)
+			continue
+		if tag == "feint":
+			# a thin cross, upright: it is not a blow
+			for d in range(-r, r + 1):
+				c.draw_rect(Rect2(at.x + d - 1, at.y + d - 1, 3, 3), rim)
+			for d in range(-r, r + 1):
+				c.draw_rect(Rect2(at.x + d, at.y + d, 1, 1), col)
+				c.draw_rect(Rect2(at.x + d, at.y - d, 1, 1), col)
+			continue
 		# a rim of ink first: a pale glint has to read on a pale horn, a pale bell or pale fog too
 		c.draw_rect(Rect2(at.x - r - 1, at.y - 1, r * 2 + 3, 3), rim)
 		c.draw_rect(Rect2(at.x - 1, at.y - r - 1, 3, r * 2 + 3), rim)
@@ -3320,17 +3398,41 @@ func _paint_shapes(c: CanvasItem) -> void:
 		_shape(c, top.clamp(Vector2(6, 3), VIEW - Vector2(7, 9)), f.color)
 
 
-## The shape that stands for a color: red is a triangle, point down. (Each color to come gets a
-## shape of its own.) It is pale with a dark rim and a heart of the color, so that it reads on
-## the red cloth, on the fog and on ink alike. `top` is the middle of its upper edge.
+## The shape that stands for a color. Each color has its own (red a triangle, point down; blue a
+## diamond), so a blow can be read without telling the hues apart. A color not listed here takes
+## the next shape from the set by its name, the same one every time. It is pale with a dark rim and
+## a heart of the color, so that it reads on the red cloth, on the fog and on ink alike. `top` is
+## the middle of its upper edge.
+const SHAPE_ROWS := {
+	"triangle": [4, 3, 2, 1, 0], "diamond": [0, 1, 2, 1, 0], "square": [2, 2, 2, 2, 2],
+	"disc": [1, 2, 2, 2, 1], "plus": [0, 0, 3, 0, 0], "wedge": [0, 1, 2, 3, 4],
+}
+const SHAPE_OF := {"red": "triangle", "blue": "diamond", "yellow": "square", "green": "disc", "orange": "plus", "purple": "wedge"}
+
+
+func _shape_name(color: String) -> String:
+	if SHAPE_OF.has(color):
+		return SHAPE_OF[color]
+	var names: Array = SHAPE_ROWS.keys()
+	return names[absi(color.hash()) % names.size()]
+
+
+## The pitch of the cue's glint for a blow of this color: gray keeps the plain one.
+func _tone(color: String) -> float:
+	if color == "":
+		return 1.7
+	return {"red": 1.35, "blue": 2.05, "yellow": 2.4, "green": 1.1, "orange": 1.55, "purple": 0.9}.get(color, 1.0 + float(absi(color.hash()) % 14) * 0.1)
+
+
 func _shape(c: CanvasItem, top: Vector2, color: String) -> void:
 	var tint := RED if color == "red" else bone
 	var pale := PALE_RED if stage == "red" else bone
+	var rows: Array = SHAPE_ROWS[_shape_name(color)]
 	for row in 5:
-		var half := 4 - row
+		var half := int(rows[row])
 		c.draw_rect(Rect2(top.x - half - 1, top.y + row - 1, half * 2 + 3, 3), _rim())
 	for row in 5:
-		var half := 4 - row
+		var half := int(rows[row])
 		c.draw_rect(Rect2(top.x - half, top.y + row, half * 2 + 1, 1), pale)
 	c.draw_rect(Rect2(top.x - 1, top.y + 1, 3, 1), tint)
 	c.draw_rect(Rect2(top.x, top.y + 2, 1, 1), tint)
@@ -3515,7 +3617,7 @@ func _paint_eye(c: CanvasItem) -> void:
 
 func _paint_hud(c: CanvasItem) -> void:
 	# five marks: how many blows she can still take
-	for i in Sim.MAX_HP:
+	for i in game.max_hp():
 		var r := Rect2(6 + i * 7, 6, 5, 5)
 		c.draw_rect(Rect2(r.position + Vector2(1, 1), r.size), ink)
 		if i < game.iris.hp:
@@ -3526,6 +3628,13 @@ func _paint_hud(c: CanvasItem) -> void:
 	# and how close the next mended one is: three clean parries
 	for i in game.heal_count:
 		c.draw_rect(Rect2(6 + i * 3, 13, 2, 1), bone)
+	# the guard: a thin bar, only drawn while it is up or has not mended
+	var gb: float = game.iris.guard_bar / float(Sim.GUARD_BAR.max)
+	if game.iris.state == "guard" or gb < 0.999:
+		var w := 33.0
+		c.draw_rect(Rect2(6, 16, w + 2, 4), ink)
+		c.draw_rect(Rect2(7, 17, w, 2), Color(bone, 0.2))
+		c.draw_rect(Rect2(7, 17, w * gb, 2), bone if gb > 0.34 else Color(1.0, 0.6, 0.45))
 	_paint_ring(c)
 	var hint := _hint()
 	if hint != "" and hold_r <= 8:
@@ -3536,7 +3645,40 @@ func _paint_hud(c: CanvasItem) -> void:
 ## asked for and while a color key or the stick is down. A mark is bright if she owns the color, dim
 ## if not; the one she wears has a frame, and the slot the stick points at is larger. (Placeholder
 ## look: a plain drawing the art can replace.)
+## The wheel, while it is held: a larger ring in the middle of the screen, the aimed slot lifted,
+## the four favorites listed on the left with the number that wears each.
+func _paint_wheel(c: CanvasItem) -> void:
+	var mid := Vector2(VIEW.x / 2.0, 78.0)
+	c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(ink, 0.35))
+	c.draw_rect(Rect2(mid - Vector2(40, 40), Vector2(80, 80)), Color(ink, 0.7))
+	var worn := Colors.slot_of(game.iris.stance)
+	for i in Colors.SLOTS:
+		var id := Colors.id_at(i)
+		var at := mid + Vector2.from_angle(deg_to_rad(i * Colors.SLOT_DEG - 90.0)) * 30.0
+		var size := 11.0 if i == wheel.hover else (7.0 if Colors.is_primary(id) else 5.0)
+		var col := Colors.rgb(id)
+		col = col if game.owns(id) else Color(col, 0.2)
+		var r := Rect2((at - Vector2(size, size) / 2.0).round(), Vector2(size, size))
+		c.draw_rect(r, col)
+		if i == worn:
+			c.draw_rect(r.grow(1.0), bone, false)
+	if wheel.hover >= 0:
+		var name: String = String(Colors.row(Colors.id_at(wheel.hover)).get("name", ""))
+		_words_at(c, name if game.owns(Colors.id_at(wheel.hover)) else name + "  LOCKED", int(mid.x), int(mid.y) - 3, bone, 1, 1.0)
+	var y := 60
+	for n in ColorWheel.FAVORITES:
+		var id := String(wheel.favorites[n])
+		var col := Colors.rgb(id) if id != "" else Color(bone, 0.3)
+		c.draw_rect(Rect2(10, y, 7, 7), col if (id == "" or game.owns(id)) else Color(col, 0.25))
+		_words_at(c, str(n + 1), 24, y, bone, 1, 0.8)
+		y += 11
+	_words(c, "Q E OR STICK  AIM     1-4  FAVORITE     SHIFT 1-4  STORE", 150, bone, 1, 0.7)
+
+
 func _paint_ring(c: CanvasItem) -> void:
+	if wheel.open:
+		_paint_wheel(c)
+		return
 	if ring_t <= 0 or game.owned.is_empty():
 		return
 	var mid := Vector2(VIEW.x - 24.0, 26.0)

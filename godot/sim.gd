@@ -64,6 +64,34 @@ const PARRY := {"active": 14, "recovery": 14}
 # Held past the window the shield becomes a guard: ordinary (uncolored, not cloth) blows are blocked with
 # a small shove and no counter, she walks slowly, and it ends when the key is let go.
 const GUARD := {"speed": 0.7, "shove": 1.8, "safe": 10, "min": 4}
+# The guard wears down. Each blocked blow drains the bar by its weight (a foe's spec may set
+# "guard_cost"; the default is `cost`, so three ordinary blows empty it). Empty, the guard breaks and
+# she staggers for `stagger` frames with nothing in front of her; she comes out of it with half a bar.
+# The bar only mends while the guard is down, after `delay` quiet frames. A parry never drains it:
+# the parry stays the one free answer.
+const GUARD_BAR := {"max": 90.0, "cost": 30.0, "delay": 40, "regen": 0.35, "stagger": 52, "after": 0.5,
+	"late_dodge": 24.0}
+# A hop that is only just in time (the blow lands in its first LATE_DODGE frames) is a late dodge:
+# it gives back a slice of the guard bar and opens a short window in which J lunges at the attacker.
+# Parry rhythm. In world one every blow keeps the one cue and the one gap (CUE). From world two a foe
+# that has "rhythm" in its spec varies its swings in turn, and each variation announces itself:
+#   delay   a slow cue at the usual moment, then the blow hangs DELAY_EXTRA frames longer; the plain
+#           cue comes again CUE frames before it lands (a press at the slow cue is too early)
+#   double  two swings, the second DOUBLE_GAP frames after the first, each with its plain cue
+#   feint   a feint cue at the usual moment, the wind-up is pulled back with nothing landing, and a
+#           whole real wind-up follows with the plain cue
+# So the plain cue always means: it lands CUE frames from now. What changes is what comes before it,
+# and that is read, not timed finer. The order is fixed (single, delay, double, feint, ...) so a
+# pattern can be learned.
+# Dropping out of a mixed color back to gray or a primary takes MIXED_EXIT frames before the shield
+# will rise; going into a mixed color is instant. (Mixed to mixed is instant too.)
+const MIXED_EXIT := 12
+const DELAY_EXTRA := 16
+const DOUBLE_GAP := 30
+const RHYTHM_ORDER := ["single", "delay", "double", "feint"]
+const WEAK_BONUS := 0.25   # a boss's soft weakness: this much more from the one color it is weak to
+const LATE_DODGE := 8
+const LATE_DODGE_WINDOW := 26
 # The hop: a short safe step back, or (beside a wall, or out of a cut) a longer one the way she holds.
 const DODGE := {"frames": 18, "speed": 4.4, "back_speed": 2.6, "safe_from": 2, "safe_to": 14, "cooldown": 12}
 # In red, the third cut of the chain is the slash: the line that took Sable, hers now.
@@ -142,6 +170,8 @@ const PLANTED := ["slide", "slide_cut", "slide_spin", "light", "heavy", "rising"
 
 # --- health ---
 const MAX_HP := 5
+## Hollow mode, the optional harder way to play: fewer hits to a lantern and no mending from parries.
+const HOLLOW_HP := 3
 const PIT_COST := 1             # hits a pit costs before it puts her back at her lantern (0: none)
 const PARRIES_TO_HEAL := 3
 const DEAD_FRAMES := 70
@@ -244,7 +274,7 @@ const FOES := {
 	# axe does. Two chains of the sword end it, or two cuts and the axe.
 	"husk": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 32.0,
 		"range": 26.0, "rest": 20, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 38.0, "die": 40,
-		"cue": 21, "lands": 2, "poise": 70},
+		"cue": 21, "lands": 2, "poise": 70, "again": 24, "rhythm": true},
 	# The Golden Sanctum's foes (design doc section 7). The acolyte is the tower's husk: a censer on a
 	# chain, its flame the cue. Its blow is yellow (a yellow parry dazzles it, a white one deflects it).
 	"acolyte": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 40.0,
@@ -270,7 +300,7 @@ const FOES := {
 	# that the longest string that fits in one reel still needs three parries.
 	"keeper": {"speed": 0.5, "windup": 64, "active": 7, "recovery": 50, "stagger": 80, "owed": 40, "reach": 62.0,
 		"range": 50.0, "rest": 40, "hp": 36, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
-		"toll": 20, "again": 44, "lands": 3},
+		"toll": 20, "again": 44, "lands": 3, "weak": "red"},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -297,7 +327,7 @@ const FOES := {
 	"bearer": {"speed": 0.55, "hp": 76, "damage": 1, "sight": 0.0, "rest": 44, "range": 70.0, "tall": 66.0, "girth": 6.0,
 		"thrust_windup": 40, "thrust": 6, "thrust_recover": 36, "thrust_reach": 108.0,
 		"sweep_windup": 46, "sweep": 16, "sweep_recover": 40, "sweep_reach": 118.0, "again": 26,
-		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true, "high_thrust": true},
+		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true, "high_thrust": true, "weak": "blue"},
 	# --- the Red Kingdom's host (its road and the battlefield's waves). A foe takes one of these with "spec". ---
 	# a hound: the war beast as the host's packs run it. Shorter rake, faster and longer charge,
 	# less rest, a little less health. The toss and its cue are the beast's own.
@@ -393,6 +423,9 @@ class Iris extends Actor:
 	var held_down := false
 	var held_parry := false   # the shield key is still down (a parry held on becomes a guard)
 	var guard_push := 0.0     # the shove of a blocked blow, running out
+	var guard_bar := float(GUARD_BAR.max)   # what is left of the guard
+	var guard_idle := 0       # frames since the guard last took a blow or was up
+	var broken := false       # this shove is a broken guard: she stays down for GUARD_BAR.stagger
 	var aim := Vector2i.ZERO  # the pad's eight-way aim this frame, for the dash (zero: read the keys)
 	var wall := 0             # a wall she is pressed against: -1 on her left, 1 on her right
 	var cling := 0            # the wall she is holding on to
@@ -423,6 +456,9 @@ class Iris extends Actor:
 	var hang := 0             # frames left of being held in place by a landed air cut
 	var hung := false         # this air cut has held her already
 	var riposte_foe: Foe = null   # the foe the last clean parry turned (null for a bolt)
+	var exit_lock := 0        # frames before the shield will rise after dropping out of a mixed color
+	var late_frame := -1000   # the frame of the last late dodge: one blow gives it once
+	var free_sword := false   # the riposte window is a late dodge's: J lunges, the axe has no answer
 	var target: Foe = null    # what this lunge or crush is going for
 	var lunge_from := 0.0
 	var lunge_step := 0.0
@@ -437,6 +473,7 @@ class Iris extends Actor:
 	# that plants her: the shield, the hop, the answers to a parry, an attack on the ground, a blow.
 	func enter(next: String) -> void:
 		super.enter(next)
+		broken = false
 		match next:
 			"parry", "guard", "dodge", "riposte", "crush", "chop_land", "hurt", "shove", "dead", "pickup", "take":
 				momentum = 0.0
@@ -476,6 +513,10 @@ class Foe extends Actor:
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
+	var variant := "single"   # the rhythm of the swing it is making (see RHYTHM_ORDER)
+	var swings := 0           # swings begun, to take the rhythms in order
+	var weak_carry := 0.0     # the fraction of a point of weakness damage not yet paid out
+	var armor := 0            # axe blows it can take before its armor breaks (spec "armor")
 	var uid := ""             # a name for whatever it fires, so a beam can be told from another
 	var socket := ""          # a cog: the socket whose light wakes it
 	var home_y := INF         # a flier's own height (INF: it stands on the ground)
@@ -562,6 +603,8 @@ var waves_done := false
 var tow := 0                # frames a landed hook still hauls her toward the hookman
 var tow_dir := 0
 var heal_count := 0
+var world := 1                     # which world's rules: rhythm varies from world 2 on
+var hollow := false                # Hollow mode: HOLLOW_HP hits, and parries no longer mend
 var has_axe := false
 var owned := {}                    # color id -> true for every color she owns (see colors.gd); grant() adds one
 # red and blue stay as plain flags for the code and tests that already use them; they are views of `owned`
@@ -1328,6 +1371,7 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	f.kind = kind
 	f.spec = FOES[kind]
 	f.hp = f.spec.hp
+	f.armor = int(f.spec.get("armor", 0))
 	f.x = at
 	f.y = stand_y(at)
 	f.vy = 0.0
@@ -1833,8 +1877,20 @@ func _swap_stance(color: String) -> void:
 	if color != "" and not owns(color):
 		events.append({"type": "locked", "color": color})
 		return
-	iris.stance = "" if iris.stance == color else color
-	events.append({"type": "stance", "color": iris.stance})
+	_wear("" if iris.stance == color else color)
+
+
+## Put on a color. Dropping out of a mixed one to gray or a primary takes MIXED_EXIT frames before
+## the shield rises; every other change is instant.
+func _wear(color: String) -> void:
+	var p := iris
+	if Colors.is_mixed(p.stance) and Colors.can_parry(color):
+		p.exit_lock = MIXED_EXIT
+		events.append({"type": "mixed_exit", "from": p.stance, "frames": MIXED_EXIT})
+	elif not Colors.can_parry(color):
+		p.exit_lock = 0
+	p.stance = color
+	events.append({"type": "stance", "color": p.stance})
 
 
 ## Wear exactly this color ("" is gray): no toggle, so the stick's flick and the key chords can ask
@@ -1845,8 +1901,7 @@ func select_color(color: String) -> void:
 	if color != "" and not owns(color):
 		events.append({"type": "locked", "color": color})
 		return
-	iris.stance = color
-	events.append({"type": "stance", "color": iris.stance})
+	_wear(color)
 
 
 ## Does she own this color (a boss gave it to her)?
@@ -2054,7 +2109,7 @@ func _act_free(dir: int) -> void:
 		# only gray and the primaries raise a shield: a mixed color has none
 		p.buf_parry = 0
 		events.append({"type": "no_parry", "color": p.stance})
-	elif p.buf_parry > 0:
+	elif p.buf_parry > 0 and p.exit_lock == 0:
 		p.buf_parry = 0
 		p.cling = 0
 		p.enter("parry")
@@ -2117,10 +2172,11 @@ func _press_light() -> bool:
 func _press_heavy() -> void:
 	var p := iris
 	p.buf_heavy = 0
-	if p.free > 0 and p.on_ground:
+	var answer: bool = p.free > 0 and not p.free_sword
+	if answer and p.on_ground:
 		_start_crush()
 	elif not p.on_ground:
-		_start_chop(p.free > 0 or p.link > 0)
+		_start_chop(answer or p.link > 0)
 	else:
 		_start_heavy(p.link > 0)
 
@@ -2157,7 +2213,7 @@ func _act_cut(dir: int) -> void:
 	if p.buf_parry > 0 and not Colors.can_parry(p.stance):
 		p.buf_parry = 0
 		events.append({"type": "no_parry", "color": p.stance})
-	if p.buf_parry > 0:
+	if p.buf_parry > 0 and p.exit_lock == 0:
 		# the shield can cut a sword's recovery short, as the hop can
 		if p.landed_hit:
 			p.link = LINK_WINDOW
@@ -2359,7 +2415,7 @@ func _advance() -> void:
 			if p.t >= HURT_FRAMES:
 				p.enter("free")
 		"shove":
-			if p.t >= SHOVE_FRAMES:
+			if p.t >= (int(GUARD_BAR.stagger) if p.broken else SHOVE_FRAMES):
 				p.enter("free")
 		"pickup":
 			# kneeling, the quiet moment with it, the sling and her composure are all this one state:
@@ -3050,6 +3106,19 @@ func _plunge_hits() -> void:
 ##  pole into the ground, or drawing back after a thrust or a sweep. So each needs what it teaches:
 ##  the keeper a parry, the bearer a parry of the pole or a way past the blow.
 func _turned_aside(f: Foe, heavy: bool) -> bool:
+	if f.armor > 0:
+		# armor and shields: the sword glances off, and only the axe breaks them
+		if not heavy:
+			return true
+		f.armor -= 1
+		f.flash = 10
+		if f.armor == 0:
+			events.append({"type": "armor_break", "foe": f.kind, "pos": Vector2(f.x, f.y - _foe_tall(f) * 0.6)})
+			if f.state != "dead" and f.state != "stagger":
+				f.enter("stagger")
+		else:
+			events.append({"type": "armor_crack", "foe": f.kind, "left": f.armor, "pos": Vector2(f.x, f.y - _foe_tall(f) * 0.6)})
+		return true
 	if f.kind == "sable" and not heavy and (f.state == "approach" or f.state == "idle" or f.state == "recover" or f.state == "guard"):
 		f.facing = 1 if iris.x >= f.x else -1
 		# guarding does not buy her time: Sable's next swing comes when it was going to
@@ -3074,8 +3143,23 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 	return false
 
 
+## A boss's soft weakness: while she wears the color its spec names ("weak"), her blows do a quarter
+## more. The extra is carried in `f.weak_carry`, so small blows add up to it rather than rounding it
+## away. It is never needed: no other color is ever asked for.
+func _weak_extra(f: Foe, amount: int) -> int:
+	if not f.spec.has("weak") or amount <= 0 or iris.stance != String(f.spec.weak):
+		return 0
+	f.weak_carry += float(amount) * WEAK_BONUS
+	var extra := int(f.weak_carry)
+	f.weak_carry -= float(extra)
+	if extra > 0:
+		events.append({"type": "weak_hit", "foe": f.kind, "extra": extra, "pos": Vector2(f.x, f.y - _foe_tall(f) * 0.6)})
+	return extra
+
+
 ## move: the swing's name (see _move), for what only some swings do to a husk.
 func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
+	amount += _weak_extra(f, amount)
 	match f.kind:
 		"sable":
 			# training: nothing she does can hurt Sable, but the axe would still stagger them
@@ -3371,16 +3455,9 @@ func _think_melee(f: Foe) -> void:
 				f.echo = false
 				# worn down, the keeper swings twice; a pike always thrusts twice
 				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
+				_pick_rhythm(f)
 		"windup":
-			_toll(f, int(s.windup))
-			if s.has("creep") and absf(dx) > float(s.range) * 0.5:
-				# it walks in on her as it winds up
-				var cx := clampf(f.x + f.facing * float(s.creep), f.lo, f.hi)
-				f.moving = absf(cx - f.x) > 0.01
-				f.x = cx
-			if f.t >= s.windup:
-				f.enter("strike")
-				f.hit_done = false
+			_windup(f)
 		"again":
 			_toll(f, int(s.again))
 			if f.t >= s.again:
@@ -3453,7 +3530,7 @@ func _toll(f: Foe, length: int) -> void:
 		var at := Vector2(f.x - f.facing * 10.0, f.y - f.spec.tall - 38.0)
 		if f.kind != "sable":
 			at = Vector2(f.x + f.facing * 6.0, f.y - 10.0)
-		events.append({"type": "glint", "who": f, "pos": at})
+		events.append({"type": "glint", "who": f, "pos": at, "color": f.color})
 
 
 ## A Standard Guard lieutenant begins its thrust only when its other half's began `gap` frames ago
@@ -3670,6 +3747,50 @@ func _think_beast(f: Foe) -> void:
 		"hit":
 			if f.t >= s.hit_stun:
 				f.enter("approach")
+
+
+## The rhythm of the swing a foe is about to make: always the plain one in world one.
+func _pick_rhythm(f: Foe) -> void:
+	f.variant = "single"
+	if world >= 2 and f.spec.get("rhythm", false) and f.kind != "sable":
+		f.variant = RHYTHM_ORDER[f.swings % RHYTHM_ORDER.size()]
+	f.swings += 1
+	if f.variant == "double":
+		f.second = true
+
+
+## One frame of a wind-up, in whichever rhythm it has.
+func _windup(f: Foe) -> void:
+	var s := f.spec
+	if s.has("creep") and absf(iris.x - f.x) > float(s.range) * 0.5:
+		# it walks in on her as it winds up
+		var cx := clampf(f.x + f.facing * float(s.creep), f.lo, f.hi)
+		f.moving = absf(cx - f.x) > 0.01
+		f.x = cx
+	var length := int(s.windup)
+	var cue_at := length - int(s.get("cue", 0))
+	match f.variant:
+		"delay":
+			if f.t == cue_at:
+				events.append({"type": "glint", "who": f, "tag": "slow", "color": f.color,
+					"pos": Vector2(f.x + f.facing * 6.0, f.y - 10.0)})
+			length += DELAY_EXTRA
+		"feint":
+			if not f.tolled and f.t >= cue_at:
+				f.tolled = true
+				events.append({"type": "glint", "who": f, "tag": "feint", "color": f.color,
+					"pos": Vector2(f.x + f.facing * 6.0, f.y - 10.0)})
+			if f.t >= length:
+				# nothing lands: it draws back and winds up for real
+				f.variant = "single"
+				f.t = 0
+				f.tolled = false
+				events.append({"type": "feint", "who": f, "pos": Vector2(f.x, f.y - 20.0)})
+				return
+	_toll(f, length)
+	if f.t >= length:
+		f.enter("strike")
+		f.hit_done = false
 
 
 ## A bolt thrower, and the husk that still winds it: three pulls, then the bolt.
@@ -4202,6 +4323,7 @@ func _parried(f: Foe) -> void:
 	var p := iris
 	p.enter("free")
 	p.free = FREE_WINDOW
+	p.free_sword = false
 	p.riposte_foe = f
 	p.buf_parry = 0  # a second press made before the blow must not raise a second shield now
 	if not p.on_ground and not p.dash_ready:
@@ -4322,12 +4444,14 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			f.ducked = true
 			events.append({"type": "under", "pos": Vector2(p.x, p.y - 30.0), "by": "thrust"})
 		return
+	if _dodging() and p.state == "dodge" and p.t <= LATE_DODGE and frame - p.late_frame > LATE_DODGE_WINDOW:
+		_late_dodge(f)
 	if _dodging() or p.safe > 0:
 		return
 	var facing_it := (f.x - p.x) * p.facing >= -8.0  # and whatever she is standing in
 	f.hit_done = true
 	if not cloth and p.state == "guard" and facing_it and f.color == "":
-		_guard_blocks(f.facing, Vector2((p.x + f.x) / 2.0, p.y - 24.0))
+		_guard_blocks(f.facing, Vector2((p.x + f.x) / 2.0, p.y - 24.0), float(f.spec.get("guard_cost", -1.0)))
 		return
 	if not cloth and p.state == "parry" and p.t < PARRY.active and facing_it:
 		if not Colors.blow_matches(p.stance, f.color):
@@ -4346,6 +4470,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		# a parry does not cancel the follow-up of a worn-down keeper or a bearer's thrust: it is
 		# still owed, and comes out of the stagger (see _owed_blow)
 		f.enter("stagger")
+		if f.kind == "husk":
+			f.second = false  # a husk's second swing is lost with the parry
 		_parried(f)
 		p.safe = 12
 		if p.stance == "red" and int(f.spec.hp) > 0:
@@ -4372,12 +4498,37 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 	_hurt(maxi(0, int(f.spec.damage) - (1 if f.echo else 0)), f.facing * push, Vector2(p.x, p.y - 22.0), f.kind)
 
 
+## A hop made at the last moment: the blow lands in the first frames of it. It mends part of the
+## guard and, for a short while, J lunges at what swung.
+func _late_dodge(f: Foe) -> void:
+	var p := iris
+	p.late_frame = frame
+	p.guard_bar = minf(float(GUARD_BAR.max), p.guard_bar + float(GUARD_BAR.late_dodge))
+	p.free = LATE_DODGE_WINDOW
+	p.free_sword = true
+	p.riposte_foe = f
+	events.append({"type": "late_dodge", "foe": f.kind, "pos": Vector2(p.x, p.y - 24.0), "bar": p.guard_bar / float(GUARD_BAR.max)})
+
+
 ## The guard takes an ordinary blow: a small shove away from it, a moment of safety, no counter.
-func _guard_blocks(from_dir: int, at: Vector2) -> void:
+func _guard_blocks(from_dir: int, at: Vector2, cost := -1.0) -> void:
 	var p := iris
 	p.guard_push = from_dir * float(GUARD.shove)
 	p.safe = int(GUARD.safe)
-	events.append({"type": "guard_block", "pos": at})
+	p.guard_idle = 0
+	p.guard_bar -= float(GUARD_BAR.cost) if cost < 0.0 else cost
+	if p.guard_bar <= 0.0:
+		# worn through: the blow is turned, but she is thrown open and has nothing up for a while
+		p.guard_bar = float(GUARD_BAR.max) * float(GUARD_BAR.after)
+		events.append({"type": "guard_break", "pos": at})
+		_lose_hold()
+		p.enter("shove")
+		p.broken = true
+		p.vx = from_dir * 3.0
+		p.vy = -1.0
+		p.safe = 0
+		return
+	events.append({"type": "guard_block", "pos": at, "bar": p.guard_bar / float(GUARD_BAR.max)})
 
 
 ## A blow, or a block in the wrong color, ends whatever held her up and the answer to a parry.
@@ -4416,11 +4567,22 @@ func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 			events.append({"type": "death"})
 
 
+func max_hp() -> int:
+	return HOLLOW_HP if hollow else MAX_HP
+
+
+## Hollow mode on or off. Her health is kept as it is, but never above what the mode allows.
+func set_hollow(on: bool) -> void:
+	hollow = on
+	iris.hp = mini(iris.hp, max_hp())
+	heal_count = 0
+
+
 func _count_parry(f: Foe) -> void:
 	heal_count += 1
 	if heal_count >= PARRIES_TO_HEAL:
 		heal_count = 0
-		if iris.hp < MAX_HP:
+		if not hollow and iris.hp < MAX_HP:
 			iris.hp += 1
 			events.append({"type": "heal"})
 	if f != null and f.kind == "sable" and training == "on":
@@ -4483,7 +4645,7 @@ func _respawn() -> void:
 	field_on = false
 	wave_rest = 0
 	_to_lantern()
-	iris.hp = MAX_HP
+	iris.hp = max_hp()
 	bolts.clear()
 	tow = 0
 	for f: Foe in foes:
@@ -5444,8 +5606,17 @@ func step(input: Dictionary = {}) -> void:
 	var from_x := p.x
 	if p.dodge_cooldown > 0:
 		p.dodge_cooldown -= 1
+	if p.exit_lock > 0:
+		p.exit_lock -= 1
 	if p.safe > 0:
 		p.safe -= 1
+	# the guard mends only while it is down, after a quiet moment
+	if p.state == "guard" or p.state == "parry":
+		p.guard_idle = 0
+	else:
+		p.guard_idle += 1
+		if p.guard_idle > int(GUARD_BAR.delay) and p.guard_bar < float(GUARD_BAR.max) and p.state != "shove":
+			p.guard_bar = minf(float(GUARD_BAR.max), p.guard_bar + float(GUARD_BAR.regen))
 	if p.free > 0:
 		p.free -= 1
 		if p.free == 0:
