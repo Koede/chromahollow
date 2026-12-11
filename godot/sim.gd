@@ -255,6 +255,34 @@ const FOES := {
 	"bulwark": {"speed": 0.9, "windup": 36, "active": 6, "recovery": 30, "stagger": 60, "reach": 40.0,
 		"range": 30.0, "rest": 24, "hp": 14, "damage": 1, "sight": 200.0, "hit_stun": 0, "tall": 44.0, "die": 40,
 		"cue": 21, "lands": 2, "push": 6.0, "shield": true, "corpse": true},
+	# a hookman: it keeps to a ledge and throws its hook at her down the slope. Landed, the line drags
+	# her `drag` px a frame toward it and costs one; parried, the line is cut and it reels, open to
+	# the lunge. It reaches `reach_x` along and `reach_up` above her, over the steps between them.
+	"hookman": {"hp": 6, "damage": 1, "sight": 230.0, "tall": 44.0, "windup": 40, "cue": 21, "lands": 2,
+		"active": 4, "recovery": 30, "rest": 90, "stagger": 72, "reach_x": 190.0, "reach_up": 150.0, "drag": 3.5, "tow": 18,
+		"hit_stun": 0, "die": 40, "corpse": true},
+	# a dropper: it hangs `hang` px up on a rope and lets go when she passes within `trigger` px under
+	# it. The rope glints CUE frames before it lands (`tell` frames hanging, `fall` falling); its
+	# crush reaches `crush` px either side. Down, it reels, then fights as a small blade.
+	"dropper": {"hp": 5, "damage": 1, "sight": 160.0, "tall": 40.0, "hang": 104.0, "trigger": 24.0, "tell": 15,
+		"fall": 8, "crush": 22.0, "crush_active": 5, "speed": 0.9, "windup": 28, "active": 5, "recovery": 24,
+		"stagger": 40, "reach": 34.0, "range": 28.0, "rest": 30, "cue": 21, "lands": 2, "hit_stun": 0, "die": 40,
+		"corpse": true},
+	# a scrambler: small and quick, it runs the steps up and down after her (it is never held to its
+	# own tier), and its claw is short.
+	"scrambler": {"hp": 4, "speed": 1.4, "windup": 24, "cue": 21, "lands": 2, "active": 4, "recovery": 20,
+		"reach": 30.0, "range": 24.0, "rest": 20, "stagger": 40, "damage": 1, "sight": 220.0, "tall": 30.0,
+		"hit_stun": 0, "die": 30, "corpse": true, "scrambles": true},
+	# the Gate Warden: the keeper's rules on the climb, in a hall that shuts behind her. Blades glance
+	# unless it reels. Worn down to half it swings twice, the landings 30 apart, the second costing one.
+	"warden": {"speed": 0.9, "windup": 52, "active": 6, "recovery": 44, "stagger": 80, "owed": 40, "reach": 60.0,
+		"range": 48.0, "rest": 40, "hp": 40, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
+		"cue": 21, "lands": 2, "again": 24, "hit_stun": 0, "corpse": true},
+	# a Standard Guard lieutenant: the bearer's thrust without the cloth. The two of a pair take turns,
+	# their landings `gap` frames apart; once either is hurt, `tight`. Blades glance unless it reels.
+	"lieutenant": {"speed": 0.55, "windup": 40, "active": 6, "recovery": 36, "stagger": 70, "reach": 90.0,
+		"range": 80.0, "rest": 44, "hp": 30, "damage": 1, "sight": 220.0, "tall": 60.0, "die": 60,
+		"cue": 21, "lands": 2, "gap": 28, "tight": 18, "high_thrust": true, "hit_stun": 0, "corpse": true},
 }
 
 static var _levels: Dictionary = {}
@@ -376,6 +404,7 @@ class Foe extends Actor:
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
+	var partner: Foe = null   # a Standard Guard lieutenant's other half
 
 
 ## Sable's body while he runs the village with Iris: the same jumps, walls and floors as Iris's.
@@ -428,6 +457,11 @@ var lanterns: Array = []
 var lantern_y: Array = []
 var lit := 0                       # the last lantern she lit; she comes back to it
 var locked := Vector2(-1, -1)      # the stretch she cannot leave while a fight holds her
+var warden: Foe = null      # the Gate Warden on the climb, and the hall it holds
+var hall := Vector2(-1, -1)
+var hall_on := false
+var tow := 0                # frames a landed hook still hauls her toward the hookman
+var tow_dir := 0
 var heal_count := 0
 var has_axe := false
 var has_red := false
@@ -558,7 +592,9 @@ func _setup_red(lv: Dictionary) -> void:
 	has_axe = true
 	exit_x = lv.exit
 	for d: Dictionary in lv.foes:
-		var roam := 300.0 if d.kind == "beast" else (120.0 if d.kind == "pike" or d.kind == "bulwark" else 0.0)
+		var roam := 300.0 if d.kind == "beast" else (120.0 if d.kind in ["pike", "bulwark", "dropper", "lieutenant"] else 0.0)
+		if d.kind == "warden":
+			roam = 160.0
 		var f := _add_foe(d.kind, d.x, roam)
 		if d.has("spec"):
 			# the same kind, run harder: its rules are the kind's, its numbers are the spec's
@@ -566,6 +602,23 @@ func _setup_red(lv: Dictionary) -> void:
 			f.hp = int(f.spec.hp)
 		f.facing = int(d.get("facing", -1))
 		f.wakes = String(d.get("wakes", ""))
+		if d.kind == "scrambler":
+			# it runs the steps: never held to the tier it starts on
+			f.lo = maxf(f.home - 420.0, 2500.0)
+			f.hi = minf(f.home + 420.0, float(lv.arena[0]) - 60.0)
+		if d.kind == "dropper":
+			f.y = _rest_y(f)
+			f.enter("hang")
+		if d.kind == "warden":
+			warden = f
+			hall = Vector2(float(lv.hall[0]), float(lv.hall[1]))
+			f.lo = hall.x + 30.0
+			f.hi = hall.y - 30.0
+		if d.kind == "lieutenant":
+			for o: Foe in foes:
+				if o != f and o.kind == "lieutenant" and o.partner == null:
+					o.partner = f
+					f.partner = o
 		if d.kind == "bearer":
 			bearer = f
 			f.color = "red"  # the banner is the only red there is
@@ -604,6 +657,11 @@ func stand_y(x: float) -> float:
 		if b.kind == "plateau" and x >= r.position.x and x <= r.end.x and r.position.y < y:
 			y = r.position.y
 	return y
+
+
+## Where a foe waits when nothing is happening: on its floor, or a dropper up on its rope.
+func _rest_y(f: Foe) -> float:
+	return stand_y(f.home) - (float(f.spec.hang) if f.kind == "dropper" else 0.0)
 
 
 func _add_foe(kind: String, at: float, roam: float) -> Foe:
@@ -656,7 +714,7 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 func skip_to(beat: String) -> void:
 	# whatever was thrown up comes down where it stands
 	for f: Foe in foes:
-		f.y = stand_y(f.home) if f.state != "dead" else f.y
+		f.y = _rest_y(f) if f.state != "dead" else f.y
 		f.vy = 0.0
 	if stage == "home":
 		# "court": near the way she came in; "yard": well along, in the yard, with the climb to
@@ -1627,6 +1685,10 @@ func _physics() -> void:
 			p.vx = p.dodge_dir * float(DODGE.speed if p.dodge_dir == p.facing else DODGE.back_speed)
 		"hurt", "dead", "shove":
 			p.vx *= 0.88
+			if tow > 0 and p.state == "hurt":
+				# a hook's line: it hauls her in at a steady pace, whatever the knock would do
+				tow -= 1
+				p.vx = tow_dir * float(FOES.hookman.drag)
 		"pickup", "end", "take", "sit", "sob":
 			p.vx = 0.0
 		"slide":
@@ -2188,7 +2250,7 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant":
 		return f.state != "stagger"
 	if f.spec.get("shield", false):
 		# the shield is on its front: from behind, or from above, or while it reels, the blade bites
@@ -2269,6 +2331,10 @@ func _kill(f: Foe) -> void:
 		locked = Vector2(-1, -1)
 		spark_live = true
 		events.append({"type": "keeper_down", "pos": Vector2(f.x, f.y)})
+	elif f.kind == "warden":
+		hall_on = false
+		locked = Vector2(-1, -1)
+		events.append({"type": "warden_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "bearer":
 		front_on = false
 		locked = Vector2(-1, -1)
@@ -2288,6 +2354,8 @@ func _awake(f: Foe) -> bool:
 			return court_on
 		"bearer":
 			return front_on
+		"warden":
+			return hall_on
 		"thrower":
 			# it only ever looked one way
 			var ahead := (iris.x - f.x) * f.facing
@@ -2298,7 +2366,8 @@ func _awake(f: Foe) -> bool:
 	if f.awake:
 		f.awake = dx < f.spec.sight + 100.0
 	else:
-		f.awake = dx < f.spec.sight and absf(iris.y - f.y) < 60.0
+		# a scrambler sees down and up the steps it runs
+		f.awake = dx < f.spec.sight and absf(iris.y - f.y) < (200.0 if f.spec.get("scrambles", false) else 60.0)
 	return f.awake
 
 
@@ -2353,6 +2422,13 @@ func _foe_think(f: Foe) -> void:
 			_think_thrower(f)
 		"bearer":
 			_think_bearer(f)
+		"hookman":
+			_think_hookman(f)
+		"dropper":
+			if f.state in ["hang", "drop_tell", "fall", "crush"]:
+				_think_dropper(f)
+			else:
+				_think_melee(f)
 		_:
 			_think_melee(f)
 
@@ -2396,13 +2472,15 @@ func _think_melee(f: Foe) -> void:
 				var nx := clampf(f.x + f.facing * s.speed, f.lo, f.hi)
 				f.moving = absf(nx - f.x) > 0.01
 				f.x = nx
-			elif f.t > s.rest and absf(iris.y - f.y) < 34.0:
+				if s.get("scrambles", false):
+					f.y = stand_y(f.x)  # up a step or down one, as it runs
+			elif f.t > s.rest and absf(iris.y - f.y) < 34.0 and _pair_ready(f):
 				f.enter("windup")
 				f.hit_done = false
 				f.tolled = false
 				f.echo = false
 				# worn down, the keeper swings twice; a pike always thrusts twice
-				f.second = (f.kind == "keeper" and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
+				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
 		"windup":
 			_toll(f, int(s.windup))
 			if s.has("creep") and absf(dx) > float(s.range) * 0.5:
@@ -2485,6 +2563,101 @@ func _toll(f: Foe, length: int) -> void:
 		if f.kind != "sable":
 			at = Vector2(f.x + f.facing * 6.0, f.y - 10.0)
 		events.append({"type": "glint", "who": f, "pos": at})
+
+
+## A Standard Guard lieutenant begins its thrust only when its other half's began `gap` frames ago
+## (or `tight`, once either is hurt), so their blows land in turn and each can be parried.
+func _pair_ready(f: Foe) -> bool:
+	var o := f.partner
+	if o == null or o.state == "dead" or o.state == "gone" or o.state != "windup":
+		return true
+	var hurt := f.hp < int(f.spec.hp) or o.hp < int(o.spec.hp)
+	return o.t >= int(f.spec.tight if hurt else f.spec.gap)
+
+
+## Whether a hookman on its ledge has a line to her: along the slope and below it (or level).
+func _hook_line(f: Foe) -> bool:
+	var dx := iris.x - f.x
+	var below := iris.y - f.y
+	return absf(dx) < float(f.spec.reach_x) and below > -10.0 and below < float(f.spec.reach_up) \
+		and not _wall_between(f.x, iris.x, minf(f.y, iris.y))
+
+
+func _think_hookman(f: Foe) -> void:
+	var s := f.spec
+	var dx := iris.x - f.x
+	match f.state:
+		"idle", "approach":
+			if iris.state == "dead" or not _hook_line(f):
+				if f.state == "approach" and iris.state == "dead":
+					f.enter("idle")
+				return
+			f.facing = 1 if dx >= 0 else -1
+			if f.state == "idle":
+				f.enter("approach")
+				f.t = int(s.rest) - 30  # it has been watching the slope: its first throw comes soon
+			elif f.t > s.rest:
+				f.enter("windup")
+				f.hit_done = false
+				f.tolled = false
+				f.echo = false
+		"windup":
+			if f.t < int(s.windup) - 6:
+				f.facing = 1 if dx >= 0 else -1
+			_toll(f, int(s.windup))
+			if f.t >= s.windup:
+				f.enter("strike")
+				f.hit_done = false
+				events.append({"type": "hook", "pos": Vector2(f.x + f.facing * 10.0, f.y - 30.0), "to": Vector2(iris.x, iris.y - 24.0)})
+		"strike":
+			if not f.hit_done and f.t >= int(s.lands) and _hook_line(f) and dx * f.facing > -8.0:
+				# landed, the line hauls her toward it for `tow` frames; parried, it is cut
+				var before := taken
+				_resolve_strike(f, false, -float(s.drag))
+				if taken > before:
+					tow = int(s.tow)
+					tow_dir = -f.facing
+			if f.state == "strike" and f.t >= s.active:
+				f.enter("recover")
+		"recover":
+			if f.t >= s.recovery:
+				f.enter("approach")
+		"stagger":
+			if f.t >= s.stagger:
+				f.enter("approach")
+
+
+func _think_dropper(f: Foe) -> void:
+	var s := f.spec
+	var dx := iris.x - f.x
+	match f.state:
+		"hang":
+			if iris.state != "dead" and absf(dx) < float(s.trigger) and iris.y > f.y + 20.0 and iris.y < f.y + float(s.hang) + 40.0:
+				f.enter("drop_tell")
+				# the rope glints: it lands CUE frames from now
+				events.append({"type": "glint", "who": f, "pos": Vector2(f.x, f.y - f.spec.tall - 10.0)})
+		"drop_tell":
+			if f.t >= int(s.tell):
+				f.enter("fall")
+		"fall":
+			var floor_y := stand_y(f.x)
+			f.y = minf(floor_y, f.y + float(s.hang) / float(s.fall))
+			if f.t >= int(s.fall):
+				f.y = floor_y
+				f.facing = 1 if dx >= 0 else -1
+				f.enter("crush")
+				f.hit_done = false
+				events.append({"type": "crush", "pos": Vector2(f.x, f.y)})
+				_dropper_crush(f)
+		"crush":
+			_dropper_crush(f)
+			if f.state == "crush" and f.t >= int(s.crush_active):
+				f.enter("stagger")  # it lies reeling where it fell
+
+
+func _dropper_crush(f: Foe) -> void:
+	if not f.hit_done and absf(iris.x - f.x) <= float(f.spec.crush) and absf(iris.y - f.y) < 34.0:
+		_resolve_strike(f)
 
 
 ## A war beast. Far off it rakes the ground and charges; close, it hooks upward with its horns.
@@ -2983,11 +3156,12 @@ func _respawn() -> void:
 	_to_lantern()
 	iris.hp = MAX_HP
 	bolts.clear()
+	tow = 0
 	for f: Foe in foes:
 		if f.state == "dead" or f.state == "gone":
 			continue
 		f.x = f.home
-		f.y = stand_y(f.home)  # one thrown up stands on its floor again
+		f.y = _rest_y(f)  # one thrown up stands on its floor again; a dropper is back on its rope
 		f.vy = 0.0
 		f.drift = 0
 		f.awake = false
@@ -2995,13 +3169,14 @@ func _respawn() -> void:
 		f.echo = false
 		f.bleed = 0
 		f.frozen = 0
-		f.enter("idle")
-		if f.kind == "keeper" or f.kind == "bearer":
+		f.enter("hang" if f.kind == "dropper" else "idle")
+		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "warden":
 			f.hp = int(f.spec.hp)
 			f.planted = false
 			f.count = 0
 	court_on = false
 	front_on = false
+	hall_on = false
 	locked = Vector2(-1, -1)
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
@@ -3585,6 +3760,12 @@ func _story_red() -> void:
 				if h.t >= 150:
 					h.state = "rest"
 					h.t = 0
+	# the Gate Warden's hall shuts behind her
+	if warden != null and not hall_on and warden.state == "idle" and p.x > hall.x + 34.0 and p.x < hall.y \
+			and p.on_ground and absf(p.y - warden.y) < 2.0 and p.state != "dead":
+		hall_on = true
+		locked = Vector2(hall.x + 8.0, hall.y - 8.0)
+		events.append({"type": "hall", "pos": Vector2(warden.x, warden.y - 70.0)})
 	# the front
 	if not front_on and bearer.state == "idle" and p.x > lv.arena[0] + 34.0 and p.on_ground and p.state != "dead":
 		front_on = true

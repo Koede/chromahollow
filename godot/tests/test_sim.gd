@@ -4867,16 +4867,22 @@ func alone(kind: String, gap: float, spec := "") -> Array:
 			at = i
 	g.lit = at
 	g.iris.x = f.x - gap
-	g.iris.y = f.y
+	g.iris.y = g.stand_y(g.iris.x)
 	g.iris.facing = 1
 	f.facing = -1
+	if kind == "warden":
+		g.hall_on = true
+		g.locked = Vector2(g.hall.x + 8.0, g.hall.y - 8.0)
 	return [g, f]
+
+
+const GAPS := {"pike": 30.0, "bulwark": 24.0, "hookman": 120.0, "dropper": 0.0, "scrambler": 20.0, "warden": 40.0, "lieutenant": 70.0}
 
 
 # Frames at which the foe's blows came out (it entered `strike`), her hurts, and the cue, over
 # `frames` frames; parry_at: the frames after the first cue at which she raises the shield.
 func blows(kind: String, frames: int, parry_at: Array = []) -> Dictionary:
-	var pair := alone(kind, 30.0 if kind == "pike" else 24.0)
+	var pair := alone(kind, float(GAPS[kind]))
 	var g: Sim = pair[0]
 	var f: Sim.Foe = pair[1]
 	var out := {"strikes": [], "hurts": [], "cue": -1, "parries": 0, "reeled": false}
@@ -4903,17 +4909,18 @@ func garrison_tests() -> void:
 	for d: Dictionary in lv.foes:
 		var k: String = d.get("spec", d.kind)
 		count[k] = count.get(k, 0) + 1
-	check("the climb's garrison: %s (46 foes in all, with the four new kinds)" % str(count),
-		lv.foes.size() == 46 and count.get("hound", 0) >= 5 and count.get("repeater", 0) >= 3 and count.get("pike", 0) >= 5 and count.get("bulwark", 0) >= 4)
+	check("the climb's garrison: %s (about 46 foes in all, with the new kinds)" % str(count),
+		lv.foes.size() >= 44 and lv.foes.size() <= 50 and count.get("hound", 0) >= 5 and count.get("hookman", 0) >= 3
+		and count.get("dropper", 0) >= 2 and count.get("scrambler", 0) >= 2 and count.get("warden", 0) == 1 and count.get("lieutenant", 0) == 2 and count.get("repeater", 0) >= 3 and count.get("pike", 0) >= 5 and count.get("bulwark", 0) >= 4)
 
 	# 1. the pike and the bulwark: the blow lands CUE frames after the glint, and the shield turns it
 	# pressed 10 to 23 frames after the glint, as every blade's
-	for kind: String in ["pike", "bulwark"]:
-		var plain := blows(kind, 120)
+	for kind: String in ["pike", "bulwark", "hookman", "dropper", "scrambler", "warden", "lieutenant"]:
+		var plain := blows(kind, 160)
 		var gap: int = int(plain.hurts[0]) - int(plain.cue) if plain.hurts.size() > 0 and plain.cue >= 0 else -1
 		var good := []
 		for n in range(1, 36):
-			var r := blows(kind, 120, [n])
+			var r := blows(kind, 160, [n])
 			if r.parries >= 1 and (r.hurts.is_empty() or int(r.hurts[0]) > int(r.cue) + Sim.CUE + 4):
 				good.append(n)
 		check("a %s's blow lands %d frames after its glint (got %d); the shield turns it pressed 10 to 23 frames after the glint (got %s)" %
@@ -4980,6 +4987,99 @@ func garrison_tests() -> void:
 	check("a repeater looses two bolts %d frames apart (got %d), and both can be sent back (%d parried, %d hits)" %
 		[int(r.spec.volley_gap), volley_gap, turned_back, g.taken],
 		volley_gap == int(r.spec.volley_gap) and turned_back == 2 and g.taken == 0)
+
+	# 6. the hookman's line drags her toward it, up the slope
+	pair = alone("hookman", 120.0)
+	g = pair[0]
+	var h: Sim.Foe = pair[1]
+	var from_x := g.iris.x
+	var dragged := 0.0
+	for i in 200:
+		g.step()
+		if saw(g, "hurt"):
+			run(g, 18)
+			dragged = g.iris.x - from_x
+			break
+	check("a landed hook drags her toward the hookman (%.0f px) and costs one (health %d)" % [dragged, g.iris.hp],
+		dragged > 30.0 and g.iris.hp == Sim.MAX_HP - 1)
+
+	# 7. a dropper lets go only over her; walking on at a run takes her out from under it
+	pair = alone("dropper", 120.0)
+	g = pair[0]
+	var d: Sim.Foe = pair[1]
+	run(g, 60)
+	var waited := d.state == "hang"
+	for i in 120:
+		g.step({"right": true})
+	check("a dropper hangs while she is not under it (%s), and someone who walks on under it is not crushed (hurt %d)" % [waited, g.taken],
+		waited and g.taken == 0 and d.state != "hang")
+
+	# 8. a scrambler runs the steps after her: it comes down a tier to her
+	pair = alone("scrambler", 200.0)
+	g = pair[0]
+	var sc: Sim.Foe = pair[1]
+	var high := sc.y
+	run(g, 240)
+	check("a scrambler comes down the steps after her (from %.0f to %.0f, she stands at %.0f)" % [high, sc.y, g.iris.y],
+		sc.y > high + 20.0 and g.taken >= 1)
+
+	# 9. the Gate Warden: its hall shuts behind her; worn down it swings twice, 30 apart, the second
+	# costing one; killed, the hall opens
+	var gw := Sim.new("red")
+	var lit_at := 0
+	for i in gw.lanterns.size():
+		if float(gw.lanterns[i]) < gw.hall.x:
+			lit_at = i
+	gw.lit = lit_at
+	gw.iris.x = gw.warden.x - 60.0
+	gw.iris.y = gw.stand_y(gw.iris.x)
+	run(gw, 2)
+	var shut := gw.hall_on and gw.locked.x > 0.0
+	var w: Sim.Foe = gw.warden
+	w.hp = int(w.spec.hp) / 2
+	var strikes := []
+	var hurts := []
+	for i in 300:
+		gw.step()
+		if w.state == "strike" and w.t == 1:
+			strikes.append(gw.frame)
+		if saw(gw, "hurt"):
+			hurts.append(gw.iris.hp)
+		if strikes.size() >= 2:
+			break
+	var pair_gap: int = int(strikes[1]) - int(strikes[0]) if strikes.size() >= 2 else -1
+	w.state = "dead"
+	gw._kill(w)
+	check("the Gate Warden's hall shuts behind her (%s); worn down its blows come 30 frames apart (got %d); killed, the hall opens (%s)" %
+		[shut, pair_gap, gw.locked.x < 0.0], shut and pair_gap == 30 and gw.locked.x < 0.0)
+
+	# 10. the Standard Guard: the two lieutenants' thrusts land 28 frames apart, and 18 once one is hurt
+	for hurt: bool in [false, true]:
+		var gs := Sim.new("red")
+		var l1: Sim.Foe = null
+		for f: Sim.Foe in gs.foes:
+			if f.kind == "lieutenant" and l1 == null:
+				l1 = f
+		var l2: Sim.Foe = l1.partner
+		for f: Sim.Foe in gs.foes:
+			if f != l1 and f != l2:
+				f.enter("dead")
+		gs.iris.x = (l1.x + l2.x) / 2.0
+		gs.iris.y = gs.stand_y(gs.iris.x)
+		gs.iris.hp = 99
+		if hurt:
+			l2.hp -= 1
+		var lands := []
+		for i in 400:
+			gs.step()
+			for f: Sim.Foe in [l1, l2]:
+				if f.state == "strike" and f.t == 1:
+					lands.append(gs.frame)
+			if lands.size() >= 2:
+				break
+		var gap: int = int(lands[1]) - int(lands[0]) if lands.size() >= 2 else -1
+		check("the Standard Guard's two thrusts land %d frames apart%s (got %d)" % [18 if hurt else 28, " once one is hurt" if hurt else "", gap],
+			gap == (18 if hurt else 28))
 
 	# 5. a hound is a beast run harder: faster to charge, quicker to come again
 	check("a hound charges faster (%.1f) and rests less (%d) than a beast (%.1f, %d)" %

@@ -1,51 +1,52 @@
-{ "note": "The Red Kingdom as a climb: a road, then a rising ridge of tiers to the Keep's roof. Written by docs/studio/tools/gen-red-climb.js; edit that, not this. Same conventions as level.json. Raised ground (kind plateau) makes the tiers.", "name": "THE RED KINGDOM", "tall": true, "width": 9780, "ground": 150, "top": -2416, "light": -1, "solids": [ [ 470, 118, 12, "palisade" ], [ 980, 112, 30, "cart" ], [ 1010, 124, 170, "plateau" ], [ 1300, 124, 120, "plateau" ], [ 1640, 124, 120, "plateau" ], [ 1956, 62, 16, "palisade" ], [ 2300, 20, 60, "tower" ], [ 2360, 124, 160, "plateau" ], [ 2520, 62, 250, "plateau" ], [ 2770, -28, 230, "plateau" ], [ 3000, -132, 270, "plateau" ], [ 3270, -212, 240, "plateau" ], [ 3510, -304, 260, "plateau" ], [ 3770, -390, 250, "plateau" ], [ 4020, -488, 230, "plateau" ], [ 4250, -572, 270, "plateau" ], [ 4520, -672, 250, "plateau" ], [ 4770, -760, 240, "plateau" ], [ 5010, -854, 260, "plateau" ], [ 5270, -936, 230, "plateau" ], [ 5500, -1032, 270, "plateau" ], [ 5770, -1122, 250, "plateau" ], [ 6020, -1208, 240, "plateau" ], [ 6260, -1308, 260, "plateau" ], [ 6520, -1400, 250, "plateau" ], [ 6770, -1484, 230, "plateau" ], [ 7000, -1582, 270, "plateau" ], [ 7270, -1670, 240, "plateau" ], [ 7510, -1764, 260, "plateau" ], [ 7770, -1854, 250, "plateau" ], [ 8020, -1940, 230, "plateau" ], [ 8250, -2036, 270, "plateau" ], [ 8520, -2128, 250, "plateau" ], [ 8770, -2226, 1010, "plateau" ], [ 9230, -2426, 20, "gate" ] ], "platforms": [], "pits": [ [ 2120, 2170 ] ], "lanterns": [ 40, 540, 1330, 1790, 2070, 2440, 2804, 3304, 3804, 4284, 4804, 5304, 5804, 6294, 6804, 7304, 7804, 8284, 8560, 9290 ], "foes": [ { "kind": "beast", "x": 820
+{ "note": "The Red Kingdom as a climb: a road, then a rising ridge of tiers to the Keep's roof. Written by docs/studio/tools/gen-red-climb.js; edit that, not this. Same conventions as level.json. Raised ground (kind plateau) makes the tiers.", "name": "THE RED KINGDOM", "tall": true, "width": 10040, "ground": 150, "top": -2416, "light": -1, "solids": [ [ 470, 118, 12, "palisade" ], [ 980, 112, 30, "cart" ], [ 1010, 124, 170, "plateau" ], [ 1300, 124, 120, "plateau" ], [ 1640, 124, 120, "plateau" ], [ 1956, 62, 16, "palisade" ], [ 2300, 20, 60, "tower" ], [ 2360, 124, 160, "plateau" ], [ 2520, 62, 250, "plateau" ], [ 2770, -28, 230, "plateau" ], [ 3000, -132, 270, "plateau" ], [ 3270, -212, 240, "plateau" ], [ 3510, -304, 260, "plateau" ], [ 3770, -390, 250, "plateau" ], [ 4020, -488, 230, "plateau" ], [ 4250, -572, 270, "plateau" ], [ 4520, -672, 250, "plateau" ], [ 4770, -760, 240, "plateau" ], [ 5010, -854, 260, "plateau" ], [ 5270, -936, 230, "plateau" ], [ 5500, -1032, 420, "plateau" ], [ 5920, -1122, 250, "plateau" ], [ 6170, -1208, 240, "plateau" ], [ 6410, -1308, 260, "plateau" ], [ 6670, -1400, 250, "plateau" ], [ 6920, -1484, 230, "plateau" ], [ 7150, -1582, 380, "plateau" ], [ 7530, -1670, 240, "plateau" ], [ 7770, -1764, 260, "plateau" ], [ 8030, -1854, 250, "plateau" ], [ 8280, -1940, 230, "plateau" ], [ 8510, -2036, 270, "plateau" ], [ 8780, -2128, 250, "plateau" ], [ 9030, -2226, 1010, "plateau" ], [ 9490, -2426, 20, "gate" ] ], "platforms": [], "pits": [ [ 2120, 2170 ] ], "lanterns": [ 40, 540, 1330, 1790, 2070, 2440, 2804, 3304, 3804, 4284, 4804, 5304, 5954, 6444, 6954, 7564, 8064, 8544, 8820, 9550 ], "foes": [ { "kind": "beast", "x": 820
   }, { "kind": "beast", "x": 1540
   }, { "kind": "thrower", "x": 1906, "facing": -1
   }, { "kind": "thrower", "x": 2240, "facing": -1
   }, { "kind": "beast", "x": 2897, "spec": "hound"
   }, { "kind": "pike", "x": 3122
   }, { "kind": "thrower", "x": 3240, "spec": "repeater", "facing": -1
-  }, { "kind": "beast", "x": 3366, "spec": "hound"
-  }, { "kind": "thrower", "x": 3480, "spec": "repeater", "facing": -1
+  }, { "kind": "hookman", "x": 3342
+  }, { "kind": "beast", "x": 3462, "spec": "hound"
   }, { "kind": "bulwark", "x": 3640
   }, { "kind": "pike", "x": 3845
-  }, { "kind": "pike", "x": 3958
+  }, { "kind": "dropper", "x": 3945
   }, { "kind": "beast", "x": 4101, "spec": "hound"
   }, { "kind": "bulwark", "x": 4181
-  }, { "kind": "beast", "x": 4399, "spec": "hound"
-  }, { "kind": "pike", "x": 4633
-  }, { "kind": "thrower", "x": 4740, "spec": "repeater", "facing": -1
-  }, { "kind": "beast", "x": 4866, "spec": "hound"
-  }, { "kind": "thrower", "x": 4980, "spec": "repeater", "facing": -1
-  }, { "kind": "bulwark", "x": 5140
-  }, { "kind": "pike", "x": 5339
-  }, { "kind": "pike", "x": 5443
-  }, { "kind": "beast", "x": 5595, "spec": "hound"
-  }, { "kind": "bulwark", "x": 5689
-  }, { "kind": "beast", "x": 5908, "spec": "hound"
-  }, { "kind": "pike", "x": 6128
-  }, { "kind": "thrower", "x": 6230, "spec": "repeater", "facing": -1
-  }, { "kind": "beast", "x": 6364, "spec": "hound"
-  }, { "kind": "thrower", "x": 6490, "spec": "repeater", "facing": -1
-  }, { "kind": "bulwark", "x": 6645
-  }, { "kind": "pike", "x": 6839
-  }, { "kind": "pike", "x": 6943
-  }, { "kind": "beast", "x": 7095, "spec": "hound"
-  }, { "kind": "bulwark", "x": 7189
-  }, { "kind": "beast", "x": 7402, "spec": "hound"
-  }, { "kind": "pike", "x": 7627
-  }, { "kind": "thrower", "x": 7740, "spec": "repeater", "facing": -1
-  }, { "kind": "beast", "x": 7870, "spec": "hound"
-  }, { "kind": "thrower", "x": 7990, "spec": "repeater", "facing": -1
-  }, { "kind": "bulwark", "x": 8135
-  }, { "kind": "pike", "x": 8331
-  }, { "kind": "pike", "x": 8453
-  }, { "kind": "bulwark", "x": 8633
-  }, { "kind": "beast", "x": 8720, "spec": "hound"
-  }, { "kind": "bearer", "x": 9080
-  }, { "kind": "beast", "x": 9580, "wakes": "red"
-  } ], "herder": [ 330, 9710 ], "seals": [ { "id": "kennel", "x": 1300, "solid": -1
-  }, { "id": "gate", "x": 9230, "solid": 34
-  } ], "arena": [ 8820, 9210 ], "exit": 9740, "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 18, "after": 19
+  }, { "kind": "scrambler", "x": 4331
+  }, { "kind": "scrambler", "x": 4426
+  }, { "kind": "hookman", "x": 4570
+  }, { "kind": "pike", "x": 4683
+  }, { "kind": "beast", "x": 4902, "spec": "hound"
+  }, { "kind": "pike", "x": 5127
+  }, { "kind": "thrower", "x": 5240, "spec": "repeater", "facing": -1
+  }, { "kind": "hookman", "x": 5339
+  }, { "kind": "beast", "x": 5454, "spec": "hound"
+  }, { "kind": "warden", "x": 5752
+  }, { "kind": "bulwark", "x": 6045
+  }, { "kind": "pike", "x": 6242
+  }, { "kind": "dropper", "x": 6338
+  }, { "kind": "beast", "x": 6501, "spec": "hound"
+  }, { "kind": "bulwark", "x": 6592
+  }, { "kind": "scrambler", "x": 6745
+  }, { "kind": "scrambler", "x": 6833
+  }, { "kind": "hookman", "x": 6966
+  }, { "kind": "pike", "x": 7070
+  }, { "kind": "lieutenant", "x": 7283
+  }, { "kind": "lieutenant", "x": 7435
+  }, { "kind": "beast", "x": 7662, "spec": "hound"
+  }, { "kind": "pike", "x": 7887
+  }, { "kind": "thrower", "x": 8000, "spec": "repeater", "facing": -1
+  }, { "kind": "hookman", "x": 8105
+  }, { "kind": "beast", "x": 8230, "spec": "hound"
+  }, { "kind": "bulwark", "x": 8395
+  }, { "kind": "pike", "x": 8591
+  }, { "kind": "dropper", "x": 8699
+  }, { "kind": "bulwark", "x": 8893
+  }, { "kind": "beast", "x": 8980, "spec": "hound"
+  }, { "kind": "bearer", "x": 9340
+  }, { "kind": "beast", "x": 9840, "wakes": "red"
+  } ], "herder": [ 330, 9970 ], "seals": [ { "id": "kennel", "x": 1300, "solid": -1
+  }, { "id": "gate", "x": 9490, "solid": 34
+  } ], "arena": [ 9080, 9470 ], "exit": 10000, "hall": [ 5500, 5920 ], "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 18, "after": 19
  }
 }

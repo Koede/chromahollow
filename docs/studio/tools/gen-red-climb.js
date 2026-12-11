@@ -14,7 +14,9 @@ const foes = [{ kind: "beast", x: 820 }, { kind: "beast", x: 1540 }, { kind: "th
   { kind: "thrower", x: 2240, facing: -1 }];
 const lanterns = [40, 540, 1330, 1790, 2070, 2440];
 const steps = [62, 90, 104, 80, 92, 86, 98, 84, 100, 88, 94, 82, 96, 90, 86, 100, 92, 84, 98, 88, 94, 90, 86, 96, 92];
-const widths = [250, 230, 270, 240, 260, 250, 230, 270, 250, 240, 260, 230, 270, 250, 240, 260, 250, 230, 270, 240, 260, 250, 230, 270, 250];
+// tier 12 is the Gate Warden's hall (outpost III) and tier 18 the Standard Guard's yard (outpost IV)
+const HALL = 12, YARD = 18;
+const widths = [250, 230, 270, 240, 260, 250, 230, 270, 250, 240, 260, 230, 420, 250, 240, 260, 250, 230, 380, 240, 260, 250, 230, 270, 250];
 let x = 2520, top = ROAD, risen = 0;
 const tiers = [];
 for (let i = 0; i < steps.length; i++) {
@@ -34,22 +36,29 @@ solids.push([roof.x, roof.top, roof.w, "plateau"]);
 const gateAt = A + 410;
 solids.push([gateAt, roof.top - 200, 20, "gate"]);
 const gateIdx = solids.length - 1;
-// who stands where: one of six small garrisons on each tier after the first, in turn (hounds and
-// repeaters are the beast and the thrower run harder: see "hound" and "repeater" in sim.gd), and the
-// antechamber, the last tier, holds a bulwark and a hound
+// who stands where: one of eight small garrisons on each tier after the first, in turn (hounds and
+// repeaters are the beast and the thrower run harder: see "hound" and "repeater" in sim.gd). A
+// hookman keeps to the left of its tier, over the step she climbs. The hall holds the Gate Warden
+// alone, the yard the two lieutenants, and the antechamber, the last tier, a bulwark and a hound.
 const hound = f => ({ kind: "beast", spec: "hound", f }), rep = () => ({ kind: "thrower", spec: "repeater", end: true });
+const k = (kind, f) => ({ kind, f });
 const garrisons = [
   [hound(0.55)],
-  [{ kind: "pike", f: 0.45 }, rep()],
-  [hound(0.4), rep()],
-  [{ kind: "bulwark", f: 0.5 }],
-  [{ kind: "pike", f: 0.3 }, { kind: "pike", f: 0.75 }],
-  [hound(0.35), { kind: "bulwark", f: 0.7 }],
+  [k("pike", 0.45), rep()],
+  [k("hookman", 0.3), hound(0.8)],
+  [k("bulwark", 0.5)],
+  [k("pike", 0.3), k("dropper", 0.7)],
+  [hound(0.35), k("bulwark", 0.7)],
+  [k("scrambler", 0.3), k("scrambler", 0.65)],
+  [k("hookman", 0.2), k("pike", 0.65)],
 ];
+let n = 0;
 tiers.forEach((t, i) => {
   if (i === 0) return;
-  const set = i === tiers.length - 1 ? [{ kind: "bulwark", f: 0.45 }, hound(0.8)]
-    : garrisons[(i - 1) % garrisons.length];
+  const set = i === tiers.length - 1 ? [k("bulwark", 0.45), hound(0.8)]
+    : i === HALL ? [k("warden", 0.6)]
+    : i === YARD ? [k("lieutenant", 0.35), k("lieutenant", 0.75)]
+    : garrisons[n++ % garrisons.length];
   for (const g of set) {
     const d = { kind: g.kind, x: g.end ? t.x + t.w - 30 : t.x + Math.round(t.w * g.f) };
     if (g.spec) d.spec = g.spec;
@@ -73,6 +82,7 @@ const out = {
   herder: [330, exit - 30],
   seals: [{ id: "kennel", x: 1300, solid: -1 }, { id: "gate", x: gateAt, solid: gateIdx }],
   arena: [A, A + 390], exit,
+  hall: [tiers[HALL].x, tiers[HALL].x + tiers[HALL].w],
   beats: { trench: 2, siege: 3, tower: 5, front, after },
 };
 fs.writeFileSync(path.join(root, "godot/red.json"), JSON.stringify(out, null, 1).replace(/\n\s+(?=[\d\[\]\{"-])/g, " "));
