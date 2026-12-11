@@ -60,6 +60,8 @@ const LIGHT := [
 	{"startup": 4, "active": 4, "recovery": 11, "reach": 34.0, "damage": 1},
 	{"startup": 7, "active": 5, "recovery": 18, "reach": 42.0, "damage": 2},
 ]
+var ORANGE_LIGHT: Array = LIGHT.map(func(l: Dictionary) -> Dictionary:
+	return l.merged({"recovery": int(l.recovery) - ORANGE_QUICK}, true))
 const HEAVY := {"swap": 12, "startup": 36, "active": 6, "recovery": 24, "reach": 50.0, "damage": 6}
 # The shield is up for `active` frames from the press, then she is held for `recovery` more.
 # Its length is what lets a press as early as 10 frames after a cue still turn the blow (see CUE).
@@ -234,6 +236,14 @@ const TAKE_STAND := 50.0        # she kneels this far west of the fallen Keeper
 const POLE_AHEAD := 29.0        # the banner's pole stands this far in front of the fallen bearer
 const POLE_NEAR := 40.0         # this close to the pole the game walks her to her place beside it
 const POLE_STAND := 16.0        # ... which is this far beyond the pole, clear of the body
+# --- the orange stance (red and yellow together: offensive, no parry; design doc section 4) ---
+const ECHO_DELAY := 10          # every sword hit is followed this many frames later by an echo hit ...
+const ECHO_SHARE := 0.6         # ... for this share of its damage (fractions carry over to the next echo)
+const EMBER_TICKS := 3          # a hit leaves the target burning: this many ticks of 1 damage ...
+const EMBER_EVERY := 30         # ... one this often
+const EMBER_SPREAD := 28.0      # a burning foe this close to another sets it burning too
+const TRAIL_FRAMES := 60        # a heavy swing leaves a line of flame on the ground this long
+const ORANGE_QUICK := 3         # each light cut's recovery is this much shorter in orange (11 becomes 8)
 const BLEED_EVERY := 45         # a red parry: the attacker loses one health this often
 const FREEZE_TICKS := 150       # a blue parry: the attacker is held in ice this long
 
@@ -433,6 +443,7 @@ class Iris extends Actor:
 	var wall := 0             # a wall she is pressed against: -1 on her left, 1 on her right
 	var cling := 0            # the wall she is holding on to
 	var kick := 0             # frames left of a wall kick
+	var echo_acc := 0.0       # the share of an echo hit not yet dealt (orange)
 	var struck: Array = []    # who this swing has already hit
 	var landed_hit := false   # this swing has hit something
 	var free := 0             # frames left of the riposte window after a parry
@@ -510,6 +521,8 @@ class Foe extends Actor:
 	var bleed_t := 0
 	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
 	var frozen := 0           # frames it is still held in ice by a blue parry
+	var ember := 0            # ticks of burning it still has to take (orange)
+	var ember_t := 0
 	var dazzle := 0           # frames it is still blind from a yellow parry (counted once its stagger is over)
 	var stagger_extra := 0    # frames added to its next stagger (an eyeless foe's yellow parry)
 	var poise := 0            # frames in which a cut will not make it flinch again
@@ -673,6 +686,8 @@ var halo: Dictionary = {}          # the Keeper's halo in flight: {x, vx, t, tur
 
 # the Golden Sanctum
 var light: Light = null            # its lamps, mirrors, sockets and beams; only in the yellow stage
+var echoes: Array = []              # orange: echo hits waiting to land {t, foe, dmg}
+var trails: Array = []              # orange: lines of flame on the ground {x0, x1, y, t, burnt}
 var flame: Flame = null            # the Amber Hearth's wicks and fires (orange only)
 var hearth: HearthMachines = null   # the gates, grates and tinder the flame works (orange only)
 var machines: Machines = null      # ... and the machinery its sockets wake
@@ -1251,6 +1266,91 @@ func _story_orange() -> void:
 			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "heat")
 
 
+## --- the orange stance's effects ---
+
+## A blow of hers landed in orange. A sword hit is followed by an echo from where it landed; any
+## blow leaves the foe burning. (No parry in the stance: that is in `Colors.can_parry`.)
+func _orange_landed(f: Foe, damage: int, heavy: bool, at: Vector2) -> void:
+	if f.state != "dead" and int(f.spec.hp) > 0 and not f.spec.get("fireproof", false):
+		_set_ember(f)
+	if heavy:
+		return
+	var p := iris
+	p.echo_acc += ECHO_SHARE * float(damage)
+	var dealt := int(p.echo_acc)
+	p.echo_acc -= float(dealt)
+	echoes.append({"t": ECHO_DELAY + 1, "foe": f, "dmg": dealt, "pos": at})
+
+
+func _set_ember(f: Foe) -> bool:
+	if f.ember > 0:
+		f.ember = EMBER_TICKS
+		return false
+	f.ember = EMBER_TICKS
+	f.ember_t = 0
+	events.append({"type": "ignite", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+	return true
+
+
+func _burning() -> bool:
+	for f: Foe in foes:
+		if f.ember > 0:
+			return true
+	return false
+
+
+## A heavy swing in orange sets a line of flame down on the ground in front of her.
+func _spawn_trail() -> void:
+	var p := iris
+	var a := p.x + p.facing * 8.0
+	var b := p.x + p.facing * float(HEAVY.reach)
+	trails.append({"x0": minf(a, b), "x1": maxf(a, b), "y": p.y, "t": TRAIL_FRAMES, "burnt": []})
+	events.append({"type": "trail", "x0": minf(a, b), "x1": maxf(a, b), "y": p.y})
+
+
+## One frame of echoes, flame on the ground and burning spreading.
+func _orange_tick() -> void:
+	var p := iris
+	var left := []
+	for e: Dictionary in echoes:
+		e.t -= 1
+		if e.t > 0:
+			left.append(e)
+			continue
+		var f: Foe = e.foe
+		if f.state == "dead" or f.state == "gone":
+			continue
+		events.append({"type": "echo", "pos": e.pos, "foe": f.kind, "dmg": e.dmg})
+		if int(e.dmg) > 0:
+			_damage(f, int(e.dmg), false, "echo")
+	echoes = left
+	var live := []
+	for t: Dictionary in trails:
+		t.t -= 1
+		for f: Foe in foes:
+			if f.state == "dead" or f.state == "gone" or int(f.spec.hp) <= 0 or t.burnt.has(f) or f.spec.get("fireproof", false):
+				continue
+			if f.x >= t.x0 and f.x <= t.x1 and absf(f.y - t.y) < 10.0:
+				t.burnt.append(f)
+				_set_ember(f)
+				_damage(f, 1, false, "flame")
+		# hostile to her as well: stepping into it costs a hit
+		if p.state != "dead" and p.safe <= 0 and not _dodging() and p.on_ground and p.x >= t.x0 and p.x <= t.x1 \
+				and absf(p.y - t.y) < 10.0:
+			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "flame")
+		if t.t > 0:
+			live.append(t)
+	trails = live
+	# a burning foe that touches another sets it burning
+	for f: Foe in foes:
+		if f.ember <= 0 or f.state == "dead":
+			continue
+		for g: Foe in foes:
+			if g != f and g.ember <= 0 and g.state != "dead" and g.state != "gone" and int(g.spec.hp) > 0 \
+					and not g.spec.get("fireproof", false) and absf(g.x - f.x) <= EMBER_SPREAD and absf(g.y - f.y) < 30.0:
+				_set_ember(g)
+
+
 ## Stands or lowers the walls of the gates and tinder whose state changed.
 func _sync_hearth(changed: Array) -> void:
 	if changed.is_empty():
@@ -1657,6 +1757,8 @@ func attack_spec() -> Dictionary:
 		"light":
 			if is_slash():
 				return AIR_SLASH if p.aloft else SLASH
+			if p.stance == "orange" and not p.aloft:
+				return ORANGE_LIGHT[p.combo]
 			return AIR_LIGHT[p.combo] if p.aloft else LIGHT[p.combo]
 		"heavy":
 			return HEAVY
@@ -3068,6 +3170,8 @@ func _iris_hits() -> void:
 					crowded = true
 			p.vx = 0.0 if crowded else p.facing * (2.0 if heavy or p.combo == 2 else 1.3)
 		_swing_event()
+		if heavy and p.stance == "orange":
+			_spawn_trail()
 		# the answer to a parry lands on what she parried, wherever it stands within its range
 		var f := p.target
 		if (p.state == "riposte" or p.state == "crush") and f != null and _can_strike(f) \
@@ -3125,6 +3229,8 @@ func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
 	events.append({"type": "hit", "heavy": heavy, "foe": f.kind, "pos": at})
 	var was_up := f.state == "launched"
 	_damage(f, damage, heavy, move)
+	if p.stance == "orange":
+		_orange_landed(f, damage, heavy, at)
 	if was_up and f.state == "launched":
 		# a husk in the air: a cut keeps it up beside her, the plunge pushes it down, the chop slams it
 		f.drift = 0
@@ -3303,6 +3409,7 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 func _kill(f: Foe) -> void:
 	f.hp = 0
 	f.bleed = 0
+	f.ember = 0
 	f.frozen = 0
 	f.dazzle = 0
 	f.enter("dead")
@@ -3409,6 +3516,16 @@ func _foe_think(f: Foe) -> void:
 			f.bleed -= 1
 			f.hp -= 1
 			events.append({"type": "bleed", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
+			if f.hp <= 0:
+				_kill(f)
+				return
+	if f.ember > 0:
+		f.ember_t += 1
+		if f.ember_t >= EMBER_EVERY:
+			f.ember_t = 0
+			f.ember -= 1
+			f.hp -= 1
+			events.append({"type": "ember", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 			if f.hp <= 0:
 				_kill(f)
 				return
@@ -4710,6 +4827,8 @@ func _to_lantern() -> void:
 ## Back to the last lantern she lit, whole again, with nothing lost: the parries she has counted
 ## toward her next mend are kept too.
 func _respawn() -> void:
+	echoes.clear()
+	trails.clear()
 	if flame != null:
 		flame.reset()  # a room that is not solved is as it was; what is latched stays lit
 		_sync_hearth(hearth.reset())
@@ -5731,6 +5850,8 @@ func step(input: Dictionary = {}) -> void:
 		_light_step()
 		machines.step()
 	_advance()
+	if not echoes.is_empty() or not trails.is_empty() or _burning():
+		_orange_tick()
 	_story_common(from_x)
 	if stage == "gray":
 		_story_gray()

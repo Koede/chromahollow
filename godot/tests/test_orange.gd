@@ -8,6 +8,7 @@ const Sim := preload("res://sim.gd")
 const Flame := preload("res://flame.gd")
 const Machines := preload("res://hearth_machines.gd")
 const Bot := preload("res://bot.gd")
+const Colors := preload("res://colors.gd")
 
 var g: Sim
 var failures := 0
@@ -84,6 +85,9 @@ func _init() -> void:
 
 	# ---- slice 2: the machines
 	_machine_tests()
+
+	# ---- slice 3: the stance
+	_stance_tests()
 
 	print("%d failed" % failures)
 	quit(1 if failures > 0 else 0)
@@ -342,3 +346,131 @@ func _machine_tests() -> void:
 			hits += 1 if (e.type == "hurt" and e.by == "flame") else 0
 	check("a front hurts her once as it passes over where she stands, then she is behind it (hits: %d)" % hits, hits == 1)
 	Sim._levels.erase("orange")
+
+
+## A game on the bare road with orange granted and worn, and husks standing at `xs` in front of her.
+func orange_game(xs: Array) -> Sim:
+	var s := Sim.new("orange")
+	s.grant("orange")
+	s.step({"color": "orange"})
+	s.iris.x = 100.0
+	s.iris.y = s.ground
+	for x: float in xs:
+		var f := s._add_foe("husk", x, 0.0)
+		f.awake = false
+	return s
+
+
+func hits(s: Sim, n: int, input := {}) -> Array:
+	var seen := []
+	for i in n:
+		s.step(input)
+		for e: Dictionary in s.events:
+			seen.append(e.type)
+	return seen
+
+
+func _stance_tests() -> void:
+	var s := orange_game([130.0, 150.0])
+	check("she wears orange (a mix)", s.iris.stance == "orange" and not Colors.can_parry("orange"))
+	check("orange's light cut recovers in 8 frames, gray's in 11 (quicker, not stronger)",
+		s.ORANGE_LIGHT[0].recovery == 8 and s.LIGHT[0].recovery == 11 and s.ORANGE_LIGHT[0].damage == s.LIGHT[0].damage)
+	s.step({"light": true})
+	check("her third cut is not red's slash", not s.is_slash())
+
+	# ember and echo
+	s = orange_game([130.0])
+	var foe: Sim.Foe = s.foes[s.foes.size() - 1]
+	var hp0 := foe.hp
+	var seen := []
+	for i in 40:
+		s.step({"light": true} if i == 0 else {})
+		for e: Dictionary in s.events:
+			seen.append(e.type)
+	check("a sword hit sets the target burning", seen.has("ignite") and foe.ember > 0)
+	check("... and is followed by an echo hit", seen.has("echo"))
+	s = orange_game([130.0])
+	foe = s.foes[s.foes.size() - 1]
+	var hit_at := -1
+	var echo_at := -1
+	for i in 40:
+		s.step({"light": true} if i == 0 else {})
+		for e: Dictionary in s.events:
+			if e.type == "hit" and hit_at < 0:
+				hit_at = i
+			if e.type == "echo" and echo_at < 0:
+				echo_at = i
+	check("the echo lands %d frames after the blow (want 10)" % (echo_at - hit_at), hit_at >= 0 and echo_at - hit_at == 10)
+
+	s = orange_game([130.0])
+	foe = s.foes[s.foes.size() - 1]
+	foe.hp = 20
+	foe.ember = 0
+	s._set_ember(foe)
+	var before := foe.hp
+	var ticks := 0
+	for i in 95:
+		s.step({})
+		for e: Dictionary in s.events:
+			ticks += 1 if e.type == "ember" else 0
+	check("a burning foe takes 1 damage every 30 frames, three times (%d ticks, %d health)" % [ticks, before - foe.hp],
+		ticks == 3 and before - foe.hp >= 3 and foe.ember == 0)
+
+	# spreading
+	s = orange_game([130.0, 150.0, 400.0])
+	var a: Sim.Foe = s.foes[s.foes.size() - 3]
+	var b: Sim.Foe = s.foes[s.foes.size() - 2]
+	var far: Sim.Foe = s.foes[s.foes.size() - 1]
+	a.hp = 20
+	b.hp = 20
+	far.hp = 20
+	s._set_ember(a)
+	s.step({})
+	check("a burning foe sets the one beside it burning, not one far off", b.ember > 0 and far.ember == 0)
+
+	# the echo's damage carries fractions: 60 percent of 1, 1, 2 is 0, 1, 1
+	s = orange_game([])
+	var dealt := []
+	for dmg: int in [1, 1, 2]:
+		var f2 := s._add_foe("husk", 130.0, 0.0)
+		f2.hp = 20
+		s._orange_landed(f2, dmg, false, Vector2(130, 100))
+		dealt.append(s.echoes[s.echoes.size() - 1].dmg)
+	check("the echo is 60 percent of the blow, the remainder carried over (0, 1, 1 for 1, 1, 2)", dealt == [0, 1, 1])
+	var n0 := s.echoes.size()
+	s._orange_landed(s._add_foe("husk", 130.0, 0.0), 6, true, Vector2(130, 100))
+	check("... an axe blow leaves the foe burning but no echo", s.echoes.size() == n0)
+
+	# no parry
+	s = orange_game([])
+	var ev := hits(s, 3, {"parry": true, "parry_held": true})
+	check("the shield does nothing in orange (a cue says so)", s.iris.state != "parry" and s.iris.state != "guard" and ev.has("no_parry"))
+
+	# the axe's trail
+	s = orange_game([140.0])
+	foe = s.foes[s.foes.size() - 1]
+	foe.hp = 30
+	var trail_seen := false
+	for i in 90:
+		s.step({"heavy": true} if i == 0 else {})
+		for e: Dictionary in s.events:
+			trail_seen = trail_seen or e.type == "trail"
+	check("a heavy swing in orange leaves a line of flame on the ground", trail_seen)
+	check("... that burns what stands in it", foe.ember > 0 or foe.hp < 30)
+	s = orange_game([])
+	s._spawn_trail()
+	var t: Dictionary = s.trails[0]
+	check("it lasts 60 frames", t.t == 60)
+	s.iris.x = (t.x0 + t.x1) * 0.5
+	s.iris.safe = 0
+	var hurt := 0
+	for i in 70:
+		s.step({})
+		for e: Dictionary in s.events:
+			hurt += 1 if (e.type == "hurt" and e.by == "flame") else 0
+	check("... and burns her if she stands in it", hurt >= 1 and s.trails.is_empty())
+
+	# parrying an orange blow: red or yellow or white answers, blue only blocks, orange never parries
+	check("a white, red or yellow shield answers an orange blow",
+		Colors.blow_matches("", "orange") and Colors.blow_matches("red", "orange") and Colors.blow_matches("yellow", "orange"))
+	check("... a blue shield does not", not Colors.blow_matches("blue", "orange"))
