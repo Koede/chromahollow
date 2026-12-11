@@ -1,0 +1,16 @@
+{
+  "note": "The blue world, the Azure Drowned Cathedral: the ferryman's crossing and Wing 1 (the Antechamber). Same conventions as level.json. Every pit is deep water (its surface lies WATER_DIP under the lips); shallows are [x0, x1, depth] over the ground. The boat rows from `from` to `to` along the first pit and stalls there: the rest of the way is made of ice.",
+  "name": "THE DROWNED CATHEDRAL",
+  "width": 2700,
+  "ground": 150,
+  "top": -200,
+  "light": 1,
+  "solids": [],
+  "platforms": [],
+  "pits": [[60, 846], [1320, 1600]],
+  "shallows": [[1000, 1200, 14], [1900, 2100, 14]],
+  "boat": {"from": 56, "to": 520, "w": 48, "speed": 0.7},
+  "lanterns": [16, 890, 1660, 2240],
+  "foes": [{"kind": "husk", "x": 1760, "facing": -1}, {"kind": "husk", "x": 2050, "facing": -1}, {"kind": "husk", "x": 2380, "facing": -1}],
+  "exit": 2620
+}

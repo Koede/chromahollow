@@ -6,7 +6,7 @@ extends RefCounted
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
-	"parkour": "res://parkour.json"}  # debug only: a movement gauntlet, never reached from play
+	"blue": "res://blue.json", "parkour": "res://parkour.json"}  # debug only: a movement gauntlet, never reached from play
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -184,6 +184,19 @@ const POLE_NEAR := 40.0         # this close to the pole the game walks her to h
 const POLE_STAND := 16.0        # ... which is this far beyond the pole, clear of the body
 const BLEED_EVERY := 45         # a red parry: the attacker loses one health this often
 const FREEZE_TICKS := 150       # a blue parry: the attacker is held in ice this long
+
+# --- the blue world: water and ice ---
+# Deep water is a pit with a surface just under its lips: she sinks in it, cannot jump or dash out,
+# and when she reaches the bottom she has drowned (as a fall: one hit, back to the lantern).
+# Shallow water stands over the ground: she wades through it slower.
+const WATER_DIP := 6.0          # how far under the lip the surface of deep water lies
+const SINK_GRAVITY := 0.06      # under the surface she sinks this much slower than she falls
+const SINK_TOP := 0.9
+const WADE := 0.6               # her sideways speed in shallow water, as a part of her speed on land
+# A blue parry or a sword cut begun in blue near water freezes a slab of its surface. One slab at a
+# time: a new one melts the last. It is a ledge she can stand on, a little slippery, and it melts.
+const ICE := {"w": 32.0, "life": 240, "crack": 30, "reach_x": 26.0, "reach_y": 56.0, "cooldown": 8}
+const ICE_GRIP := 0.3           # on ice her speed comes round to what she steers this much a frame
 const BLEED_TICKS := 8          # ... this many times
 const SEAL_REACH := 64.0        # how close the slash must land to open a sealed way
 
@@ -410,6 +423,11 @@ var heal_count := 0
 var has_axe := false
 var has_red := false
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
+var waters: Array = []             # the blue world: {x0, x1, top, deep}; deep water is a pit's
+var ice := {}                      # the one slab of ice there is, or {}: {x, y, t}
+var ice_cool := 0
+var base_platforms: Array[Rect2] = []
+var boat := {}                     # the ferryman's boat: {x, w, from, to, speed, on, moved}
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
 var led := false                   # the game itself is walking her to where she kneels: nothing she presses counts
@@ -474,6 +492,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_home(lv)
 	elif stage == "parkour":
 		_setup_parkour(lv)
+	elif stage == "blue":
+		_setup_blue(lv)
 	else:
 		_setup_red(lv)
 	if carry.has("has_axe"):
@@ -530,6 +550,108 @@ func _setup_parkour(lv: Dictionary) -> void:
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
 	keeper.enter("gone")
+
+
+## The blue world. She comes on the ferryman's boat from the village lake: blue is hers at the
+## jetty, where the boat pushes off, and the crossing teaches the ice. Wing 1 follows on foot.
+func _setup_blue(lv: Dictionary) -> void:
+	has_axe = true
+	has_red = true
+	stripes = 1
+	exit_x = lv.exit
+	for pit: Array in pits:
+		waters.append({"x0": float(pit[0]), "x1": float(pit[1]), "top": ground + WATER_DIP, "deep": true})
+	for w: Array in lv.shallows:
+		waters.append({"x0": float(w[0]), "x1": float(w[1]), "top": ground - float(w[2]), "deep": false})
+	base_platforms = platforms.duplicate()
+	var b: Dictionary = lv.boat
+	boat = {"x": float(b.from), "w": float(b.w), "from": float(b.from), "to": float(b.to),
+		"speed": float(b.speed), "on": false, "moved": 0.0}
+	for d: Dictionary in lv.foes:
+		var f := _add_foe(d.kind, d.x, float(d.get("roam", 90.0)))
+		f.facing = int(d.get("facing", -1))
+	sable = _add_foe("sable", 0.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 0.0, 0.0)
+	keeper.enter("gone")
+	_set_platforms()
+
+
+## The ledges this frame: the stage's own, the boat's deck, and the slab of ice if there is one.
+func _set_platforms() -> void:
+	platforms = base_platforms.duplicate()
+	if not boat.is_empty():
+		platforms.append(Rect2(boat.x, ground, boat.w, 4))
+	if not ice.is_empty():
+		platforms.append(Rect2(ice.x - ICE.w * 0.5, ice.y, ICE.w, 4))
+
+
+## The water at a point, or {}.
+func water_at(x: float) -> Dictionary:
+	for w: Dictionary in waters:
+		if x > w.x0 and x < w.x1:
+			return w
+	return {}
+
+
+## She stands on the slab of ice.
+func on_ice() -> bool:
+	var p := iris
+	return not ice.is_empty() and p.on_ground and absf(p.y - ice.y) < 0.5 and absf(p.x - ice.x) <= ICE.w * 0.5 + 0.5
+
+
+## She stands on the boat's deck.
+func on_boat() -> bool:
+	var p := iris
+	return not boat.is_empty() and p.on_ground and absf(p.y - ground) < 0.5 \
+			and p.x >= boat.x and p.x <= boat.x + boat.w and water_at(p.x).get("deep", false)
+
+
+## A blue blow near water freezes its surface there. Returns whether it made a slab.
+func _freeze_water(x: float, y: float) -> bool:
+	if stage != "blue" or ice_cool > 0:
+		return false
+	var w := water_at(x)
+	if w.is_empty() or y > float(w.top) + 4.0 or float(w.top) - y > float(ICE.reach_y):
+		return false
+	if not ice.is_empty():
+		events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y)})
+	var cx := clampf(x, float(w.x0) + ICE.w * 0.5, float(w.x1) - ICE.w * 0.5)
+	ice = {"x": cx, "y": float(w.top), "t": 0}
+	ice_cool = int(ICE.cooldown)
+	events.append({"type": "ice", "pos": Vector2(cx, float(w.top))})
+	_set_platforms()
+	return true
+
+
+## The ice ages and melts; the boat rows on with her on it. Before her own movement each frame.
+func _blue_world() -> void:
+	var p := iris
+	if ice_cool > 0:
+		ice_cool -= 1
+	if not ice.is_empty():
+		ice.t += 1
+		if ice.t == int(ICE.life) - int(ICE.crack):
+			events.append({"type": "ice_crack", "pos": Vector2(ice.x, ice.y)})
+		if ice.t >= int(ICE.life):
+			events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y)})
+			ice = {}
+	if not boat.is_empty():
+		var aboard := on_boat()
+		if aboard and not boat.on and boat.x < boat.to:
+			boat.on = true
+			if not has_blue:
+				has_blue = true
+				events.append({"type": "blue_granted", "pos": Vector2(p.x, p.y - 40.0)})
+		if boat.on and boat.x < boat.to:
+			var step: float = minf(float(boat.speed), boat.to - boat.x)
+			boat.x += step
+			boat.moved += step
+			if aboard:
+				p.x += step
+			if boat.x >= boat.to:
+				events.append({"type": "boat_stall", "pos": Vector2(boat.x + boat.w, ground)})
+	_set_platforms()
 
 
 func _setup_red(lv: Dictionary) -> void:
@@ -626,11 +748,22 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 ## For trying one part of a stage on its own.
 ##  Gray Hollow: "field", "yard", "ruins", "court", "spark".
 ##  The Red Kingdom: "trench", "siege", "tower", "front", "after".
+##  The blue world: "landing", "wing", "door".
 func skip_to(beat: String) -> void:
 	# whatever was thrown up comes down where it stands
 	for f: Foe in foes:
 		f.y = stand_y(f.home) if f.state != "dead" else f.y
 		f.vy = 0.0
+	if stage == "blue":
+		# "landing": over the water, at the Antechamber's lantern; "wing": past the second pool
+		var n := ["crossing", "landing", "wing", "door"].find(beat)
+		if n <= 0:
+			return
+		lit = mini(n, lanterns.size() - 1)
+		has_blue = true
+		boat.x = boat.to
+		_to_lantern()
+		return
 	if stage == "home":
 		# "court": near the way she came in; "yard": well along, in the yard, with the climb to
 		# the tower and the village still ahead of her
@@ -809,6 +942,8 @@ func _begin_attack(state: String, weapon: String) -> void:
 	var p := iris
 	p.weapon = weapon
 	p.enter(state)
+	if p.stance == "blue" and weapon == "sword":
+		_freeze_water(p.x + p.facing * float(ICE.reach_x), p.y - 14.0)
 	p.struck = []
 	p.landed_hit = false
 	p.queued = false
@@ -1210,7 +1345,8 @@ func _steer(dir: int) -> void:
 		p.carry = 0.0
 	if dir != 0:
 		p.facing = dir
-	p.vx = dir * (run_speed(p) + p.carry)
+	var want_vx := dir * (run_speed(p) + p.carry)
+	p.vx = lerpf(p.vx, want_vx, ICE_GRIP) if on_ice() else want_vx
 
 
 ## J, free. In the riposte window it is the lunge, whatever else is held. Returns false when J
@@ -1593,6 +1729,8 @@ func _physics() -> void:
 	var grav := GRAVITY
 	var cap := MAX_FALL
 	var over_pit := floor_at(p.x, p.y) == INF
+	var wet := water_at(p.x) if stage == "blue" else {}
+	var sunk: bool = not wet.is_empty() and wet.deep and p.y > float(wet.top)
 	match p.state:
 		"free":
 			pass
@@ -1671,6 +1809,19 @@ func _physics() -> void:
 		p.vx = 0.0
 		p.vy = 0.0
 		grav = 0.0
+	if sunk:
+		# under the surface: she sinks, and nothing she does takes her back up. Whatever she was
+		# doing (a chop, a plunge, a cut) ends in the water.
+		if p.state != "free" and p.state != "hurt" and p.state != "dead" and p.state != "shove":
+			p.enter("free")
+			p.drive = false
+		grav = SINK_GRAVITY
+		cap = SINK_TOP
+		p.vy = minf(p.vy, SINK_TOP)
+		p.jumps = 0
+		p.coyote = 0
+		p.dash_ready = false
+		p.cling = 0
 	p.vy = minf(p.vy + grav, cap)
 	if p.state == "plunge" and p.forced:
 		if p.t < int(PLUNGE.startup):
@@ -1690,7 +1841,8 @@ func _physics() -> void:
 	var before := p.y
 
 	# sideways, stopping at walls: every block on the way is tested, so nothing fast goes through one
-	var nx := p.x + p.vx
+	var wading: bool = not wet.is_empty() and not wet.deep and p.y > float(wet.top)
+	var nx := p.x + p.vx * (WADE if wading else 1.0)
 	p.wall = 0
 	var wall_i := -1
 	var no_hold := false
@@ -2833,6 +2985,7 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			# a blue parry holds the attacker in ice, whatever color its blow was
 			f.frozen = FREEZE_TICKS
 			events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+			_freeze_water((p.x + f.x) * 0.5, p.y - 14.0)
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
@@ -2923,6 +3076,15 @@ func _to_lantern() -> void:
 	p.free = 0
 	led = false
 	p.enter("free")
+	if stage == "blue":
+		# out of the water at the jetty, or the lantern: the ice is gone, and from the jetty the
+		# boat comes back for her
+		ice = {}
+		if lit == 0 and not boat.is_empty():
+			boat.x = boat.from
+			boat.on = false
+			boat.moved = 0.0
+		_set_platforms()
 
 
 ## Back to the last lantern she lit, whole again, with nothing lost: the parries she has counted
@@ -3562,6 +3724,16 @@ func last_beast_down() -> bool:
 	return true
 
 
+## The blue world's way on: past the last of Wing 1, at its far door.
+func _story_blue() -> void:
+	var p := iris
+	if not done and p.x >= exit_x and p.on_ground and p.state == "free":
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "exit"})
+
+
 ## The walk home has one beat: she walks left to the cloth and stops beside it. Nothing else.
 func _story_home() -> void:
 	var p := iris
@@ -3608,6 +3780,8 @@ func step(input: Dictionary = {}) -> void:
 		p.buf_light -= 1
 	if p.buf_heavy > 0 and not waiting:
 		p.buf_heavy -= 1
+	if stage == "blue":
+		_blue_world()
 	_control(input)
 	_physics()
 	_iris_hits()
@@ -3622,5 +3796,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_home()
 	elif stage == "parkour":
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
+	elif stage == "blue":
+		_story_blue()
 	else:
 		_story_red()

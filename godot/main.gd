@@ -28,6 +28,9 @@ const GRAY_EYE := Color("b4b4b4")
 # rim of the darkest blood: never a red on red.
 const RED_MOD := Color(1.0, 0.5, 0.46)    # what a gray picture is multiplied by in the Red Kingdom (the lantern, the hit effects)
 const PALE_RED := Color("ffd9d3")
+const BLUE_MOD := Color(0.46, 0.62, 1.0)   # what a gray picture is multiplied by in the blue world
+const DEEP_BLUE := Color("071226")
+const WATER_BLUE := Color(0.16, 0.36, 0.7, 0.72)
 const INK_RED := Color("1c0306")
 const PRESS_KEYS := {
 	KEY_SPACE: "jump",
@@ -62,7 +65,8 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"cloth", "thud", "swell", "seal", "glance"]
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
-const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""]}
+const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
+	"blue": ["THE DROWNED CATHEDRAL", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -459,13 +463,13 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 ## Only _begin_again() empties it.
 func _begin(stage_name: String, at := "") -> void:
 	stage = stage_name
-	world = "red" if stage == "red" else "gray"
+	world = stage if stage == "red" or stage == "blue" else "gray"
 	# in the Red Kingdom even the pale and the dark are reds: words, hit flashes, rims
 	bone = PALE_RED if world == "red" else Color(String(atlas.colors.bone))
 	ink = INK_RED if world == "red" else Color(String(atlas.colors.ink))
 	game = Sim.new(stage)
 	level = Sim.level(stage)
-	art = atlas[world]
+	art = atlas[world] if atlas.has(world) else atlas.gray  # blue has no pictures of its own yet
 	if at != "":
 		game.skip_to(at)
 	game.has_blue = blue_start
@@ -721,7 +725,7 @@ func _physics_process(_delta: float) -> void:
 	kept.clear()
 	if game.done and end_t > 200 and stage != "home" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home
-		_begin("red" if stage == "gray" else "home")
+		_begin({"gray": "red", "red": "blue"}.get(stage, "home"))
 		return
 	var input := pressed.duplicate()
 	input["left"] = _held(-1)
@@ -819,7 +823,7 @@ func _run_clocks() -> void:
 		blood_reach += 5.0
 	if game.done:
 		end_t += 1
-	wind.volume_db = lerpf(wind.volume_db, -16.0 if wind_want > 0.0 and world == "gray" else -60.0, 0.04)
+	wind.volume_db = lerpf(wind.volume_db, -16.0 if wind_want > 0.0 and world != "red" else -60.0, 0.04)
 	field.volume_db = lerpf(field.volume_db, -15.0 if wind_want > 0.0 and world == "red" else -60.0, 0.04)
 
 
@@ -1211,6 +1215,19 @@ func _react() -> void:
 				_play("tick", 1.4 if e.color != "" else 0.9)
 			"exit":
 				wind_want = 0.0
+			# ---- the blue world
+			"blue_granted":
+				_play("swell", 1.2)
+				said = {"text": "BLUE IS YOURS.  %s" % ("STICK LEFT" if on_pad else "I"), "x": e.pos.x, "y": e.pos.y, "t": 0}
+			"ice":
+				_play("tick", 1.8)
+				_play("glance", 1.5, -6.0)
+			"ice_crack":
+				_play("creak", 1.6, -4.0)
+			"ice_melt":
+				_play("land", 1.4, -8.0)
+			"boat_stall":
+				_play("thud", 0.8, -4.0)
 			# ---- Sable in the village
 			"mate_jump":
 				_play("jump", 0.85 if not e.wall else 1.05, -5.0)
@@ -1505,7 +1522,8 @@ func _redraw() -> void:
 		am.set_shader_parameter("tint", bone)
 		am.set_shader_parameter("flatten", TRAIL_FLAT)
 		am.set_shader_parameter("alpha", t[1])
-		am.set_shader_parameter("amount", 1.0 if SHEEN_ON and stage == "red" else 0.0)
+		am.set_shader_parameter("amount", 1.0 if SHEEN_ON and (stage == "red" or stage == "blue") else 0.0)
+		am.set_shader_parameter("sheen", _sheen())
 	var bm := blood.material as ShaderMaterial
 	bm.set_shader_parameter("px", px)
 	bm.set_shader_parameter("view_origin", xf.origin)
@@ -1514,7 +1532,8 @@ func _redraw() -> void:
 	bm.set_shader_parameter("reach", blood_reach)
 	_lay_shadows()
 	for l: Layer in [actors, hero]:
-		(l.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if SHEEN_ON and stage == "red" else 0.0)
+		(l.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if SHEEN_ON and (stage == "red" or stage == "blue") else 0.0)
+		(l.material as ShaderMaterial).set_shader_parameter("sheen", _sheen())
 	for l: Layer in [back, blood, actors, fading, trail_far, trail_near, hero, flat, front, over]:
 		l.queue_redraw()
 
@@ -1912,20 +1931,102 @@ func _sprite(c: CanvasItem, clip: String, frame: int, at: Vector2, facing: int, 
 		c.draw_texture_rect_region(_texture(file), Rect2(roundf(at.x) - (fw - float(d.ox)), y, -fw, fh), src, mod)
 
 
-func _layer_at(c: CanvasItem, d: Dictionary) -> void:
+func _layer_at(c: CanvasItem, d: Dictionary, tint := Color.WHITE) -> void:
 	var slide := float(d.slide)
-	c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)))
+	c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)), tint)
+
+
+## The blue world, drawn from its level file until its pictures are baked: stone, the deep water in
+## every pit, the shallows over the floor, the ferryman's boat and the one slab of ice.
+## Placeholder shapes: the bake (slice 10) replaces all of this.
+func _paint_blue_stage(c: CanvasItem) -> void:
+	var g := game.ground
+	var stone := Color("1b2c4a")
+	var edge := Color("6f93c9")
+	# the floor, broken by the pools
+	var x := 0.0
+	var cuts: Array = game.pits.duplicate()
+	cuts.append([game.width, game.width])
+	for pit: Array in cuts:
+		var a := _screen(x, g)
+		var b := _screen(float(pit[0]), g)
+		if b.x > a.x:
+			c.draw_rect(Rect2(a.x, a.y, b.x - a.x, VIEW.y), stone)
+			c.draw_rect(Rect2(a.x, a.y, b.x - a.x, 1), edge)
+		x = float(pit[1])
+	for s: Rect2 in game.solids:
+		var o := _screen(s.position.x, s.position.y)
+		c.draw_rect(Rect2(o, s.size), stone)
+		c.draw_rect(Rect2(o, Vector2(s.size.x, 1)), edge)
+	for f: Rect2 in game.base_platforms:
+		var o := _screen(f.position.x, f.position.y)
+		c.draw_rect(Rect2(o, Vector2(f.size.x, 3)), edge)
+	# the water: deep in the pools, a shimmer along every surface
+	for w: Dictionary in game.waters:
+		var a := _screen(float(w.x0), float(w.top))
+		var wid := float(w.x1) - float(w.x0)
+		if w.deep:
+			c.draw_rect(Rect2(a.x, a.y, wid, VIEW.y), DEEP_BLUE)
+		c.draw_rect(Rect2(a.x, a.y, wid, VIEW.y if w.deep else g - float(w.top)), WATER_BLUE)
+		for i in int(wid / 9.0):
+			var sx := a.x + i * 9.0 + fposmod(tick * 0.25 + i * 3.7, 9.0)
+			c.draw_rect(Rect2(roundf(sx), a.y, 3, 1), Color(0.7, 0.85, 1.0, 0.55))
+	# the ferryman's boat, and the ferryman at its stern with his oar
+	if not game.boat.is_empty():
+		var bx := float(game.boat.x)
+		var bw := float(game.boat.w)
+		var o := _screen(bx, g)
+		c.draw_colored_polygon(PackedVector2Array([o, o + Vector2(bw, 0), o + Vector2(bw - 5, 7), o + Vector2(5, 7)]), Color("2a1f1a"))
+		c.draw_rect(Rect2(o.x, o.y, bw, 1), Color("8b7a66"))
+		var fx_ := o.x + 6.0
+		var cloak := Color("0d1424")
+		var rim := Color(0.55, 0.7, 1.0)
+		c.draw_rect(Rect2(fx_ - 3, o.y - 24, 7, 24), cloak)
+		c.draw_circle(Vector2(fx_ + 0.5, o.y - 27), 3.5, cloak)
+		c.draw_rect(Rect2(fx_ - 3, o.y - 30, 1, 30), rim)
+		c.draw_rect(Rect2(fx_ - 2, o.y - 31, 4, 1), rim)
+		var dip := sin(tick / 18.0) * 3.0 if game.boat.on and game.boat.x < game.boat.to else 0.0
+		c.draw_line(Vector2(fx_ + 2, o.y - 18), Vector2(fx_ - 8 + dip, o.y + 9), Color("4a3a2c"), 1.0)
+	# the slab of ice: pale, rimmed, and cracking at the end
+	if not game.ice.is_empty():
+		var w := float(Sim.ICE.w)
+		var o := _screen(float(game.ice.x) - w * 0.5, float(game.ice.y))
+		var left := int(Sim.ICE.life) - int(game.ice.t)
+		var a := 1.0 if left > int(Sim.ICE.crack) else 0.5 + 0.5 * float(left) / float(Sim.ICE.crack)
+		c.draw_rect(Rect2(o.x, o.y, w, 4), Color(0.75, 0.9, 1.0, 0.85 * a))
+		c.draw_rect(Rect2(o.x, o.y, w, 1), Color(1, 1, 1, a))
+		if left <= int(Sim.ICE.crack):
+			for k in 3:
+				var cx := o.x + 6.0 + k * 9.0
+				c.draw_line(Vector2(cx, o.y), Vector2(cx + 3, o.y + 4), Color(0.1, 0.2, 0.4, a), 1.0)
+
+
+## The light that lies on her: red in the Red Kingdom, blue in the blue world.
+func _sheen() -> Color:
+	return Color(0.24, 0.55, 1.0) if stage == "blue" else Color(0.93, 0.27, 0.23)
 
 
 func _paint_back(c: CanvasItem) -> void:
 	var sky: Dictionary = art.sky
+	var tint := BLUE_MOD if world == "blue" else Color.WHITE
 	c.draw_texture(_texture(sky.file),
-		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)))
+		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)), tint)
 	_paint_far_council(c, true)
-	_layer_at(c, art.far)
+	_layer_at(c, art.far, tint * Color(0.7, 0.7, 0.8))
 	_paint_far_banner(c)
 	_paint_far_council(c, false)
-	_layer_at(c, art.mid)
+	_layer_at(c, art.mid, tint * Color(0.8, 0.8, 0.9))
+	if world == "blue":
+		_paint_blue_stage(c)
+		for i in game.lanterns.size():
+			# a post for each lantern; the ones she has lit burn
+			var at := _screen(float(game.lanterns[i]) + 5.0, float(game.lantern_y[i]))
+			c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), Color("0b1220"))
+			c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color("0b1220"))
+			if i <= game.lit:
+				c.draw_texture(_texture(atlas.lantern.file), at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
+				c.draw_rect(Rect2(at.x - 2, at.y - 27, 4, 4), Color(0.7, 0.85, 1.0))
+		return
 	if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
 		# once the red is back, the middle distance is stained too, coming in as the old blood spreads
 		var d: Dictionary = art.mid_old
@@ -2394,7 +2495,7 @@ func _paint_flat(c: CanvasItem) -> void:
 ## What stands in front of her: dark stones and grass along the bottom edge, sliding by faster
 ## than the ground she walks on, and in Gray Hollow a few pale motes adrift close to the eye.
 func _paint_front(c: CanvasItem) -> void:
-	if art.has("fore"):
+	if art.has("fore") and world != "blue":
 		var d: Dictionary = art.fore
 		var slide := float(d.slide)
 		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), float(d.top) - roundf(eye_cam.y * slide)))
@@ -2410,7 +2511,7 @@ func _paint_front(c: CanvasItem) -> void:
 
 func _paint_over(c: CanvasItem) -> void:
 	for f: Dictionary in fx:
-		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else Color.WHITE)
+		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else (BLUE_MOD if world == "blue" else Color.WHITE))
 	_paint_motes(c)
 	_paint_lash(c)
 	_paint_glints(c)
@@ -2427,6 +2528,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_end_gray(c)
 	elif stage == "red":
 		_paint_end_red(c)
+	elif stage == "blue":
+		_paint_end_blue(c)
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
@@ -2772,6 +2875,15 @@ func _paint_end_red(c: CanvasItem) -> void:
 	_paint_eye(c)
 	if end_t > 250:
 		_words(c, "THE RED KINGDOM", 58, bone, 2, clampf((end_t - 250) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
+		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
+
+
+func _paint_end_blue(c: CanvasItem) -> void:
+	if end_t > 60:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.0, 0.01, 0.03, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
+	if end_t > 250:
+		var a := clampf((end_t - 250) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0)
+		_words(c, "THE DROWNED CATHEDRAL", 58, BLUE, 2, a)
 		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
 
 
