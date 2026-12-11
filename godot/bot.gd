@@ -6,7 +6,8 @@ extends RefCounted
 
 const Sim := preload("res://sim.gd")
 
-const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0}
+const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
+	"hookman": 120.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -75,7 +76,7 @@ func decide(g: Sim) -> Dictionary:
 		_fight_bearer(g, foe, out)
 	elif foe.kind == "husk":
 		_fight_husk(g, foe, out)
-	elif foe.kind == "pike" or foe.kind == "bulwark":
+	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"]:
 		_fight_guarded(g, foe, out)
 	else:
 		_fight(g, foe, out)
@@ -97,13 +98,19 @@ func _bolt_eta(g: Sim) -> float:
 func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 	var p := g.iris
 	var s := f.spec
-	if absf(f.y - p.y) > 34.0:
+	if absf(f.y - p.y) > 34.0 and f.kind != "hookman":
 		return 999.0
 	var dist := absf(f.x - p.x)
 	match f.kind:
 		"beast":
 			return _beast_eta(g, f)
-		"pike", "bulwark":
+		"hookman":
+			# it throws from its ledge, above her: whatever the height, if it has a line to her
+			if g._hook_line(f):
+				var eta := _eta(f)
+				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
+			return 999.0
+		"pike", "bulwark", "warden", "lieutenant", "scrambler":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
@@ -147,6 +154,8 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue
 		if f.kind == "sable" and g.training != "on" and g.training != "quiet":
 			continue
+		if f.kind == "dropper" and f.state in ["hang", "drop_tell", "fall", "crush"]:
+			continue  # walk on: out from under it is the answer
 		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
