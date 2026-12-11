@@ -30,6 +30,11 @@ const RED_MOD := Color(1.0, 0.5, 0.46)    # what a gray picture is multiplied by
 const PALE_RED := Color("ffd9d3")
 const INK_RED := Color("1c0306")
 const TouchScript := preload("res://touch.gd")
+# Kneeling where Sable was taken she first looks about her, frantic, before the weeping begins: this
+# many ticks of the weeping's 240 (the view's alone; the rules' SOB timing is untouched), turning to
+# look the other way every SOB_TURN ticks, and holding the last look a little before she breaks.
+const SOB_LOOK := 108
+const SOB_TURN := 22
 const PRESS_KEYS := {
 	KEY_SPACE: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge", KEY_SEMICOLON: "dodge",
@@ -1415,9 +1420,9 @@ func _follow() -> void:
 		land_t -= 1
 	if dash_settle_t < DASH_SETTLE_FRAMES:
 		dash_settle_t += 1
-	if p.state == "sob" and p.t >= int(Sim.SOB.down) and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
+	if p.state == "sob" and p.t >= int(Sim.SOB.down) + SOB_LOOK and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
 		# a breath caught at each shudder of the weeping, barely there (iris0_sobbing's beats)
-		var beat := (p.t - int(Sim.SOB.down)) % 120
+		var beat := (p.t - int(Sim.SOB.down) - SOB_LOOK) % 120
 		if beat == 0 or beat == 14 or beat == 52 or beat == 66:
 			_play("dodge", 0.42, -21.0)
 	if mate_land > 0:
@@ -1607,8 +1612,11 @@ func _iris_pose() -> Array:
 			var held := down + int(s.weep)
 			if p.t < down:
 				return ["iris0_sob", p.t]
+			if p.t < down + SOB_LOOK:
+				# not yet believing it: head up, snapping from side to side looking for him
+				return ["iris0_search", (p.t - down) % int(atlas.clips["iris0_search"].n)]
 			if p.t < held:
-				return ["iris0_sobbing", (p.t - down) % int(atlas.clips["iris0_sobbing"].n)]
+				return ["iris0_sobbing", (p.t - down - SOB_LOOK) % int(atlas.clips["iris0_sobbing"].n)]
 			if p.t < held + int(s.still):
 				return ["iris0_sob", down - 1]
 			return ["iris0_sob", maxi(0, down - 1 - (p.t - held - int(s.still)) * down / int(s.rise))]
@@ -2171,6 +2179,16 @@ func _paint_blood(c: CanvasItem) -> void:
 		c.draw_texture(_texture(art.blood.file), _screen(0.0, float(art.blood.top)))
 
 
+## The way she is drawn facing: as the rules have it, but while she looks about for Sable (before
+## the weeping) she turns to look the other way every SOB_TURN ticks, starting toward where he was.
+func _drawn_facing() -> int:
+	var p := game.iris
+	var d := int(Sim.SOB.down)
+	if p.state == "sob" and p.t >= d and p.t < d + SOB_LOOK - SOB_TURN / 2:
+		return p.facing if ((p.t - d) / SOB_TURN) % 2 == 0 else -p.facing
+	return p.facing
+
+
 ## What casts a shadow: [clip, frame, x, floor y, facing].
 func _casters() -> Array:
 	var out := []
@@ -2197,7 +2215,7 @@ func _casters() -> Array:
 		var floor_y := game.floor_at(p.x, p.y)
 		if floor_y < INF and floor_y - p.y < 70.0:
 			var pose := _iris_pose()
-			out.append([pose[0], pose[1], p.x, floor_y, p.facing])
+			out.append([pose[0], pose[1], p.x, floor_y, _drawn_facing()])
 	return out
 
 
@@ -2337,7 +2355,7 @@ func _paint_hero(c: CanvasItem) -> void:
 	if white_t == 0 and not blink:
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
-		_figure(c, pose, p.x, p.y + _lift(pose), p.facing)
+		_figure(c, pose, p.x, p.y + _lift(pose), _drawn_facing())
 		if dash_settle_t < DASH_SETTLE_FRAMES:
 			# her last dash picture, held over what follows it and fading out: the sword's reach
 			# changes under a dissolve instead of in one jump cut
@@ -2396,7 +2414,7 @@ func _paint_flat(c: CanvasItem) -> void:
 		var p := game.iris
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
-		_sprite(c, pose[0], pose[1], _screen(p.x, p.y + _lift(pose)), p.facing)
+		_sprite(c, pose[0], pose[1], _screen(p.x, p.y + _lift(pose)), _drawn_facing())
 
 
 ## What stands in front of her: dark stones and grass along the bottom edge, sliding by faster
