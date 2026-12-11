@@ -1,12 +1,12 @@
 extends SceneTree
-## Checks for the orange world (the Amber Hearth): the mixed stance's plumbing and, as the slices
+## Checks for the orange world (the Amber Hearth): the stage's plumbing and, as the slices
 ## land, the flame system, the machines and the foes. Kept apart from test_sim.gd so it merges
 ## cleanly beside the other worlds' checks.
 ## Run: godot --headless --path godot -s tests/test_orange.gd
 
 const Sim := preload("res://sim.gd")
 const Flame := preload("res://flame.gd")
-const Machines := preload("res://machines.gd")
+const Machines := preload("res://hearth_machines.gd")
 const Bot := preload("res://bot.gd")
 
 var g: Sim
@@ -30,72 +30,41 @@ func run(held: Dictionary, n := 1) -> Array:
 
 
 ## Presses `first`, waits `gap` frames, presses `second`, then lets her settle.
-func chord(first: String, second: String, gap: int) -> Array:
-	var seen := run({first: true})
-	seen += run({}, gap - 1)
-	seen += run({second: true})
-	seen += run({}, 2)
-	return seen
-
-
 func fresh(orange := true) -> void:
 	g = Sim.new("orange")
-	g.has_orange = orange
+	if orange:
+		g.grant("orange")   # the Hearthwarden's gift
 	run({}, 3)
 
 
 func _init() -> void:
-	# ---- slice 0: plumbing
+	# ---- slice 0: plumbing (the stance itself is the shared color input: docs/colors.md, test_colors.gd)
 	fresh()
 	check("the Amber Hearth loads: a 5,160 px road with a lantern at the head of each station",
 		g.width == 5160.0 and g.lanterns.size() == 8 and g.lanterns[7] == 4200)
-	check("she begins in white and gray: no stance, and she can raise the shield", g.iris.stance == "" and g.can_parry())
+	check("she begins in white and gray: no stance, and red and yellow, the way in, are hers",
+		g.iris.stance == "" and g.route_open("orange"))
 
-	chord("red", "yellow", 3)
-	check("U then P three frames apart puts orange on", g.iris.stance == "orange")
-	fresh()
-	chord("yellow", "red", 5)
-	check("P then U five frames apart puts orange on (either order)", g.iris.stance == "orange")
-	fresh()
-	g.step({"red": true, "yellow": true})
-	check("U and P on the same frame put orange on", g.iris.stance == "orange")
-	fresh()
-	chord("red", "yellow", 7)
-	check("... but seven frames apart is no chord: red stays on", g.iris.stance == "red")
-	fresh()
-	chord("red", "yellow", 6)
-	check("six frames apart is the last that counts", g.iris.stance == "orange")
-
-	fresh()
-	var seen := chord("red", "yellow", 2)
-	chord("red", "yellow", 2)
-	check("the chord again takes orange off: back to gray", g.iris.stance == "" and seen.has("stance"))
-	fresh()
-	run({"red": true}, 1)
-	run({}, 20)
-	check("... and U alone, with orange not on, still wears pure red", g.iris.stance == "red")
-	chord("red", "yellow", 2)
-	check("from red, the chord is orange", g.iris.stance == "orange")
-	run({}, 20)
-	run({"red": true}, 1)
-	check("U alone while in orange goes to pure red", g.iris.stance == "red")
+	run({"color": "orange"})
+	check("asking for orange puts it on", g.iris.stance == "orange")
+	run({"color": ""})
+	check("... and gray takes it off", g.iris.stance == "")
 
 	fresh(false)
-	seen = chord("red", "yellow", 2)
-	check("until the Hearthwarden has fallen the chord is locked: a cue, no orange", seen.has("locked") and g.iris.stance != "orange")
-	check("... and she keeps the pure red the first key put on", g.iris.stance == "red")
+	var seen := run({"color": "orange"})
+	check("until the Hearthwarden has fallen orange is locked: a cue, no orange", seen.has("locked") and g.iris.stance != "orange")
 
 	# no parry in a mix
 	fresh()
-	chord("red", "yellow", 2)
+	run({"color": "orange"})
 	run({}, 20)
-	run({"parry": true, "parry_held": true}, 1)
-	run({"parry_held": true}, 20)
-	check("in orange the shield does nothing: no parry, no guard", g.iris.state != "parry" and g.iris.state != "guard" and not g.can_parry())
-	chord("red", "yellow", 2)
+	seen = run({"parry": true, "parry_held": true}, 1)
+	seen += run({"parry_held": true}, 20)
+	check("in orange the shield does nothing: no parry, no guard", g.iris.state != "parry" and g.iris.state != "guard" and seen.has("no_parry"))
+	run({"color": ""})
 	run({}, 20)
 	run({"parry": true}, 1)
-	check("back in gray the shield comes up again", g.iris.state == "parry" and g.can_parry())
+	check("back in gray the shield comes up again", g.iris.state == "parry")
 
 	# the bot walks the empty road end to end, lighting every lantern, without a fall or a death
 	var gb := Sim.new("orange")
@@ -318,7 +287,7 @@ func _machine_tests() -> void:
 
 	# tinder: only burns, and stays burned
 	check("a tinder wall stands until it is lit", not g2.blocks[2].open)
-	g2.machines.ignite("t")
+	g2.hearth.ignite("t")
 	for i in 89:
 		g2.step({})
 	check("it burns for 90 frames ...", not g2.blocks[2].open)
@@ -333,11 +302,11 @@ func _machine_tests() -> void:
 	g3.iris.x = 505.0
 	g3.iris.y = g3.ground
 	var phases := {}
-	var h0: Machines.Heat = g3.machines.heats[0]
-	var h1: Machines.Heat = g3.machines.heats[1]
+	var h0: Machines.Heat = g3.hearth.heats[0]
+	var h1: Machines.Heat = g3.hearth.heats[1]
 	for i in 200:
-		g3.machines.step(func(_id: String) -> bool: return false, func(_i: int) -> bool: return false)
-		phases[g3.machines.clock] = [g3.machines.heat_phase(h0), g3.machines.heat_phase(h1)]
+		g3.hearth.step(func(_id: String) -> bool: return false, func(_i: int) -> bool: return false)
+		phases[g3.hearth.clock] = [g3.hearth.heat_phase(h0), g3.hearth.heat_phase(h1)]
 	check("a grate is dark for 120 frames, glows for 40, flares for 20",
 		phases[119][0] == "dark" and phases[120][0] == "glow" and phases[159][0] == "glow" and phases[160][0] == "flare" and phases[179][0] == "flare" and phases[180][0] == "dark")
 	check("its neighbor, 60 frames behind, flares on its own beat (the flare travels as a wave)",
