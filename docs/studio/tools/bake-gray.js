@@ -283,7 +283,7 @@ if(want("fx")){
 /* ---------- the backdrop, in layers that slide at different speeds ---------- */
 /* The picked palette is hard black and white, so depth is carried by haze: the farther a layer,
    the more it fades toward the moonlit mist, and the play layer in front stays ink black. */
-const VIEW_W=320,VIEW_H=180,TRAVEL=level.width-VIEW_W;
+const VIEW_W=384,VIEW_H=180,TRAVEL=level.width-VIEW_W;
 function saveLayer(name,fb,slide){repaint(fb.d,fb.w,colors);writePNG(name+".png",fb.w,fb.h,fb.d);stage[name]={file:name+".png",w:fb.w,h:fb.h,slide}}
 const G=level.ground;
 /* The village grew on 2026-12-09 (Sable's rooftop race, 410 px, and the lake at its left, 100 px):

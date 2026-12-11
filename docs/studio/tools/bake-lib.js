@@ -18,6 +18,13 @@ module.exports=function(){
   Object.assign(state.sel,build.sel);Object.assign(state.tune,build.tune);
   state.stance=0;state.stripes=0;
   const sel=state.sel;
+  /* Iris is drawn larger than the studio's 44 px (build.json "irisScale"), and Sable with her so that she stays
+     the taller; the husks, beasts and bosses keep the sizes they have */
+  if(build.irisScale){
+    S.pick(sel,"real").tall=build.irisScale;
+    /* Sable's look names her height outright, so she is scaled the same way */
+    const sableLook0=S.sableLook;S.sableLook=look=>{const l=sableLook0(look);l.real.tall*=build.irisScale;return l};
+  }
   /* room for the tallest figure with the longest thing raised over its head, and more ahead of it
      than behind: after its sweep the bearer's cloth lies out 149 px in front of its feet */
   Object.assign(SPAN,{ox:130,oy:176,w:320,h:188});
