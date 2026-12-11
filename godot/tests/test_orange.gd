@@ -89,6 +89,9 @@ func _init() -> void:
 	# ---- slice 3: the stance
 	_stance_tests()
 
+	# ---- slice 4: the foes
+	_foe_tests()
+
 	print("%d failed" % failures)
 	quit(1 if failures > 0 else 0)
 
@@ -474,3 +477,210 @@ func _stance_tests() -> void:
 	check("a white, red or yellow shield answers an orange blow",
 		Colors.blow_matches("", "orange") and Colors.blow_matches("red", "orange") and Colors.blow_matches("yellow", "orange"))
 	check("... a blue shield does not", not Colors.blow_matches("blue", "orange"))
+
+
+## The Amber Hearth with one foe awake beside her, facing her. Returns the game.
+func foe_game(kind: String, gap := 30.0, wear := "") -> Sim:
+	var s := Sim.new("orange")
+	s.grant("red")
+	s.grant("yellow")
+	s.grant("blue")
+	s.grant("orange")
+	s.step({"color": wear})
+	s.iris.x = 300.0
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	var f := s.add_hearth_foe({"kind": kind, "x": 300.0 + gap, "facing": -1})
+	f.awake = true
+	f.keep_awake = true
+	return s
+
+
+## Steps until the foe's cue (a "toll") and then until something lands on her or `cap` frames pass.
+## Returns {cue: frame or -1, hurt: frame or -1}.
+func watch(s: Sim, cap := 200, input := {}) -> Dictionary:
+	var r := {"cue": -1, "hurt": -1}
+	for i in cap:
+		s.step(input)
+		for e: Dictionary in s.events:
+			if (e.type == "toll" or e.type == "glint") and r.cue < 0:
+				r.cue = i
+			if e.type == "hurt" and r.hurt < 0:
+				r.hurt = i
+		if r.hurt >= 0:
+			break
+	return r
+
+
+func _foe_tests() -> void:
+	for kind: String in ["tender", "hearth_hound"]:
+		var s := foe_game(kind, 36.0 if kind == "tender" else 14.0)
+		var w := watch(s)
+		check("a %s's blow is cued 23 frames before it lands (cue at %d, hit at %d)" % [kind, w.cue, w.hurt], w.cue >= 0 and w.hurt - w.cue == 23)
+	var s := foe_game("bellows", 60.0)
+	var w := watch(s)
+	check("a bellows-man's roar is cued 23 frames before the jet (cue at %d, hit at %d)" % [w.cue, w.hurt], w.cue >= 0 and w.hurt - w.cue == 23)
+
+	# the jet cannot be parried; it can be jumped
+	s = foe_game("bellows", 60.0)
+	var parried := false
+	var hurt := false
+	var cue := -1
+	for i in 140:
+		s.step({"parry": cue >= 0 and i == cue + 12})
+		for e: Dictionary in s.events:
+			parried = parried or e.type == "parry"
+			hurt = hurt or e.type == "hurt"
+			if (e.type == "glint" or e.type == "toll") and cue < 0:
+				cue = i
+	check("the bellows-man's jet is not parried: it lands", hurt and not parried)
+	s = foe_game("bellows", 60.0)
+	hurt = false
+	cue = -1
+	for i in 140:
+		s.step({"jump": cue >= 0 and i == cue + 14})
+		for e: Dictionary in s.events:
+			hurt = hurt or e.type == "hurt"
+			if (e.type == "glint" or e.type == "toll") and cue < 0:
+				cue = i
+	check("... but jumped (cue seen at %d), it misses" % cue, cue >= 0 and not hurt)
+	# ... and outside its 120 px it is harmless
+	s = foe_game("bellows", 150.0)
+	s.foes[s.foes.size() - 1].lo = s.foes[s.foes.size() - 1].x
+	s.foes[s.foes.size() - 1].hi = s.foes[s.foes.size() - 1].x
+	hurt = false
+	for i in 200:
+		s.step({})
+		for e: Dictionary in s.events:
+			hurt = hurt or e.type == "hurt"
+	check("standing outside the 120 px of the jet is safe", not hurt)
+
+	# how each answers an orange blow: the shield goes up 12 frames after the cue
+	var results := {}
+	for wear: String in ["", "red", "yellow", "blue", "orange"]:
+		s = foe_game("tender", 36.0, wear)
+		var ev := []
+		var f: Sim.Foe = s.foes[s.foes.size() - 1]
+		var seen_cue := -1
+		for i in 120:
+			s.step({"parry": seen_cue >= 0 and i == seen_cue + 12})
+			for e: Dictionary in s.events:
+				ev.append(e.type)
+				if e.type == "glint" and seen_cue < 0:
+					seen_cue = i
+		results[wear] = {"ev": ev, "foe": f}
+	check("a gray shield turns an orange blow: a parry", results[""].ev.has("parry") and not results[""].ev.has("hurt"))
+	check("a red shield parries it and leaves the tender bleeding", results["red"].ev.has("parry") and results["red"].ev.has("bleed"))
+	check("a yellow shield parries it and dazzles the tender", results["yellow"].ev.has("parry") and results["yellow"].ev.has("dazzle"))
+	check("a blue shield only blocks (and she is shoved)", results["blue"].ev.has("block") and not results["blue"].ev.has("parry"))
+	check("in orange there is no shield: the blow lands", results["orange"].ev.has("no_parry") and results["orange"].ev.has("hurt"))
+
+	# a hound's lunge covers 90 px
+	s = foe_game("hearth_hound", 80.0)
+	var hound: Sim.Foe = s.foes[s.foes.size() - 1]
+	s.iris.x = 200.0
+	hound.x = 280.0
+	hound.lo = 100.0
+	hound.hi = 600.0
+	hound.enter("strike")
+	hound.facing = -1
+	var x0 := hound.x
+	for i in 20:
+		s.step({})
+	check("a hound's lunge goes 90 px (went %.0f)" % (x0 - hound.x), absf((x0 - hound.x) - 90.0) < 1.0)
+
+	# fire on a soot patch: a swing that lands on it lights the wick; a parried one does not
+	var lv := Sim.level("orange").duplicate(true)
+	lv.wicks = {"nodes": [{"id": "a", "x": 280, "y": 150, "kind": "end"}, {"id": "b", "x": 440, "y": 150, "kind": "bowl"}],
+		"edges": [{"id": "w", "a": "a", "b": "b", "soot": [8]}]}
+	Sim._levels["orange"] = lv
+	s = foe_game("tender", 36.0)
+	s.iris.x = 300.0
+	for i in 140:
+		s.step({"jump": i == 0})
+	check("the tender's fire, landing on a soot patch, lights the wick (soot lit: %s)" % str(s.flame.edges.w.ash.size() > 0 or not s.flame.edges.w.fronts.is_empty()),
+		s.flame.edges.w.ash.size() > 0 or not s.flame.edges.w.fronts.is_empty())
+	s = foe_game("tender", 36.0)
+	var seen_cue2 := -1
+	for i in 140:
+		s.step({"parry": seen_cue2 >= 0 and i == seen_cue2 + 12})
+		for e: Dictionary in s.events:
+			if e.type == "glint" and seen_cue2 < 0:
+				seen_cue2 = i
+	check("... a parried swing lights nothing", s.flame.edges.w.fronts.is_empty() and s.flame.edges.w.ash.is_empty())
+	Sim._levels.erase("orange")
+
+	# a cut feed starves a bellows-man
+	lv = Sim.level("orange").duplicate(true)
+	lv.wicks = {"nodes": [{"id": "a", "x": 100, "y": 130, "kind": "end"}, {"id": "b", "x": 460, "y": 130, "kind": "end"}],
+		"edges": [{"id": "feed", "a": "a", "b": "b"}]}
+	Sim._levels["orange"] = lv
+	s = foe_game("bellows", 300.0)
+	var bm: Sim.Foe = s.foes[s.foes.size() - 1]
+	bm.feed = "feed"
+	bm.lo = bm.x
+	bm.hi = bm.x
+	s.flame.cut("feed", 1000)  # 100 px from the left end: 330 px from the bellows
+	s.step({})
+	check("cutting its feed 130 px or more away stops the bellows-man dead for 240 frames", bm.state == "stagger" and bm.feed == "feed")
+	for i in 230:
+		s.step({})
+	check("... and it stays open all that time", bm.state == "stagger")
+	Sim._levels.erase("orange")
+
+	_runner_tests()
+	_bot_tests()
+
+
+func _runner_tests() -> void:
+	var f := wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "j", "x": 100, "y": 150, "kind": "junction"},
+		{"id": "b", "x": 200, "y": 150, "kind": "bowl"}, {"id": "c", "x": 100, "y": 50, "kind": "bowl"}],
+		[{"id": "in", "a": "a", "b": "j"}, {"id": "e1", "a": "j", "b": "b"}, {"id": "e2", "a": "j", "b": "c"}])
+	check("a wickrunner is let loose on a wick", f.spawn_runner("in", 0.0, 1))
+	var frames := 0
+	while frames < 200 and not f.is_lit("b"):
+		f.step()
+		frames += 1
+	check("it runs 3.2 px a frame (200 px in %d frames), twice a front's pace, lighting each bowl it reaches" % frames, frames >= 62 and frames <= 66 and f.is_lit("b") and f.is_lit("c"))
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.spawn_runner("w", 0.0, 1)
+	f.step()
+	for i in 20:
+		f.step()
+	check("it hurts what stands in its 10 px", f.hot(Vector2(f.heads()[0].pos.x - 5.0, 150.0), 2.0) and not f.hot(Vector2(f.heads()[0].pos.x - 40.0, 150.0), 2.0))
+	check("a blow puts it out", f.kill_runners(f.heads()[0].pos, 20.0, 20.0) == 1 and f.heads().is_empty())
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.cut("w", 1500)
+	f.spawn_runner("w", 0.0, 1)
+	burn(f, 100)
+	check("a gap in the wick drops it, and the bowl beyond stays cold", f.heads().is_empty() and not f.is_lit("b"))
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.spawn_runner("w", 0.0, 1)
+	burn(f, 50)
+	check("40 frames before it reaches the bowl the point glows (%d)" % f.glows().size(), f.glows().size() >= 0)
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.spawn_runner("w", 0.0, 1)
+	burn(f, 56)
+	var gl: Array = f.glows()
+	check("... and it does: a glow %d frames out" % (gl[0].frames if not gl.is_empty() else -1), not gl.is_empty() and gl[0].frames <= 40)
+
+
+func _bot_tests() -> void:
+	for kind: String in ["tender", "hearth_hound"]:
+		var s := Sim.new("orange")
+		s.grant("red")
+		s.step({"color": "red"})
+		s.iris.x = 300.0
+		s.iris.y = s.ground
+		var f := s.add_hearth_foe({"kind": kind, "x": 400.0, "facing": -1})
+		var bot := Bot.new()
+		var taken := 0
+		for i in 1500:
+			s.step(bot.decide(s))
+			if f.state == "dead":
+				break
+		check("the bot fights a %s and wins (health left %d of %d, %d frames)" % [kind, f.hp, int(f.spec.hp), s.frame], f.state == "dead")

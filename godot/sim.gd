@@ -293,6 +293,22 @@ const FOES := {
 	"acolyte": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 40.0,
 		"range": 32.0, "rest": 20, "hp": 8, "damage": 1, "sight": 130.0, "hit_stun": 14, "tall": 40.0, "die": 40,
 		"cue": 21, "lands": 2, "poise": 70, "color": "yellow"},
+	# The Amber Hearth's foes (design doc section 7); every parryable blow is orange, so white, red or
+	# yellow answers it. `fire` says where its fire lands when the blow ends unparried (it lights a
+	# soot patch there): "end" at the tip of the swing, "here" where it stands, "jet" along the whole jet.
+	# The tender: a keeper with a brazier on a chain; the swing ends in a small fire on the floor.
+	"tender": {"speed": 0.6, "windup": 40, "active": 6, "recovery": 40, "stagger": 50, "reach": 48.0,
+		"range": 40.0, "rest": 20, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 40.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "color": "orange", "fire": "end"},
+	# the hearth hound (not the Gray Hollow one): a hearth dog gone to ember. It drops low, then lunges 90 px at 4.5 px a frame and flares where it lands.
+	"hearth_hound": {"speed": 1.0, "windup": 40, "active": 20, "recovery": 50, "stagger": 60, "reach": 16.0,
+		"range": 80.0, "rest": 20, "hp": 6, "damage": 1, "sight": 150.0, "hit_stun": 10, "tall": 22.0, "girth": 6.0, "die": 30,
+		"cue": 21, "lands": 2, "poise": 50, "color": "orange", "fire": "here", "lunge": 4.5},
+	# the bellows-man: the bellows swell, then a roar and a jet 120 px along the floor. The jet cannot be
+	# parried: jump it or stand outside it. Fed by a wick: cut the feed and it gutters (stagger) 240 frames.
+	"bellows": {"speed": 0.4, "windup": 46, "active": 24, "recovery": 60, "stagger": 240, "reach": 120.0,
+		"range": 100.0, "rest": 30, "hp": 18, "damage": 1, "sight": 160.0, "hit_stun": 8, "tall": 52.0, "die": 50,
+		"cue": 22, "lands": 0, "poise": 90, "jet": true, "fire": "jet"},
 	# the cog: a clockwork wright that stays kneeling until the light wakes it (its socket). Its jet of steam
 	# is the cue, 20 + 3 frames before the hammer lands; the blow costs two hits and has no color; its
 	# front plates glance blows like the bell does.
@@ -521,6 +537,8 @@ class Foe extends Actor:
 	var bleed_t := 0
 	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
 	var frozen := 0           # frames it is still held in ice by a blue parry
+	var feed := ""            # the Amber Hearth: the wick that feeds it (cut, it gutters)
+	var fed_cut := false
 	var ember := 0            # ticks of burning it still has to take (orange)
 	var ember_t := 0
 	var dazzle := 0           # frames it is still blind from a yellow parry (counted once its stagger is over)
@@ -1236,6 +1254,8 @@ func _ring_bells() -> void:
 ## worn through the shared color input (docs/colors.md): a mix, so offensive, and no parry.
 func _setup_orange(lv: Dictionary) -> void:
 	flame = Flame.new(lv.get("wicks", {}))
+	for d: Dictionary in lv.get("foes", []):
+		add_hearth_foe(d)
 	hearth = HearthMachines.new(lv.get("machines", []))
 	_sync_hearth(hearth.all_solids())
 	has_axe = true
@@ -1247,12 +1267,27 @@ func _setup_orange(lv: Dictionary) -> void:
 	keeper.enter("gone")
 
 
+## A foe of the Amber Hearth from a level entry {kind, x, facing?, feed?, roam?}.
+func add_hearth_foe(d: Dictionary) -> Foe:
+	var kind := String(d.kind)
+	var roam := 200.0 if kind == "hearth_hound" else (60.0 if kind == "bellows" else 80.0)
+	var f := _add_foe(kind, float(d.x), float(d.get("roam", roam)))
+	f.facing = int(d.get("facing", -1))
+	f.feed = String(d.get("feed", ""))
+	return f
+
+
 ## The Amber Hearth's own rules, a frame at a time. (So far: the flame. Slices add the machines,
 ## the foes and the boss here.)
 func _story_orange() -> void:
 	flame.step()
 	for e: Dictionary in flame.events:
 		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
+	_feed_foes()
+	if iris.state != "dead" and phase() == "active" and not attack_spec().is_empty():
+		# her blade puts a wickrunner out
+		var reach := float(attack_spec().reach)
+		flame.kill_runners(Vector2(iris.x + iris.facing * reach * 0.5, iris.y - 6.0), reach * 0.6 + 4.0, 24.0)
 	var changed := hearth.step(func(id: String) -> bool: return flame.nodes.has(id) and flame.is_lit(id), _hearth_someone_in)
 	for e: Dictionary in hearth.events:
 		events.append(e)
@@ -1349,6 +1384,20 @@ func _orange_tick() -> void:
 			if g != f and g.ember <= 0 and g.state != "dead" and g.state != "gone" and int(g.spec.hp) > 0 \
 					and not g.spec.get("fireproof", false) and absf(g.x - f.x) <= EMBER_SPREAD and absf(g.y - f.y) < 30.0:
 				_set_ember(g)
+
+
+## A bellows-man fed by a wick gutters when the wick is cut 130 px or more from it.
+func _feed_foes() -> void:
+	for f: Foe in foes:
+		if f.feed == "" or f.fed_cut or f.state == "dead" or not flame.edges.has(f.feed):
+			continue
+		var e: Flame.Edge = flame.edges[f.feed]
+		for g: Array in e.gaps:
+			if e.pos_at(int(g[0])).distance_to(Vector2(f.x, f.y)) >= 130.0:
+				f.fed_cut = true
+				f.enter("stagger")
+				f.hit_done = true
+				events.append({"type": "gutter", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 
 
 ## Stands or lowers the walls of the gates and tinder whose state changed.
@@ -3656,9 +3705,16 @@ func _think_melee(f: Foe) -> void:
 				f.hit_done = false
 				f.echo = true
 		"strike":
-			if not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach):
+			if s.has("lunge"):
+				f.x = clampf(f.x + f.facing * float(s.lunge), f.lo, f.hi)  # the hound's lunge: 90 px in all
+				f.moving = true
+			if s.get("jet", false):
+				if not f.hit_done and f.t >= int(s.get("lands", 0)):
+					_jet_hits(f)
+			elif not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach):
 				_resolve_strike(f, false, float(s.get("push", 3.4)))
 			if f.state == "strike" and f.t >= s.active:
+				_foe_fire(f)
 				if f.second:
 					f.second = false
 					f.tolled = false
@@ -3687,6 +3743,39 @@ func _think_melee(f: Foe) -> void:
 			elif f.t >= int(s.guard):
 				f.enter("approach")
 				f.t = waited
+
+
+## The bellows-man's jet: along the floor, 120 px, and never parried. It misses her in the air and
+## outside its reach; a dodge or a hit just taken lets it through.
+func _jet_hits(f: Foe) -> void:
+	var p := iris
+	var ahead := (p.x - f.x) * f.facing
+	if ahead < -8.0 or ahead > float(f.spec.reach) or p.y < f.y - 16.0:
+		return
+	if p.state == "dead" or _dodging() or p.safe > 0:
+		return
+	f.hit_done = true
+	_hurt(int(f.spec.damage), f.facing * 3.0, Vector2(p.x, p.y - 22.0), f.kind)
+
+
+## A foe of the Amber Hearth whose blow has ended without being turned aside leaves a fire on the
+## floor (40 frames) where it fell; on a soot patch it lights the wick. A parried blow never gets here.
+func _foe_fire(f: Foe) -> void:
+	var how := String(f.spec.get("fire", ""))
+	if how == "" or flame == null:
+		return
+	var xs := []
+	match how:
+		"end":
+			xs = [f.x + f.facing * float(f.spec.reach)]
+		"here":
+			xs = [f.x]
+		"jet":
+			for k in range(0, int(f.spec.reach) + 1, 8):
+				xs.append(f.x + f.facing * float(k))
+	events.append({"type": "foe_fire", "x": float(xs[0]), "y": f.y, "foe": f.kind, "frames": 40})
+	for x: float in xs:
+		flame.light_soot(Vector2(x, f.y), 14.0)
 
 
 ## A foe that was parried between the two blows of a pair still owes the second: its stagger is
@@ -4852,6 +4941,7 @@ func _respawn() -> void:
 		f.vy = 0.0
 		f.drift = 0
 		f.awake = f.keep_awake
+		f.fed_cut = false
 		f.second = false
 		f.echo = false
 		f.bleed = 0
