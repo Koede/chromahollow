@@ -674,7 +674,7 @@ func skip_to(beat: String) -> void:
 			spark_live = true
 			iris.x = lv.arena[1] - 30.0
 	else:
-		var m := {"trench": 2, "siege": 3, "tower": 5, "front": 6, "after": 7}
+		var m: Dictionary = level(stage).get("beats", {"trench": 2, "siege": 3, "tower": 5, "front": 6, "after": 7})
 		if not m.has(beat):
 			return
 		lit = int(m[beat])
