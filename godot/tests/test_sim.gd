@@ -2608,7 +2608,9 @@ func mash() -> void:
 	var broken := ""
 	var runs := 0
 	var starts := [["gray", "rooftops"], ["gray", "field"], ["gray", "yard"], ["gray", "ruins"], ["gray", "court"], ["gray", "spark"],
-		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"]]
+		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"],
+		["blue", ""], ["blue", "font"], ["blue", "twins"], ["blue", "well"], ["blue", "culvert"], ["blue", "step"],
+		["blue", "stair"], ["blue", "weep"], ["blue", "cistern"]]
 	for start: Array in starts:
 		for n in 5:
 			seed(1000 + runs)
@@ -2623,7 +2625,7 @@ func mash() -> void:
 				if i % 20 == 0:
 					keys_down = {"left": randf() < 0.3, "right": randf() < 0.6, "up": randf() < 0.2, "down": randf() < 0.2}
 				var input := keys_down.duplicate()
-				for key: String in ["jump", "light", "heavy", "parry", "dodge", "red", "gray"]:
+				for key: String in ["jump", "light", "heavy", "parry", "dodge", "red", "blue", "gray"]:
 					input[key] = randf() < 0.06
 				g.step(input)
 				var p := g.iris
