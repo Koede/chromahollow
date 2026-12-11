@@ -9,6 +9,7 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"parkour": "res://parkour.json", "orange": "res://orange.json"}  # parkour: debug only: a movement gauntlet, never reached from play
 
 const Flame := preload("res://flame.gd")
+const Machines := preload("res://machines.gd")
 
 # --- mixed colors (orange: red and yellow together) ---
 const CHORD := 6                 # frames within which two color keys make one mixed color
@@ -421,6 +422,7 @@ var chord_yellow := -99
 var swap_prev := ""                # the stance before her last swap, and the frame and color of that swap,
 var swap_t := -99                  # so a second key of a chord can take the first one back
 var swap_color := ""
+var machines: Machines             # the gates, grates and tinder the flame works
 var flame: Flame                   # the Amber Hearth's wicks and fires (orange only)
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
@@ -552,6 +554,8 @@ func _setup_parkour(lv: Dictionary) -> void:
 ## on top of this one (docs: the orange world design document, section 12).
 func _setup_orange(lv: Dictionary) -> void:
 	flame = Flame.new(lv.get("wicks", {}))
+	machines = Machines.new(lv.get("machines", []))
+	_sync_machines(machines.all_solids())
 	has_axe = true
 	has_red = true
 	sable = _add_foe("sable", 40.0, 0.0)
@@ -566,6 +570,38 @@ func _story_orange() -> void:
 	flame.step()
 	for e: Dictionary in flame.events:
 		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
+	var changed := machines.step(func(id: String) -> bool: return flame.nodes.has(id) and flame.is_lit(id), _someone_in)
+	for e: Dictionary in machines.events:
+		events.append(e)
+	_sync_machines(changed)
+	var p := iris
+	if p.state != "dead" and p.safe <= 0 and not _dodging() and p.on_ground:
+		# the head of a front hurts what stands on the wick as it passes; a flaring grate hurts too
+		if flame.hot(Vector2(p.x, p.y - 2.0), 5.0):
+			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "flame")
+		elif machines.scorches(p.x):
+			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "heat")
+
+
+## Stands or lowers the walls of the gates and tinder whose state changed.
+func _sync_machines(changed: Array) -> void:
+	if changed.is_empty():
+		return
+	for i: int in changed:
+		var g: Machines.Gate = machines.gate_for(i)
+		blocks[i].open = (not g.wall_stands()) if g != null else machines.tinder_gone(i)
+	_stand_blocks()
+
+
+## Whether Iris or a foe is in the way of a gate (solid `i`): it will not shut on them.
+func _someone_in(i: int) -> bool:
+	var r: Rect2 = (blocks[i].rect as Rect2).grow(6.0)
+	if r.has_point(Vector2(iris.x, iris.y - 10.0)):
+		return true
+	for f: Foe in foes:
+		if f.state != "dead" and f.state != "gone" and r.has_point(Vector2(f.x, f.y - 10.0)):
+			return true
+	return false
 
 
 func _setup_red(lv: Dictionary) -> void:
@@ -3009,6 +3045,7 @@ func _to_lantern() -> void:
 func _respawn() -> void:
 	if flame != null:
 		flame.reset()  # a room that is not solved is as it was; what is latched stays lit
+		_sync_machines(machines.reset())
 	_to_lantern()
 	iris.hp = MAX_HP
 	bolts.clear()

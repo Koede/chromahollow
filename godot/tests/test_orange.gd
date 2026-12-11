@@ -6,6 +6,7 @@ extends SceneTree
 
 const Sim := preload("res://sim.gd")
 const Flame := preload("res://flame.gd")
+const Machines := preload("res://machines.gd")
 const Bot := preload("res://bot.gd")
 
 var g: Sim
@@ -111,6 +112,9 @@ func _init() -> void:
 
 	# ---- slice 1: the flame core
 	_flame_tests()
+
+	# ---- slice 2: the machines
+	_machine_tests()
 
 	print("%d failed" % failures)
 	quit(1 if failures > 0 else 0)
@@ -257,3 +261,115 @@ func _flame_tests() -> void:
 		for e: Dictionary in g2.events:
 			ev.append(e.type)
 	check("the sim steps it and tells of a fire lit", ev.has("flame_lit") and g2.flame.is_lit("b"))
+
+
+## A level for the machines: the bare road with a few solids, wicks high on the wall (so nobody
+## stands on one) and one of each machine.
+func test_level() -> Dictionary:
+	var lv: Dictionary = Sim.level("orange").duplicate(true)
+	lv.solids = [[300, 60, 10, "gate"], [360, 120, 40, "wall"], [440, 60, 14, "wall"]]
+	lv.wicks = {"nodes": [{"id": "a", "x": 40, "y": 100, "kind": "end"}, {"id": "b", "x": 190, "y": 100, "kind": "bowl"},
+		{"id": "c", "x": 40, "y": 80, "kind": "end"}, {"id": "s", "x": 190, "y": 80, "kind": "stone"}],
+		"edges": [{"id": "w1", "a": "a", "b": "b"}, {"id": "w2", "a": "c", "b": "s"}]}
+	lv.machines = [{"type": "gate", "id": "g", "fed": "b", "solid": 0},
+		{"type": "gate", "id": "br", "fed": "s", "solid": 1, "bridge": true},
+		{"type": "heat", "x": 500, "w": 24, "phase": 0}, {"type": "heat", "x": 540, "w": 24, "phase": 60},
+		{"type": "tinder", "id": "t", "solid": 2}]
+	return lv
+
+
+func _machine_tests() -> void:
+	Sim._levels["orange"] = test_level()
+	var g2 := Sim.new("orange")
+	check("a gate's wall stands while shut, a bridge is gone while raised",
+		not g2.blocks[0].open and g2.blocks[1].open and g2.solids.size() == 2)
+	g2.flame.light_node("a")
+	for i in 100:
+		g2.step({})
+	check("the gate is shut while the front is still on the wick (100 of 100 frames)", not g2.blocks[0].open)
+	for i in 30:
+		g2.step({})
+	check("30 frames after the bowl lights the gate it feeds is open", g2.blocks[0].open and g2.flame.is_lit("b"))
+	for i in 320:
+		g2.step({})
+	check("a bowl's gate stays open while it burns", g2.blocks[0].open)
+	g2.iris.x = 302.0
+	for i in 40:
+		g2.step({})
+	check("... and when the bowl goes out the gate will not shut on someone standing in it", not g2.flame.is_lit("b") and g2.blocks[0].open)
+	g2.iris.x = 200.0
+	for i in 40:
+		g2.step({})
+	check("... but shuts in 20 frames once she is out of it", not g2.blocks[0].open)
+
+	# a bridge is the other way: lowered (60 frames) after a latched stone is lit
+	g2.flame.light_node("c")
+	for i in 170:
+		g2.step({})
+	check("a drawbridge fed by a hearthstone comes down (the wall stands) 60 frames after the stone lights",
+		g2.flame.is_lit("s") and not g2.blocks[1].open)
+	g2.iris.safe = 0
+	var died := g2.frame
+	g2._respawn()
+	for i in 100:
+		g2.step({})
+	check("after a death a latched stone still holds its bridge down", g2.flame.is_lit("s") and not g2.blocks[1].open)
+	check("... and the bowl's gate, unfed again, is shut", not g2.blocks[0].open and not g2.flame.is_lit("b"))
+
+	# tinder: only burns, and stays burned
+	check("a tinder wall stands until it is lit", not g2.blocks[2].open)
+	g2.machines.ignite("t")
+	for i in 89:
+		g2.step({})
+	check("it burns for 90 frames ...", not g2.blocks[2].open)
+	g2.step({})
+	check("... and is gone", g2.blocks[2].open)
+	g2._respawn()
+	g2.step({})
+	check("it does not come back, even after a death", g2.blocks[2].open)
+
+	# heat grates: 120 dark, 40 glow, 20 flare, the next one 60 frames behind
+	var g3 := Sim.new("orange")
+	g3.iris.x = 505.0
+	g3.iris.y = g3.ground
+	var phases := {}
+	var h0: Machines.Heat = g3.machines.heats[0]
+	var h1: Machines.Heat = g3.machines.heats[1]
+	for i in 200:
+		g3.machines.step(func(_id: String) -> bool: return false, func(_i: int) -> bool: return false)
+		phases[g3.machines.clock] = [g3.machines.heat_phase(h0), g3.machines.heat_phase(h1)]
+	check("a grate is dark for 120 frames, glows for 40, flares for 20",
+		phases[119][0] == "dark" and phases[120][0] == "glow" and phases[159][0] == "glow" and phases[160][0] == "flare" and phases[179][0] == "flare" and phases[180][0] == "dark")
+	check("its neighbor, 60 frames behind, flares on its own beat (the flare travels as a wave)",
+		phases[100][1] == "flare" and phases[99][1] == "glow" and phases[160][0] == "flare" and phases[160][1] == "dark")
+	var g4 := Sim.new("orange")
+	g4.iris.x = 505.0
+	g4.iris.y = g4.ground
+	var hurt_by := ""
+	for i in 190:
+		g4.step({})
+		for e: Dictionary in g4.events:
+			if e.type == "hurt":
+				hurt_by = String(e.by)
+	check("standing on a grate as it flares costs one hit", hurt_by == "heat" and g4.taken == 1)
+	var g5 := Sim.new("orange")
+	g5.iris.x = 470.0
+	for i in 400:
+		g5.step({})
+	check("standing off the grates, nothing", g5.taken == 0)
+
+	# a front hurts someone standing in its head
+	var lv := test_level()
+	lv.wicks = {"nodes": [{"id": "a", "x": 40, "y": 150, "kind": "end"}, {"id": "b", "x": 240, "y": 150, "kind": "end"}],
+		"edges": [{"id": "w", "a": "a", "b": "b"}]}
+	Sim._levels["orange"] = lv
+	var g6 := Sim.new("orange")
+	g6.iris.x = 120.0
+	g6.flame.light_node("a")
+	var hits := 0
+	for i in 120:
+		g6.step({})
+		for e: Dictionary in g6.events:
+			hits += 1 if (e.type == "hurt" and e.by == "flame") else 0
+	check("a front hurts her once as it passes over where she stands, then she is behind it (hits: %d)" % hits, hits == 1)
+	Sim._levels.erase("orange")
