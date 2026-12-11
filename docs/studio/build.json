@@ -1,5 +1,6 @@
 {
   "note": "The build picked in the pixel guide on 2026-12-08 (see docs/my-build.md). tools/bake.js turns it into the game's sprite sheets.",
   "sel": {"real":20,"hood":2,"hair":0,"eye":0,"cloak":3,"scarf":7,"legs":0,"sword":0,"axe":1,"shield":0,"buddy":0,"res":3,"depth":0,"outline":4,"palette":3,"filter":0,"lights":0,"shadow":1,"highlight":2,"glow":4,"cast":11,"light":0,"heavy":6,"parry":1,"dodge":4,"hurt":0,"idle":6,"run":6,"jump":0,"feel":1,"trail":2,"hit":2,"impact":1,"back":2},
+  "irisScale": 1.45,
   "tune": {"head":1.15,"leg":1,"bulk":1,"eye":1,"cloak":1,"scarf":1,"weapon":1,"detail":4,"dark":0.25,"power":0.85}
 }
