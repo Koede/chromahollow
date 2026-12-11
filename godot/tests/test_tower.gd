@@ -343,7 +343,8 @@ func moth_hall_tests() -> void:
 	run(g, 200)
 	var all_feed := moths.all(func(f: Sim.Foe) -> bool: return f.state == "feed")
 	check("all three go on feeding where they sit along the beam, the front one stopping it (x=%d, %d, %d)" % [moths[0].x, moths[1].x, moths[2].x],
-		all_feed and not g.light.is_lit("s4b") and g.light.blockers.size() == 3)
+		all_feed and not g.light.is_lit("s4b")
+		and g.light.blockers.filter(func(b: Dictionary) -> bool: return String(b.get("kind", "moth")) == "moth").size() == 3)
 	# kill them west to east: the beam creeps on, a moth at a time
 	moths.sort_custom(func(a: Sim.Foe, b: Sim.Foe) -> bool: return a.x < b.x)
 	moths[0].enter("dead")
@@ -512,12 +513,13 @@ func story_tests() -> void:
 	g.iris.y = g.stand_y(g.iris.x)
 	g.iris.on_ground = true
 	run(g, 5)
-	check("and she is through when she reaches the exit with all three burning", g.done and saw(g, "exit") or g.done)
+	check("and with all three burning the deck beyond is hers: the Keeper wakes when she steps on it, and the tower is not over yet",
+		g.vigil_on and not g.done)
 	g = tower()
 	g.iris.x = float(lv.exit) + 2.0
 	g.iris.y = g.stand_y(g.iris.x)
 	run(g, 5)
-	check("without them standing at the exit ends nothing", not g.done)
+	check("without a fallen Keeper standing at the middle of the deck ends nothing", not g.done)
 
 
 # ---------------------------------------------------------------- the bot
@@ -536,8 +538,8 @@ func bot_tests() -> void:
 				deaths += 1
 			elif e.type == "mark":
 				rooms.append("%s@%d" % [e.id, n])
-	check("the bot plays the tower from the first lantern to the exit (%d frames, %d deaths, %d hits taken; marks %s)"
-		% [n, deaths, g.taken, ",".join(rooms)], g.done and g.marks_lit() == 3 and n < 9000)
+	check("the bot plays the tower from the first lantern to the fallen Keeper (%d frames, %d deaths, %d hits taken; marks %s)"
+		% [n, deaths, g.taken, ",".join(rooms)], g.done and g.marks_lit() == 3 and n < 9000 and g.owns("yellow"))
 
 	# the same again, frame for frame
 	var h := tower()
@@ -549,7 +551,7 @@ func bot_tests() -> void:
 	check("and again, to the frame (deterministic)", m == n and h.taken == g.taken and absf(h.iris.x - g.iris.x) < 0.001)
 
 	# struck down in the middle of a room, she comes back to its lantern and the bot does the room over
-	for where: Array in [["works", 2700.0], ["reflectory", 1500.0], ["lenswalk", 3700.0]]:
+	for where: Array in [["works", 2700.0], ["reflectory", 1500.0], ["lenswalk", 3700.0], ["keeper", 4400.0]]:
 		g = tower()
 		g.skip_to(String(where[0]))
 		bot = Bot.new()
