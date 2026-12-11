@@ -4,6 +4,8 @@ extends RefCounted
 ## Each stage (walls, ledges, pits, who stands where) is read from its own json file, the same
 ## file its art is painted from.
 
+const Colors := preload("res://colors.gd")
+
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
 	"parkour": "res://parkour.json"}  # debug only: a movement gauntlet, never reached from play
@@ -447,8 +449,14 @@ var heal_count := 0
 var world := 1                     # which world's rules: rhythm varies from world 2 on
 var hollow := false                # Hollow mode: HOLLOW_HP hits, and parries no longer mend
 var has_axe := false
-var has_red := false
-var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
+var owned := {}                    # color id -> true for every color she owns (see colors.gd); grant() adds one
+# red and blue stay as plain flags for the code and tests that already use them; they are views of `owned`
+var has_red: bool:
+	get: return owned.get("red", false)
+	set(v): owned["red"] = v
+var has_blue: bool:               # blue is worn only once granted (`--blue` or `--colors=` grants it)
+	get: return owned.get("blue", false)
+	set(v): owned["blue"] = v
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
 var led := false                   # the game itself is walking her to where she kneels: nothing she presses counts
@@ -1053,11 +1061,43 @@ func _start_dash() -> void:
 ## Color is a layer over the sword, axe and shield. It can change at any moment, mid-swing too:
 ## what counts is the color she wears at the instant of contact.
 func _swap_stance(color: String) -> void:
-	if color != "" and not ((color == "red" and has_red) or (color == "blue" and has_blue)):
-		events.append({"type": "locked"})
+	if color != "" and not owns(color):
+		events.append({"type": "locked", "color": color})
 		return
 	iris.stance = "" if iris.stance == color else color
 	events.append({"type": "stance", "color": iris.stance})
+
+
+## Wear exactly this color ("" is gray): no toggle, so the stick's flick and the key chords can ask
+## for a color without knowing what she wears. Wearing it already changes nothing.
+func select_color(color: String) -> void:
+	if color == iris.stance:
+		return
+	if color != "" and not owns(color):
+		events.append({"type": "locked", "color": color})
+		return
+	iris.stance = color
+	events.append({"type": "stance", "color": iris.stance})
+
+
+## Does she own this color (a boss gave it to her)?
+func owns(color: String) -> bool:
+	return bool(owned.get(color, false))
+
+
+## Give her a color. Its world calls this when its boss falls. Returns false for an unknown id.
+func grant(color: String) -> bool:
+	if not Colors.has_color(color):
+		return false
+	owned[color] = true
+	events.append({"type": "granted", "color": color})
+	return true
+
+
+## Has the way to this color's world opened: does she own every color it needs (per pair of
+## parents: orange needs red and yellow)?
+func route_open(color: String) -> bool:
+	return Colors.route_open(color, owns)
 
 
 ## Where she kneels to lift the axe: a reach short of it, on the side its head points away from,
@@ -1155,10 +1195,15 @@ func _control(input: Dictionary) -> void:
 		p.buf_light = ATTACK_BUFFER
 	if input.get("heavy", false) and has_axe:
 		p.buf_heavy = ATTACK_BUFFER
-	if input.get("red", false):
-		_swap_stance("red")
-	elif input.get("blue", false):
-		_swap_stance("blue")
+	var toggled := ""
+	for c: String in Colors.ids():
+		if input.get(c, false):  # a toggle, by color id: the old keys' way
+			toggled = c
+			break
+	if input.has("color"):  # an absolute pick, by color id ("" is gray): what colors.gd's input gives
+		select_color(String(input.color))
+	elif toggled != "":
+		_swap_stance(toggled)
 	elif input.get("gray", false) and p.stance != "":
 		_swap_stance(p.stance)
 	match p.state:
@@ -1229,7 +1274,11 @@ func _act_free(dir: int) -> void:
 			p.jumps -= 1
 			p.on_ground = false
 			p.kick = 0
-	if p.buf_parry > 0:
+	if p.buf_parry > 0 and not Colors.can_parry(p.stance):
+		# only gray and the primaries raise a shield: a mixed color has none
+		p.buf_parry = 0
+		events.append({"type": "no_parry", "color": p.stance})
+	elif p.buf_parry > 0:
 		p.buf_parry = 0
 		p.cling = 0
 		p.enter("parry")
@@ -1329,6 +1378,9 @@ func _act_cut(dir: int) -> void:
 	if phase() != "recovery":
 		return
 	var jump: bool = p.buf_jump > 0
+	if p.buf_parry > 0 and not Colors.can_parry(p.stance):
+		p.buf_parry = 0
+		events.append({"type": "no_parry", "color": p.stance})
 	if p.buf_parry > 0:
 		# the shield can cut a sword's recovery short, as the hop can
 		if p.landed_hit:
@@ -2915,7 +2967,7 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		_guard_blocks(f.facing, Vector2((p.x + f.x) / 2.0, p.y - 24.0), float(f.spec.get("guard_cost", -1.0)))
 		return
 	if not cloth and p.state == "parry" and p.t < PARRY.active and facing_it:
-		if p.stance != "" and f.color != "" and f.color != p.stance:
+		if not Colors.blow_matches(p.stance, f.color):
 			# the wrong color: the shield holds, but she is thrown back and nothing mends
 			events.append({"type": "block", "pos": Vector2((p.x + f.x) / 2.0, p.y - 24.0)})
 			_lose_hold()

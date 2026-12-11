@@ -14,7 +14,7 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 | K | Y | Black axe, once she has it. After a landed cut or a parry it needs no reach-back. In the air, a chop |
 | L or right click | Right bumper | White parry: face the blow. Held on past the parry's 14 frames it becomes a guard: ordinary blows (not cloth, not red) are blocked with a small shove and no counter, and she creeps slowly; let go to drop it. After a clean parry, J answers with a lunge through the foe and K with a crushing axe |
 | Shift or ; | B | Alone: hop back. With a direction: slide that way (J or K out of it are a sweeping cut or a spinning axe). In the air: dash in any of eight directions. Use ; if five quick Shift presses bring up Windows' Sticky Keys |
-| U | Right stick up | Wear red, once she has it. U again goes back to gray |
+| U, I, P | Right stick: twelve slots | Colors (see `docs/colors.md`). U wears red, I blue, P yellow; the same key again goes back to gray. Two keys together (within 6 frames) wear the secondary of the pair (U + P orange, P + I green, U + I purple). Hold one key and add another a little later (7 to 20 frames) for the tertiary leaning toward the first (hold P, add I: lime; hold I, add P: teal). The stick picks a slot: red up, yellow lower right, green down, blue lower left, purple upper left, orange upper right, and a tertiary between each pair. Only colors she owns can be worn; mixed colors have no shield |
 | | Click right stick | Back to gray |
 | Esc | Start | Pause. The pause card lists what she can do so far |
 | Hold R | Hold Back | Begin this stage again (a single press does nothing) |

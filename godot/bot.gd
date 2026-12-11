@@ -11,6 +11,7 @@ const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
 var dashed := false      # it has dashed on this jump over a pit
+var wear := "red"        # the color it puts on as soon as it owns it ("" keeps gray); it must be a primary to parry
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
 
 
@@ -25,9 +26,9 @@ func decide(g: Sim) -> Dictionary:
 	if not p.on_ground or (absf(p.vx) < 0.01 and p.state == "free"):
 		slid = false
 	var out := {}
-	# once she has the red, she wears it
-	if g.has_red and p.stance != "red":
-		out["red"] = true
+	# once she has the color it wears, she wears it (by a pick, not a toggle: the bot sends what it wants)
+	if wear != "" and g.owns(wear) and p.stance != wear:
+		out["color"] = wear
 
 	# a clean parry has just landed: answer it, the lunge before the axe and the crush after
 	if p.state == "free" and p.free > 0:
