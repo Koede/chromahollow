@@ -3,3 +3,4 @@ godot/.godot/
 godot/override.cfg
 godot/tests/tmp_*
 *.wav.tmp
+build/
