@@ -37,6 +37,7 @@ func _initialize() -> void:
 func run() -> void:
 	var t := Touch.new(true)
 	root.add_child(t)
+	t.off = Vector2.ZERO   # these checks use the 320x180 layout
 	await process_frame
 	var k := func(code: Key) -> bool: return Input.is_physical_key_pressed(code)
 
