@@ -2460,6 +2460,37 @@ func _paint_light(c: CanvasItem) -> void:
 		c.draw_line(at - plate, at + plate, LIGHT_BEAM if sk.lit else LIGHT_DARK, 3.0)
 
 
+## The machines of the Golden Sanctum, drawn plainly: a shut gate a wall, a lift or a turntable's pad a
+## bar, a conveyor a strip with arrows, a piston's warning a blink and its head a block.
+func _paint_machines(c: CanvasItem) -> void:
+	var ms = game.machines
+	for m: Dictionary in ms.list:
+		var col := LIGHT_BEAM if m.on else LIGHT_DARK
+		match String(m.kind):
+			"gate":
+				var b: Dictionary = game.blocks[int(m.bi)]
+				if not b.open:
+					var r: Rect2 = b.rect
+					c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), Color(col, 0.8))
+			"lift", "turntable":
+				for i in (2 if String(m.kind) == "turntable" else 1):
+					var r: Rect2 = game.platforms[int(m.pi) + i]
+					c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), col)
+			"conveyor":
+				var from := _screen(m.x, m.y)
+				c.draw_rect(Rect2(from, Vector2(m.w, 2)), Color(col, 0.7))
+				var step := 8 * (1 if float(m.speed) > 0.0 else -1)
+				for x in range(0, int(m.w), 8):
+					var px := from.x + x + (game.frame / 4 * step) % 8
+					c.draw_rect(Rect2(px, from.y - 1, 2, 1), col)
+			"piston":
+				if ms.piston_warning(m) and (game.frame / 3) % 2 == 0:
+					c.draw_rect(Rect2(_screen(m.x, m.y), Vector2(4 * int(m.dir), m.h)), RED)
+				var head: Rect2 = ms.piston_head(m)
+				if head.size.x > 0.0:
+					c.draw_rect(Rect2(_screen(head.position.x, head.position.y), head.size), RED)
+
+
 func _paint_over(c: CanvasItem) -> void:
 	for f: Dictionary in fx:
 		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else Color.WHITE)
@@ -2476,6 +2507,7 @@ func _paint_over(c: CanvasItem) -> void:
 		for i in range(-16, 17, 2):
 			c.draw_rect(Rect2(roundf(o.x + i * 1.2 * int(cut.facing) - w / 2.0), o.y - i, roundf(w), 2), RED)
 	if game.light != null:
+		_paint_machines(c)
 		_paint_light(c)
 	if stage == "gray":
 		_paint_end_gray(c)
