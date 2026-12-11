@@ -85,6 +85,12 @@ require("./iris-clips")(B,"iris0_",Object.assign({},iris,{noAxe:true}),false);
       out.wave=(pts.wave||[]).map(w=>w*(1-u)*.3);return out})};
   };
   bake("iris0_sob",bare,[[10,Z({c:.7,lean:.3,head:.45,fa:.6,fe:1.2,w:-.3})],[14,sobA]],IDLE0,{cloth:slack(t=>t/22)});
+  /* before the weeping: she is down on her knees and does not yet know it is true. Head up, hands
+     half raised, she snaps from one side to the other looking for him (the game turns her to face
+     each way in turn, sim.gd SOB.look ticks of it), the shoulders jerking. Then the head drops
+     into iris0_sobbing's bow */
+  const scanUp=Z({c:.92,lean:-.05,head:-.45,fa:.5,fe:1.1,ba:.4,be:.9,w:-.3}),scanHi=Z({c:.86,lean:-.12,head:-.7,fa:.35,fe:.8,ba:.3,be:.7,w:-.2}),scanLo=Z({c:.98,lean:.12,head:-.1,fa:.7,fe:1.4,ba:.55,be:1.2,w:-.4});
+  bake("iris0_search",bare,[[5,scanHi],[4,scanUp],[7,scanLo],[5,scanHi],[3,scanUp],[6,scanLo],[4,scanHi],[6,scanUp]],sobA,{loop:1,cloth:slack(()=>1)});
   bake("iris0_sobbing",bare,[[4,sobB],[10,sobA],[4,sobB],[34,sobA],[4,sobB],[10,sobA],[4,sobB],[50,sobA]],sobA,{loop:1,cloth:slack(()=>1)});
   bake("iris0_sat",bare,[[65,sat],[66,Object.assign({},sat,{head:-.38,lean:.12})]],sat,{loop:1,twist:2*69.115/131});
 }
