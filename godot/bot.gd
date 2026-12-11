@@ -6,7 +6,8 @@ extends RefCounted
 
 const Sim := preload("res://sim.gd")
 
-const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0}
+const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0,
+	"acolyte": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -56,6 +57,10 @@ func decide(g: Sim) -> Dictionary:
 					out["parry"] = true
 			return out
 
+	# a lens-eye's flare: its line is locked, and the beam comes down it CUE frames later
+	if _eye_threat(g, out):
+		return out
+
 	var foe := _nearest(g, 1e9, true)
 	if foe == null:
 		_travel(g, out)
@@ -65,6 +70,8 @@ func decide(g: Sim) -> Dictionary:
 		_fight_bearer(g, foe, out)
 	elif foe.kind == "husk":
 		_fight_husk(g, foe, out)
+	elif foe.kind == "cog":
+		_fight_cog(g, foe, out)
 	else:
 		_fight(g, foe, out)
 	return out
@@ -83,6 +90,8 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue
 		if f.kind == "sable" and g.training != "on" and g.training != "quiet":
 			continue
+		if f.kind == "lenseye" or (f.kind == "cog" and not f.awake):
+			continue      # an eye is met by its flare, a sleeping cog is left to sleep
 		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
@@ -181,7 +190,7 @@ func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 
 func _eta(foe: Sim.Foe) -> float:
 	var s := foe.spec
-	if foe.state == "windup":
+	if foe.state == "windup" or foe.state == "flare":
 		return float(s.windup) - foe.t
 	if foe.state == "again":
 		return float(s.again) - foe.t
@@ -331,6 +340,45 @@ func _ledge_over(g: Sim, x: float) -> bool:
 		var up := fl - f.position.y
 		if x > f.position.x - 40.0 and x < f.end.x + 40.0 and up >= 56.0 and up <= 71.0:
 			return true
+	return false
+
+
+## A cog: wait where its hammer cannot reach for the steam, turn the blow aside, and cut it while it
+## reels (its front plates glance everything else).
+func _fight_cog(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var dist := absf(foe.x - p.x)
+	var toward := 1 if foe.x >= p.x else -1
+	var eta := _eta(foe)
+	if eta < 999.0 and dist < float(foe.spec.reach) + 10.0:
+		_answer(g, foe, eta, out)
+	elif foe.state == "stagger":
+		_press(g, foe, out)
+	elif dist > float(foe.spec.range) + 24.0:
+		_go(g, toward, out)
+	elif p.state == "free" and p.facing != toward:
+		out["right" if toward > 0 else "left"] = true
+
+
+## A lens-eye that has flared and whose line runs through her: a line that is mostly level is met with
+## the shield (white ends it; yellow throws it back at the eye), one that comes down or up is stepped out of.
+func _eye_threat(g: Sim, out: Dictionary) -> bool:
+	var p := g.iris
+	var chest := Vector2(p.x, p.y - 20.0)
+	for f: Sim.Foe in g.foes:
+		if f.kind != "lenseye" or f.state != "flare":
+			continue
+		var at := g.eye_pos(f)
+		var v: Vector2 = Sim.Light.DIRS[f.locked_dir]
+		var rel := chest - at
+		if rel.dot(v) <= 0.0 or absf(rel.cross(v)) > 14.0:
+			continue          # it does not point at her
+		var toward := 1 if at.x >= p.x else -1
+		if absf(v.x) >= 0.7:
+			_answer(g, f, float(Sim.CUE) - f.t, out)
+			return true
+		_go(g, -toward if absf(at.x - p.x) < 2.0 else (1 if p.x >= at.x else -1), out)
+		return true
 	return false
 
 

@@ -64,6 +64,7 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance"]
 const Light := preload("res://light.gd")
+const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
 const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
@@ -1722,6 +1723,8 @@ func _loop(clip: String, offset := 0) -> Array:
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
+	if YELLOW_FOES.has(f.kind):
+		return []      # the tower's foes are drawn by _paint_yellow_foe until their pictures are baked
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
 	if kept.has(f):
 		return kept[f]
@@ -2324,6 +2327,9 @@ func _threatens(f: Sim.Foe) -> bool:
 
 
 func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
+	if YELLOW_FOES.has(f.kind):
+		_paint_yellow_foe(c, f)
+		return
 	var pose := _foe_pose(f)
 	if pose.is_empty():
 		return
@@ -2340,6 +2346,54 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		var a := 0.5 if f.frozen > 30 else 0.5 * f.frozen / 30.0
 		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, tall), Color(BLUE.r, BLUE.g, BLUE.b, a))
 		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, 1.0), Color(0.85, 0.95, 1.0, a + 0.3))
+
+
+## The Golden Sanctum's foes before they have pictures: brass shapes that say what each is doing.
+## An acolyte is a robed figure with a flame, a cog a broad plated one, a lens-eye a ring with a lens
+## (its flare is the cue), a moth two small wings. White for a moment when it is struck, dim while blind.
+func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
+	if f.state == "gone":
+		return
+	var at := _screen(f.x, f.y)
+	var tall := float(f.spec.tall)
+	var half := maxf(float(f.spec.get("girth", 9.0)), 5.0)
+	var brass := Color(0.72, 0.56, 0.2)
+	if f.kind == "cog":
+		half = 12.0
+		brass = Color(0.55, 0.43, 0.2) if f.awake else Color(0.3, 0.26, 0.16)
+	elif f.kind == "acolyte":
+		half = 7.0
+		brass = Color(0.62, 0.46, 0.16)
+	if f.state == "dead":
+		c.draw_rect(Rect2(at.x - half, at.y - 5.0, half * 2.0, 5.0), Color(brass, 0.6))
+		return
+	if f.dazzle > 0:
+		brass = brass.darkened(0.4)
+	if f.flash > 6:
+		brass = Color.WHITE
+	var cue := f.state == "windup" or f.state == "flare" or f.state == "strike" or f.state == "beam"
+	match f.kind:
+		"lenseye":
+			var mid := at - Vector2(0.0, tall * 0.5)
+			c.draw_circle(mid, 7.0, brass)
+			c.draw_circle(mid, 3.0, Color(0.1, 0.07, 0.03))
+			if f.state == "flare" or f.state == "beam":
+				var a: float = 0.4 + 0.6 * float(f.t % 6 < 3)
+				c.draw_arc(mid, 10.0, 0.0, TAU, 20, Color(1.0, 0.94, 0.55, a), 1.0)
+		"moth":
+			var mid := at - Vector2(0.0, tall * 0.5)
+			var wing := 4.0 + (2.0 if tick % 8 < 4 else 0.0)
+			var col := Color.WHITE if (cue and tick % 4 < 2) else Color(0.95, 0.85, 0.5)
+			c.draw_rect(Rect2(mid.x - wing - 1.0, mid.y - 2.0, wing, 3.0), col)
+			c.draw_rect(Rect2(mid.x + 1.0, mid.y - 2.0, wing, 3.0), col)
+			c.draw_rect(Rect2(mid.x - 1.0, mid.y - 3.0, 2.0, 6.0), brass)
+		_:
+			c.draw_rect(Rect2(at.x - half, at.y - tall, half * 2.0, tall), brass)
+			c.draw_rect(Rect2(at.x - 2.0 + f.facing * 3.0, at.y - tall + 4.0, 4.0, 3.0), Color(0.1, 0.07, 0.03))
+			if cue and f.kind == "acolyte":
+				c.draw_circle(at + Vector2(f.facing * (half + 6.0), -8.0), 3.0, Color(1.0, 0.9, 0.4))
+			if f.kind == "cog" and f.awake and f.state == "windup":
+				c.draw_circle(at + Vector2(-f.facing * (half + 2.0), -tall + 8.0), 4.0, Color(0.9, 0.95, 1.0, 0.8))
 
 
 ## Everyone but her, and everything that is not about to strike her.

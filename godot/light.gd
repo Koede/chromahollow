@@ -42,6 +42,7 @@ var lamps: Array = []            # {id, x, y, dir, on, power}
 var mirrors := {}                # id -> {id, x, y, step, start, turning, cool, pending, seized}
 var sockets := {}                # id -> {id, x, y, face, kind, tier, lit, timer, done, hit_now}
 var shutters: Array = []         # {id, x, y, w, h, socket}: shut while its socket is dark
+var blockers: Array = []         # {id, rect}: what the sim says stops a beam this frame (a moth feeding on it)
 var beams: Array = []            # this frame's beams
 var events: Array = []           # what happened since the sim last took them (it empties this each frame)
 
@@ -133,7 +134,7 @@ func trace(origin: Vector2, dir: int, hostile: bool, owner_id: String) -> Beam:
 	return b
 
 
-## The first thing a ray meets: {kind, dist, id}. kind is solid, shutter, mirror, socket, edge or
+## The first thing a ray meets: {kind, dist, id}. kind is solid, shutter, moth, mirror, socket, edge or
 ## range (nothing, within what the beam has left). Done by intersecting, not marching, so a beam
 ## costs a handful of tests however long it is.
 func _first_hit(pos: Vector2, d: int, left: float, skip_mirror := "") -> Dictionary:
@@ -144,6 +145,8 @@ func _first_hit(pos: Vector2, d: int, left: float, skip_mirror := "") -> Diction
 	for s: Dictionary in shutters:
 		if not shutter_open(s):
 			_try_rect(best, pos, v, Rect2(s.x, s.y, s.w, s.h), "shutter", String(s.id))
+	for bl: Dictionary in blockers:
+		_try_rect(best, pos, v, bl.rect, "moth", String(bl.id))
 	# the floor and the two edges of the world
 	if v.y > EPS and pos.y < ground:
 		_try_t(best, (ground - pos.y) / v.y, "solid", "")
@@ -267,10 +270,10 @@ func step(extra: Array = []) -> void:
 			events.append({"type": "socket_fade", "id": s.id})
 
 
-## A puzzle beam lights the socket it ends on, if it arrives traveling against the socket's face
-## (within one step of it). A hostile beam lights nothing.
+## A beam lights the socket it ends on, if it arrives traveling against the socket's face (within one
+## step of it). A hostile beam is a beam: bent into a socket by a mirror, it lights it like any other.
 func _apply_beam(b: Beam) -> void:
-	if b.hostile or b.end_kind != "socket":
+	if b.end_kind != "socket":
 		return
 	var s: Dictionary = sockets[b.end_id]
 	var diff := absi(posmod(b.end_dir - (int(s.face) + 4) + 4, 8) - 4)

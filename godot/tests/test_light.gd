@@ -154,11 +154,11 @@ func socket_tests() -> void:
 	l.add_lamp("c", Vector2(100, 400), 7, true)    # NE: not toward it
 	l.step()
 	check("a socket lit by one of several beams is simply lit", l.is_lit("s"))
-	# a hostile beam lights nothing
+	# a hostile beam is a beam: a lens-eye's line bent into a socket lights it (design doc, the Lenswalk)
 	l = open_room()
 	l.add_socket("s", Vector2(500, 500), 4, "spark")
 	l.step([{"origin": Vector2(100, 500), "dir": 0, "hostile": true, "owner": "eye"}])
-	check("a hostile beam does not light a socket", not l.is_lit("s"))
+	check("a hostile beam that reaches a socket lights it", l.is_lit("s"))
 
 
 func latch_tests() -> void:

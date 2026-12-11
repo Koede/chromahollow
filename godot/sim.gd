@@ -225,6 +225,26 @@ const FOES := {
 	"husk": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 32.0,
 		"range": 26.0, "rest": 20, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 38.0, "die": 40,
 		"cue": 21, "lands": 2, "poise": 70},
+	# The Golden Sanctum's foes (design doc section 7). The acolyte is the tower's husk: a censer on a
+	# chain, its flame the cue. Its blow is yellow (a yellow parry dazzles it, a white one deflects it).
+	"acolyte": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 40.0,
+		"range": 32.0, "rest": 20, "hp": 8, "damage": 1, "sight": 130.0, "hit_stun": 14, "tall": 40.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "color": "yellow"},
+	# the cog: a clockwork wright that stays kneeling until the light wakes it (its socket). Its jet of steam
+	# is the cue, 20 + 3 frames before the hammer lands; the blow costs two hits and has no color; its
+	# front plates glance blows like the bell does.
+	"cog": {"speed": 0.45, "windup": 60, "active": 7, "recovery": 56, "stagger": 56, "reach": 56.0,
+		"range": 44.0, "rest": 36, "hp": 16, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 70,
+		"cue": 20, "lands": 3, "eyeless": true},
+	# a lens-eye: rests, flares (the aim locks as it begins), fires a beam along the locked line, rests.
+	# It never moves; it is set where it is (a wall, a pillar, a ceiling).
+	"lenseye": {"hp": 6, "damage": 1, "sight": 250.0, "rest": 90, "beam": 20, "tall": 16.0, "girth": 8.0,
+		"die": 20, "fixed": true, "color": "yellow"},
+	# a sun-moth: drawn to every puzzle beam, feeds on it (the beam stops there); close to her it flares
+	# and dives. Flies, so it is set at a height. `near`: how close she must come; `speed`: its flight.
+	"moth": {"speed": 1.6, "hp": 1, "damage": 1, "sight": 160.0, "near": 60.0, "tall": 8.0, "girth": 5.0,
+		"windup": 22, "cue": 21, "lands": 2, "active": 14, "recovery": 40, "stagger": 40, "reach": 26.0,
+		"die": 20, "flies": true, "color": "yellow"},
 	# the bell keeper: neither sword nor axe bites unless it reels from a parry, and its bell costs
 	# two (worn down it swings twice, and the second of the pair costs one). Its health is set so
 	# that the longest string that fits in one reel still needs three parries.
@@ -375,6 +395,11 @@ class Foe extends Actor:
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
+	var uid := ""             # a name for whatever it fires, so a beam can be told from another
+	var socket := ""          # a cog: the socket whose light wakes it
+	var home_y := INF         # a flier's own height (INF: it stands on the ground)
+	var locked_dir := 0       # a lens-eye: the direction its flare locked
+	var aim := Vector2.ZERO   # a moth: where its dive is going
 
 
 ## Sable's body while he runs the village with Iris: the same jumps, walls and floors as Iris's.
@@ -587,6 +612,22 @@ func _setup_yellow(lv: Dictionary) -> void:
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
 	keeper.enter("gone")
+	for d: Dictionary in lv.get("foes", []):
+		add_yellow_foe(d)
+
+
+## A foe of the tower from a level's entry {kind, x, y?, facing?, socket?, roam?}. A lens-eye or a moth
+## hangs at y (its lowest edge); the rest stand on the floor under x.
+func add_yellow_foe(d: Dictionary) -> Foe:
+	var kind := String(d.kind)
+	var roam := 130.0 if kind == "acolyte" else (90.0 if kind == "cog" else (60.0 if kind == "moth" else 0.0))
+	var f := _add_foe(kind, float(d.x), float(d.get("roam", roam)))
+	f.facing = int(d.get("facing", -1))
+	f.socket = String(d.get("socket", ""))
+	if d.has("y"):
+		f.y = float(d.y)
+		f.home_y = f.y
+	return f
 
 
 func _setup_red(lv: Dictionary) -> void:
@@ -647,6 +688,11 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	f.home = at
 	f.facing = -1
 	f.state = "idle"
+	f.color = String(f.spec.get("color", ""))
+	f.uid = "%s%d" % [kind, foes.size()]
+	if f.spec.get("flies", false) or f.spec.get("fixed", false):
+		f.y -= 40.0          # a flier or a mounted eye hangs in the air: a level says exactly where
+		f.home_y = f.y
 	# it never walks into a pit or through a wall, and it stays on the ground it stands on
 	var room: float = f.spec.get("front", 10.0)
 	f.lo = maxf(at - roam, room)
@@ -2302,6 +2348,9 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		return true
 	if f.kind == "keeper":
 		return f.state != "stagger"
+	if f.kind == "cog":
+		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
+		return not f.awake or (f.state != "stagger" and (iris.x - f.x) * f.facing > 0.0)
 	if f.kind == "bearer":
 		return f.state != "stagger" and f.state != "plant" and f.state != "thrust_recover" and f.state != "sweep_recover"
 	return false
@@ -2314,7 +2363,7 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 			# training: nothing she does can hurt Sable, but the axe would still stagger them
 			if heavy and f.state != "stagger":
 				f.enter("stagger")
-		"husk":
+		"husk", "acolyte":
 			f.hp -= amount
 			f.awake = true
 			if f.hp <= 0:
@@ -2342,14 +2391,15 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 					f.enter("hit")
 					f.poise = int(f.spec.poise)
 					f.x = clampf(f.x + iris.facing * 5.0, f.lo, f.hi)
-		"keeper":
-			# only reached while it reels from a parry: the bell turns everything else aside
+		"keeper", "cog":
+			# only reached while it reels from a parry (or, for a cog, while it turns its back): the
+			# bell, or the front plates, turn everything else aside
 			var before := f.hp
 			f.hp -= amount
 			if f.hp <= 0:
 				_kill(f)
 				return
-			if before * 2 > int(f.spec.hp) and f.hp * 2 <= int(f.spec.hp):
+			if f.kind == "keeper" and before * 2 > int(f.spec.hp) and f.hp * 2 <= int(f.spec.hp):
 				# half gone: from here its bell comes down twice
 				events.append({"type": "keeper_half", "pos": Vector2(f.x, f.y - f.spec.tall)})
 		"beast":
@@ -2390,6 +2440,12 @@ func _awake(f: Foe) -> bool:
 	if f.wakes == "red" and not has_red:
 		return false
 	match f.kind:
+		"cog":
+			# it wakes when its socket is lit, and not by anything else
+			if not f.awake and f.socket != "" and light != null and light.is_lit(f.socket):
+				f.awake = true
+				events.append({"type": "cog_wake", "pos": Vector2(f.x, f.y - float(f.spec.tall) * 0.5)})
+			return f.awake
 		"sable":
 			return training == "on" or training == "quiet"
 		"keeper":
@@ -2420,6 +2476,8 @@ func _foe_think(f: Foe) -> void:
 	if f.poise > 0:
 		f.poise -= 1
 	if f.state == "dead":
+		if f.spec.get("fixed", false):
+			return    # an eye stays in its mount
 		# one killed in the air comes down where it was
 		var fl := stand_y(f.x)
 		if f.y < fl - 0.01 or f.vy < 0.0:
@@ -2448,6 +2506,12 @@ func _foe_think(f: Foe) -> void:
 			if f.hp <= 0:
 				_kill(f)
 				return
+	if f.kind == "lenseye":
+		_think_eye(f)
+		return
+	if f.kind == "moth":
+		_think_moth(f)
+		return
 	if f.dazzle > 0 and not ["stagger", "hit", "launched", "downed"].has(f.state):
 		# blind: it begins no blow, never turns toward her, and walks on the way it faces
 		f.dazzle -= 1
@@ -2765,6 +2829,148 @@ func _think_thrower(f: Foe) -> void:
 		"stagger":
 			if f.t >= s.stagger:
 				f.enter("idle")
+
+
+const MOTH_CLOSE := 20.0        # a flaring moth drifts in to this far from her chest
+const MOTH_HOLD := 8.0          # a feeding moth stays while the beam is within this of it
+
+
+## A lens-eye: rest, then a flare that locks its aim on her, then a beam along the locked line, then
+## rest. The flare is the cue and is CUE frames long, so the beam's first frame is the blow. It sees her
+## from `sight` away and does nothing until it does.
+func _think_eye(f: Foe) -> void:
+	var s := f.spec
+	var at := eye_pos(f)
+	var chest := Vector2(iris.x, iris.y - 20.0)
+	if f.state == "idle" and f.t > int(s.rest) and iris.state != "dead" and at.distance_to(chest) <= float(s.sight) \
+			and not _eye_blocked(at, chest):
+		f.locked_dir = _dir_of((chest - at).normalized())
+		f.enter("flare")
+		events.append({"type": "beam_flare", "pos": at, "dir": f.locked_dir, "foe": f.kind})
+	elif f.state == "flare" and f.t >= CUE:
+		f.enter("beam")
+	if f.state == "beam":
+		if f.t >= int(s.beam):
+			f.enter("idle")
+		else:
+			beams_hostile.append({"origin": at, "dir": f.locked_dir, "owner": f.uid, "left": int(s.beam) - f.t})
+
+
+## Where a lens-eye's lens is (its middle; f.y is its lowest edge).
+func eye_pos(f: Foe) -> Vector2:
+	return Vector2(f.x, f.y - float(f.spec.tall) * 0.5)
+
+
+## Whether a wall stands between the lens and where she is.
+func _eye_blocked(a: Vector2, b: Vector2) -> bool:
+	for r: Rect2 in solids:
+		if Light.segment_enters(a, b, r) >= 0.0 and not r.has_point(a):
+			return true
+	return false
+
+
+## The nearest point of any puzzle beam within `within` of c (null if none).
+func _nearest_beam_point(c: Vector2, within: float) -> Variant:
+	var best := within
+	var found: Variant = null
+	for b: Light.Beam in light.beams:
+		if b.hostile:
+			continue
+		for i in b.points.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(c, b.points[i], b.points[i + 1])
+			var d := c.distance_to(q)
+			if d < best:
+				best = d
+				found = q
+	return found
+
+
+## Put a flying foe's middle at c (never into the ground, never off the stage).
+func _moth_put(f: Foe, c: Vector2) -> void:
+	var tall: float = f.spec.tall
+	f.x = clampf(c.x, 2.0, width - 2.0)
+	f.y = minf(c.y + tall * 0.5, stand_y(f.x))
+
+
+## A sun-moth. Idle at its place; a puzzle beam within sight draws it, and on the beam it feeds (the
+## beam stops there: the light collects the moth into `blockers`); within `near` of her it leaves the
+## beam, flares CUE frames before its dive and dives at where she was. A blind one flutters along,
+## feeding on nothing.
+func _think_moth(f: Foe) -> void:
+	var s := f.spec
+	var p := iris
+	var c := Vector2(f.x, f.y - float(s.tall) * 0.5)
+	var chest := Vector2(p.x, p.y - 20.0)
+	match f.state:
+		"stagger":
+			if f.t >= int(s.stagger):
+				f.enter("idle")
+			return
+		"flare":
+			f.facing = 1 if chest.x >= c.x else -1
+			_toll(f, int(s.windup))
+			var to := chest - c
+			if to.length() > MOTH_CLOSE:
+				_moth_put(f, c + to.normalized() * minf(float(s.speed), to.length() - MOTH_CLOSE))
+			if f.t >= int(s.windup):
+				f.enter("strike")
+				f.hit_done = false
+				f.aim = chest
+			return
+		"strike":
+			var to := f.aim - c
+			if to.length() > 0.5:
+				_moth_put(f, c + to.normalized() * minf(float(s.speed) * 2.5, to.length()))
+			c = Vector2(f.x, f.y - float(s.tall) * 0.5)
+			if not f.hit_done and f.t >= int(s.lands) and c.distance_to(chest) <= float(s.reach) \
+					and not _wall_between(f.x, p.x, minf(f.y, p.y)):
+				_resolve_strike(f)
+			if f.t >= int(s.active):
+				f.enter("recover")
+			return
+		"recover":
+			if f.t >= int(s.recovery):
+				f.enter("idle")
+			return
+	if f.dazzle > 0:
+		# blind: it flutters along the way it faces at half speed, and turns at the end of its ground
+		f.dazzle -= 1
+		var nx: float = f.x + f.facing * float(s.speed) * DAZZLE_SPEED
+		if nx <= f.lo or nx >= f.hi:
+			f.facing = -f.facing
+		else:
+			f.x = nx
+		if f.dazzle == 0:
+			events.append({"type": "dazzle_end", "pos": c, "foe": f.kind})
+		if f.state == "feed":
+			f.enter("idle")
+		return
+	if p.state != "dead" and c.distance_to(chest) <= float(s.near) and not _wall_between(f.x, p.x, minf(f.y, p.y)):
+		f.enter("flare")
+		f.hit_done = false
+		f.tolled = false
+		return
+	var q: Variant = _nearest_beam_point(c, MOTH_HOLD if f.state == "feed" else float(s.sight))
+	if q == null:
+		if f.state == "feed" or f.state == "seek":
+			f.enter("idle")
+		# nothing to feed on: back to its place
+		var home := Vector2(f.home, f.home_y - float(s.tall) * 0.5)
+		var back := home - c
+		if back.length() > 0.5:
+			_moth_put(f, c + back.normalized() * minf(float(s.speed) * 0.5, back.length()))
+		return
+	var qv: Vector2 = q
+	if f.state == "feed":
+		return        # sitting on the beam
+	if c.distance_to(qv) <= 2.0:
+		f.enter("feed")
+		events.append({"type": "moth_feed", "pos": qv})
+		return
+	if f.state != "seek":
+		f.enter("seek")
+	var go := qv - c
+	_moth_put(f, c + go.normalized() * minf(float(s.speed), go.length()))
 
 
 func _bolts_fly() -> void:
@@ -3122,7 +3328,7 @@ func _respawn() -> void:
 		if f.state == "dead" or f.state == "gone":
 			continue
 		f.x = f.home
-		f.y = stand_y(f.home)  # one thrown up stands on its floor again
+		f.y = stand_y(f.home) if f.home_y == INF else f.home_y  # one thrown up stands on its floor again
 		f.vy = 0.0
 		f.drift = 0
 		f.awake = false
@@ -3133,7 +3339,7 @@ func _respawn() -> void:
 		f.dazzle = 0
 		f.stagger_extra = 0
 		f.enter("idle")
-		if f.kind == "keeper" or f.kind == "bearer":
+		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog":
 			f.hp = int(f.spec.hp)
 			f.planted = false
 			f.count = 0
@@ -3782,6 +3988,10 @@ func _light_step() -> void:
 	for h: Dictionary in beams_hostile:
 		extra.append({"origin": h.origin, "dir": int(h.dir), "hostile": true, "owner": String(h.owner)})
 		from.append(h)
+	light.blockers.clear()
+	for f: Foe in foes:
+		if f.kind == "moth" and f.state == "feed":
+			light.blockers.append({"id": f.uid, "rect": Rect2(f.x - 4.0, f.y - 8.0, 8.0, 8.0)})
 	light.step(extra)
 	events.append_array(light.events)
 	light.events = []
@@ -3890,7 +4100,9 @@ func _hostile_beam_hits(b: Light.Beam, src: Dictionary) -> void:
 			if p.stance == "yellow":
 				var aim := _aim_dir(p)
 				var dir := aim if aim >= 0 else posmod(_dir_of(heading) + 4, 8)
-				turned_beams.append({"origin": shield_pos(), "dir": dir, "left": int(src.left), "hit": {}})
+				# thrown back along its own line it leaves from the very point it met her, so it goes
+				# home to whatever fired it; aimed, it leaves from her shield
+				turned_beams.append({"origin": at if aim < 0 else shield_pos(), "dir": dir, "left": int(src.left), "hit": {}})
 			else:
 				events.append({"type": "block", "pos": at})   # white deflects: the beam ends here
 			events.append({"type": "parry", "foe": "beam", "color": p.stance, "pos": at})
