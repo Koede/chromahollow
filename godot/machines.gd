@@ -8,7 +8,8 @@ extends RefCounted
 ## goes dark (a main lamp feeds its machines for good).
 ##
 ##   gate       {id, x, y, w, h, socket}              a portcullis; opens in 30 frames, closes in 20
-##   lift       {id, x, w, y0, y1, socket}            a platform that rises from y0 to y1 and sinks back
+##   lift       {id, x, w, y0, y1, socket, cycle?}    a platform that rises from y0 to y1 and sinks back; a
+##                                                    `cycle` lift keeps on going up and down while powered
 ##   conveyor   {id, x, y, w, speed, socket}          carries what stands on the floor at y, either way
 ##   turntable  {id, x, y, r, offset, socket}         a bar on a pivot with a pad at each end
 ##   piston     {id, x, y, h, dir, reach, offset, socket}   the one that hurts: a head that strikes sideways
@@ -21,6 +22,7 @@ const LIFT_UP := 1.2             # px a frame a powered lift rises
 const LIFT_DOWN := 0.8           # ... and an unpowered one sinks: slowly, so a jump off is always fair
 const LIFT_HEAD := 8.0           # the lift stops this far short of anything solid over it, or over her head
 const LIFT_THICK := 4.0
+const LIFT_REST := 120           # frames a cycling lift waits at either end, for someone to step on or off
 const LIFT_WIDTH := 32.0
 const TURN_SWING := 90           # frames a turntable takes to swing 180 degrees ...
 const TURN_PERIOD := 240         # ... and then rests until this many frames have passed
@@ -63,6 +65,8 @@ func add_machine(d: Dictionary) -> Dictionary:
 			m.w = float(d.get("w", LIFT_WIDTH))
 			m.y = float(d.y0)
 			m.pi = sim.platforms.size()
+			m.up = true            # a cycling lift: which way it goes next, and how long it rests first
+			m.rest = 0
 			sim.platforms.append(Rect2(m.x, m.y, m.w, LIFT_THICK))
 		"conveyor":
 			m.speed = float(d.get("speed", CONVEYOR_SPEED))
@@ -93,6 +97,8 @@ func reset() -> void:
 				_set_gate(m)
 			"lift":
 				m.y = float(m.y0)
+				m.up = true
+				m.rest = 0
 				sim.platforms[int(m.pi)] = Rect2(m.x, m.y, m.w, LIFT_THICK)
 			"turntable":
 				m.phase = TURN_SWING
@@ -105,6 +111,8 @@ func reset() -> void:
 func step() -> void:
 	for m: Dictionary in list:
 		var on: bool = String(m.socket) != "" and sim.light != null and sim.light.is_lit(String(m.socket))
+		if m.has("marks"):
+			on = sim.marks_lit() >= int(m.marks)      # the Oculus seal: it opens when this many marks burn
 		if on != bool(m.on):
 			m.on = on
 			sim.events.append({"type": "machine_on" if on else "machine_off", "id": m.id})
@@ -226,7 +234,19 @@ func _ceiling(m: Dictionary, y: float) -> float:
 func _lift(m: Dictionary, on: bool) -> void:
 	var old: float = float(m.y)
 	var target: float = float(m.y1) if on else float(m.y0)
-	var ny := _approach(old, target, LIFT_UP if on else LIFT_DOWN)
+	var rate := LIFT_UP if on else LIFT_DOWN
+	var cycling: bool = on and bool(m.get("cycle", false))
+	if cycling:
+		# up to the top, a rest, down to the bottom, a rest, and again: so that it can always be met
+		rate = LIFT_UP
+		target = float(m.y1) if bool(m.up) else float(m.y0)
+		if int(m.rest) > 0:
+			m.rest -= 1
+			return
+	elif not on:
+		m.up = true
+		m.rest = 0
+	var ny := _approach(old, target, rate)
 	var riders := _standing(float(m.x), float(m.x) + float(m.w), old)
 	if ny < old:
 		# rising: stop short of a ceiling, and short of one over her head if she rides it
@@ -241,6 +261,9 @@ func _lift(m: Dictionary, on: bool) -> void:
 		if under:
 			ny = minf(ny, maxf(old, p.y - sim.height(p) - LIFT_HEAD - LIFT_THICK))
 	if ny == old:
+		if cycling and old == target:
+			m.up = not bool(m.up)
+			m.rest = LIFT_REST
 		return
 	m.y = ny
 	sim.platforms[int(m.pi)] = Rect2(m.x, ny, m.w, LIFT_THICK)

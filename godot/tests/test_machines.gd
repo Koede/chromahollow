@@ -31,7 +31,7 @@ func saw(g: Sim, kind: String) -> bool:
 ## The yellow stage with Iris out of the way, and a socket "p" that powers whatever is built, which
 ## a test turns on and off by hand (a main-lamp style latch).
 func room() -> Sim:
-	var g := Sim.new("yellow")
+	var g := Sim.new("yellow_room")
 	g.iris.x = 560.0
 	g.light.add_socket("p", Vector2(10, 10), 0, "spark")
 	run(g, 3)
@@ -90,6 +90,30 @@ func lift_tests() -> void:
 		if not g.iris.on_ground or absf(g.iris.y - float(m.y)) > 0.01:
 			off += 1
 	check("... and down again as it sinks, a jump off always fair (off it on %d frames)" % off, off == 0 and absf(g.iris.y - 150.0) < 0.01)
+	# a cycling lift keeps going while powered: up in 75 frames, a rest of 120, down in 75, a rest of 120, and again
+	g = room()
+	m = g.machines.add_machine({"id": "t", "kind": "lift", "x": 100, "w": 32, "y0": 150, "y1": 60, "socket": "p", "cycle": true})
+	power(g, true)
+	var trail := []
+	for i in 480:
+		g.step()
+		trail.append(float(m.y))
+	check("a cycling lift rises (75 frames), rests at the top (120), sinks at the same pace (75), rests at the foot (120), and rises again (y %d at 75, %d at 190, %d at 280, %d at 390, %d at 470)"
+		% [trail[74], trail[189], trail[279], trail[389], trail[469]],
+		trail[74] == 60.0 and trail[189] == 60.0 and trail[279] == 150.0 and trail[389] == 150.0 and trail[469] < 150.0)
+	power(g, false)
+	run(g, 130)
+	check("and once unpowered it settles at its foot like any other lift and starts afresh when lit again", float(m.y) == 150.0)
+	power(g, true)
+	run(g, 10)
+	check("... (it goes up at once: the cycle begins at the foot with no rest owed)", float(m.y) < 150.0)
+	# she rides a cycling lift up, steps off at the top, and comes down only if she stays
+	g = room()
+	m = g.machines.add_machine({"id": "t", "kind": "lift", "x": 100, "w": 32, "y0": 150, "y1": 60, "socket": "p", "cycle": true})
+	stand_at(g, 116.0, 150.0)
+	power(g, true)
+	run(g, 100)
+	check("a rider is carried up and is still on it during the rest at the top", absf(g.iris.y - 60.0) < 0.01 and g.iris.on_ground)
 	# no crush from below: a lift rising under a beam stops 8 px below it, and 8 + her height if she rides it
 	g = room()
 	g.add_block(100, 20, 40, 40, "beam")        # a beam hanging over the lift, its underside at y = 40

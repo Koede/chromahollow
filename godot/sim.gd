@@ -11,7 +11,8 @@ const Machines := preload("res://machines.gd")   # what a lit socket wakes: gate
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
 	"parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
-	"yellow": "res://yellow.json"}    # the Golden Sanctum
+	"yellow": "res://yellow.json",    # the Golden Sanctum
+	"yellow_room": "res://yellow_room.json"}    # its debug room: one lamp, one mirror, one socket, one gate
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -116,6 +117,7 @@ const DAZZLE_SPEED := 0.5       # ... walking straight ahead at this share of it
 const COG_EXTRA_STAGGER := 30   # an eyeless foe cannot be blinded: its stagger is this much longer
 const TURNED_DAMAGE := 3        # a beam turned back hurts a foe it meets this much, as a bolt turned back does
 const BEAM_FRAMES := 20         # how long a hostile beam lasts, when its maker does not say
+const COG_WAKE_RANGE := 150.0   # a cog wakes when its socket lights while she is this near: lit from afar, it sleeps on
 
 const JUMP_BUFFER := 6          # a press made a little early still counts
 const PARRY_BUFFER := 8
@@ -400,6 +402,9 @@ class Foe extends Actor:
 	var home_y := INF         # a flier's own height (INF: it stands on the ground)
 	var locked_dir := 0       # a lens-eye: the direction its flare locked
 	var aim := Vector2.ZERO   # a moth: where its dive is going
+	var socket_was_lit := false   # a cog: its socket was lit a frame ago
+	var keep_awake := false   # a cog (or any foe) the level has awake from the start: a death does not put it to sleep
+	var rest_state := "idle"       # what it goes back to after a death (a moth on its beam: feeding)
 
 
 ## Sable's body while he runs the village with Iris: the same jumps, walls and floors as Iris's.
@@ -536,7 +541,7 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_home(lv)
 	elif stage == "parkour":
 		_setup_parkour(lv)
-	elif stage == "yellow":
+	elif stage == "yellow" or stage == "yellow_room":
 		_setup_yellow(lv)
 	else:
 		_setup_red(lv)
@@ -603,6 +608,7 @@ func _setup_parkour(lv: Dictionary) -> void:
 ## that nothing that looks for them finds nothing (as in the parkour course).
 func _setup_yellow(lv: Dictionary) -> void:
 	has_axe = true
+	exit_x = float(lv.get("exit", 0.0))
 	light = Light.new()
 	light.solids = solids
 	light.load_level(lv)
@@ -614,6 +620,10 @@ func _setup_yellow(lv: Dictionary) -> void:
 	keeper.enter("gone")
 	for d: Dictionary in lv.get("foes", []):
 		add_yellow_foe(d)
+	# the light as it is before the first frame: a moth that begins on its beam already stops it
+	_collect_blockers()
+	light.step()
+	light.events = []
 
 
 ## A foe of the tower from a level's entry {kind, x, y?, facing?, socket?, roam?}. A lens-eye or a moth
@@ -624,6 +634,11 @@ func add_yellow_foe(d: Dictionary) -> Foe:
 	var f := _add_foe(kind, float(d.x), float(d.get("roam", roam)))
 	f.facing = int(d.get("facing", -1))
 	f.socket = String(d.get("socket", ""))
+	f.awake = bool(d.get("awake", false))
+	f.keep_awake = f.awake
+	if d.has("state"):
+		f.rest_state = String(d.state)    # a moth that begins on its beam, feeding
+		f.enter(f.rest_state)
 	if d.has("y"):
 		f.y = float(d.y)
 		f.home_y = f.y
@@ -736,17 +751,25 @@ const YELLOW_BEATS := ["forecourt", "reflectory", "works", "lenswalk", "keeper",
 func skip_to(beat: String) -> void:
 	# whatever was thrown up comes down where it stands
 	for f: Foe in foes:
-		f.y = stand_y(f.home) if f.state != "dead" else f.y
+		if f.home_y == INF:
+			f.y = stand_y(f.home) if f.state != "dead" else f.y
 		f.vy = 0.0
-	if stage == "yellow":
-		# Each beat of the tower is a lantern, in order; a tower with fewer lanterns than beats
-		# (the debug room, for now) puts her at its last. "afterlight" is after the Keeper: she has yellow.
+	if stage == "yellow" or stage == "yellow_room":
+		# Each beat of the tower is a lantern (the level's `beats` says which); a level without beats puts
+		# her at the lantern of that number, or at its last. Every tier below the beat is lit: its mark burns
+		# and its lift runs. "afterlight" is after the Keeper: she has yellow.
 		var n := YELLOW_BEATS.find(beat)
 		if n < 0:
 			return
-		lit = mini(n, lanterns.size() - 1)
+		var beats: Dictionary = level(stage).get("beats", {})
+		lit = mini(int(beats.get(beat, n)), lanterns.size() - 1)
 		iris.x = float(lanterns[lit]) + 14.0
 		iris.y = lantern_y[lit]
+		var tiers_lit := maxi(0, n - 1)
+		for s: Dictionary in light.sockets.values():
+			if int(s.tier) > 0 and int(s.tier) <= tiers_lit:
+				s.done = true
+				s.lit = true
 		if beat == "afterlight":
 			has_yellow = true
 		return
@@ -2442,9 +2465,12 @@ func _awake(f: Foe) -> bool:
 	match f.kind:
 		"cog":
 			# it wakes when its socket is lit, and not by anything else
-			if not f.awake and f.socket != "" and light != null and light.is_lit(f.socket):
-				f.awake = true
-				events.append({"type": "cog_wake", "pos": Vector2(f.x, f.y - float(f.spec.tall) * 0.5)})
+			if f.socket != "" and light != null:
+				var lit_now := light.is_lit(f.socket)
+				if lit_now and not f.socket_was_lit and not f.awake and absf(iris.x - f.x) <= COG_WAKE_RANGE:
+					f.awake = true
+					events.append({"type": "cog_wake", "pos": Vector2(f.x, f.y - float(f.spec.tall) * 0.5)})
+				f.socket_was_lit = lit_now
 			return f.awake
 		"sable":
 			return training == "on" or training == "quiet"
@@ -2873,7 +2899,7 @@ func _eye_blocked(a: Vector2, b: Vector2) -> bool:
 func _nearest_beam_point(c: Vector2, within: float) -> Variant:
 	var best := within
 	var found: Variant = null
-	for b: Light.Beam in light.beams:
+	for b: Light.Beam in light.free_beams:
 		if b.hostile:
 			continue
 		for i in b.points.size() - 1:
@@ -3331,14 +3357,14 @@ func _respawn() -> void:
 		f.y = stand_y(f.home) if f.home_y == INF else f.home_y  # one thrown up stands on its floor again
 		f.vy = 0.0
 		f.drift = 0
-		f.awake = false
+		f.awake = f.keep_awake
 		f.second = false
 		f.echo = false
 		f.bleed = 0
 		f.frozen = 0
 		f.dazzle = 0
 		f.stagger_extra = 0
-		f.enter("idle")
+		f.enter(f.rest_state)
 		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog":
 			f.hp = int(f.spec.hp)
 			f.planted = false
@@ -3988,11 +4014,16 @@ func _light_step() -> void:
 	for h: Dictionary in beams_hostile:
 		extra.append({"origin": h.origin, "dir": int(h.dir), "hostile": true, "owner": String(h.owner)})
 		from.append(h)
-	light.blockers.clear()
-	for f: Foe in foes:
-		if f.kind == "moth" and f.state == "feed":
-			light.blockers.append({"id": f.uid, "rect": Rect2(f.x - 4.0, f.y - 8.0, 8.0, 8.0)})
+	for l: Dictionary in light.lamps:
+		# the lamplighter's flash: a lamp that comes on as she comes by
+		if l.has("wake") and not bool(l.on) and iris.x >= float(l.wake):
+			l.on = true
+			events.append({"type": "flash", "pos": Vector2(float(l.x), float(l.y))})
+	_collect_blockers()
 	light.step(extra)
+	for e: Dictionary in light.events:
+		if e.type == "socket_lit" and int(light.sockets[e.id].tier) > 0:
+			events.append({"type": "mark", "id": e.id, "tier": int(light.sockets[e.id].tier)})
 	events.append_array(light.events)
 	light.events = []
 	var first := light.beams.size() - extra.size()
@@ -4010,6 +4041,37 @@ func _light_step() -> void:
 		answered[owner] -= 1
 		if int(answered[owner]) <= 0:
 			answered.erase(owner)
+
+
+## The tower's story, for now: the Oculus seal opens when the three marks burn, and she walks through
+## it. (The Vigil Keeper stands beyond; until it is built the door is the end.)
+func _story_yellow() -> void:
+	var p := iris
+	if done or exit_x <= 0.0:
+		return
+	if marks_lit() >= 3 and p.x >= exit_x and p.on_ground and p.state == "free":
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "exit"})
+
+
+## How many of the shaft's marks burn: the tiers' main lamps that are lit (a tier is a socket with tier > 0).
+func marks_lit() -> int:
+	var n := 0
+	if light != null:
+		for s: Dictionary in light.sockets.values():
+			if int(s.tier) > 0 and bool(s.lit):
+				n += 1
+	return n
+
+
+## The moths that sit on a beam stop it: the light is told where they are.
+func _collect_blockers() -> void:
+	light.blockers.clear()
+	for f: Foe in foes:
+		if f.kind == "moth" and f.state == "feed":
+			light.blockers.append({"id": f.uid, "rect": Rect2(f.x - 4.0, f.y - 8.0, 8.0, 8.0)})
 
 
 ## Where her shield is, and so where her beam leaves from.
@@ -4194,7 +4256,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_home()
 	elif stage == "parkour":
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
-	elif stage == "yellow":
-		pass  # the tower's story comes with its rooms
+	elif stage == "yellow" or stage == "yellow_room":
+		_story_yellow()
 	else:
 		_story_red()

@@ -44,6 +44,7 @@ var sockets := {}                # id -> {id, x, y, face, kind, tier, lit, timer
 var shutters: Array = []         # {id, x, y, w, h, socket}: shut while its socket is dark
 var blockers: Array = []         # {id, rect}: what the sim says stops a beam this frame (a moth feeding on it)
 var beams: Array = []            # this frame's beams
+var free_beams: Array = []       # ... and the puzzle beams as they would run with no moth in the way (what a moth feeds on)
 var events: Array = []           # what happened since the sim last took them (it empties this each frame)
 
 
@@ -57,10 +58,15 @@ func load_level(lv: Dictionary) -> void:
 	shutters.clear()
 	for d: Dictionary in lv.get("lamps", []):
 		add_lamp(String(d.id), Vector2(d.x, d.y), int(d.dir), bool(d.get("on", false)), String(d.get("power", "")))
+		if d.has("wake"):
+			lamps[-1].wake = float(d.wake)         # the lamplighter's: it comes on as she passes this x
 	for d: Dictionary in lv.get("mirrors", []):
 		add_mirror(String(d.id), Vector2(d.x, d.y), int(d.step), String(d.get("seized", "")))
 	for d: Dictionary in lv.get("sockets", []):
 		add_socket(String(d.id), Vector2(d.x, d.y), int(d.face), String(d.get("kind", "spark")), int(d.get("tier", 0)))
+		if bool(d.get("lit", false)):
+			sockets[String(d.id)].done = true       # one the tower has lit from the start (a lift that always runs)
+			sockets[String(d.id)].lit = true
 	for d: Dictionary in lv.get("shutters", []):
 		shutters.append({"id": String(d.id), "x": float(d.x), "y": float(d.y), "w": float(d.w), "h": float(d.h),
 			"socket": String(d.get("socket", ""))})
@@ -248,6 +254,19 @@ func step(extra: Array = []) -> void:
 		var b := trace(x.origin, int(x.dir), bool(x.get("hostile", false)), String(x.get("owner", "")))
 		b.hurts_foes = int(x.get("hurts_foes", 0))
 		beams.append(b)
+	free_beams = beams
+	if not blockers.is_empty():
+		# the beams again with nothing sitting on them: a moth stays on the beam it eats, wherever it has stopped it
+		free_beams = []
+		var saved := blockers
+		blockers = []
+		for l: Dictionary in lamps:
+			if bool(l.on) or (String(l.power) != "" and is_lit(String(l.power))):
+				free_beams.append(trace(Vector2(l.x, l.y), int(l.dir), false, String(l.id)))
+		for x: Dictionary in extra:
+			if not bool(x.get("hostile", false)):
+				free_beams.append(trace(x.origin, int(x.dir), false, String(x.get("owner", ""))))
+		blockers = saved
 	for s: Dictionary in sockets.values():
 		s.hit_now = false
 	for b: Beam in beams:
