@@ -259,6 +259,7 @@ var wind_want := 1.0
 var pressed := {}
 var on_pad := false           # the last thing pressed or pushed was on a controller
 var stick_up := false
+var stick_left := false
 var shapes := false           # also mark colored blows with a shape, for anyone who cannot tell the colors apart
 var bone := Color("f3ecdd")
 var ink := Color("120e1b")
@@ -665,26 +666,35 @@ func _aim() -> Vector2i:
 		keys.call(KEY_S, KEY_DOWN) - keys.call(KEY_W, KEY_UP))
 
 
-## The right stick is the color wheel. (Only red is hers yet: up.)
+## The right stick is the color wheel. (Red is up, blue is left.)
 func _read_wheel() -> void:
 	var up := false
+	var left := false
 	for id in Input.get_connected_joypads():
 		up = up or Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y) < -0.6
-	_wheel(up)
+		left = left or Input.get_joy_axis(id, JOY_AXIS_RIGHT_X) < -0.6
+	_wheel(up, left)
 
 
-## A flick up puts red on. It never takes it off (the click of the stick is the way back to gray),
-## so a flick while she already wears red does nothing, and it takes back any press still waiting
-## that would have taken the red off. Nothing is set while the game is paused.
-func _wheel(up: bool) -> void:
+## A flick puts a color on. It never takes it off (the click of the stick is the way back to gray),
+## so a flick while she already wears that color does nothing, and it takes back any press still
+## waiting that would have taken it off. Nothing is set while the game is paused.
+func _wheel(up: bool, left := false) -> void:
 	if up and not stick_up and not paused:
-		on_pad = true
-		if game.iris.stance == "red":
-			pressed.erase("red")
-			pressed.erase("gray")
-		else:
-			pressed["red"] = true
+		_flick("red")
+	if left and not stick_left and not paused:
+		_flick("blue")
 	stick_up = up
+	stick_left = left
+
+
+func _flick(color: String) -> void:
+	on_pad = true
+	if game.iris.stance == color:
+		pressed.erase(color)
+		pressed.erase("gray")
+	else:
+		pressed[color] = true
 
 
 func _physics_process(_delta: float) -> void:
