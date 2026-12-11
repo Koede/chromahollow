@@ -34,14 +34,28 @@ solids.push([roof.x, roof.top, roof.w, "plateau"]);
 const gateAt = A + 410;
 solids.push([gateAt, roof.top - 200, 20, "gate"]);
 const gateIdx = solids.length - 1;
-// who stands where: a pack on most tiers (hounds on every third, engines on the next, both together
-// on the last of each three), none on the first so she gets her feet
+// who stands where: one of six small garrisons on each tier after the first, in turn (hounds and
+// repeaters are the beast and the thrower run harder: see "hound" and "repeater" in sim.gd), and the
+// antechamber, the last tier, holds a bulwark and a hound
+const hound = f => ({ kind: "beast", spec: "hound", f }), rep = () => ({ kind: "thrower", spec: "repeater", end: true });
+const garrisons = [
+  [hound(0.55)],
+  [{ kind: "pike", f: 0.45 }, rep()],
+  [hound(0.4), rep()],
+  [{ kind: "bulwark", f: 0.5 }],
+  [{ kind: "pike", f: 0.3 }, { kind: "pike", f: 0.75 }],
+  [hound(0.35), { kind: "bulwark", f: 0.7 }],
+];
 tiers.forEach((t, i) => {
   if (i === 0) return;
-  const m = i % 3;
-  if (m === 1) foes.push({ kind: "beast", x: t.x + Math.round(t.w * 0.55) });
-  else if (m === 2) foes.push({ kind: "thrower", x: t.x + t.w - 30, facing: -1 });
-  else { foes.push({ kind: "beast", x: t.x + Math.round(t.w * 0.4) }); foes.push({ kind: "thrower", x: t.x + t.w - 30, facing: -1 }); }
+  const set = i === tiers.length - 1 ? [{ kind: "bulwark", f: 0.45 }, hound(0.8)]
+    : garrisons[(i - 1) % garrisons.length];
+  for (const g of set) {
+    const d = { kind: g.kind, x: g.end ? t.x + t.w - 30 : t.x + Math.round(t.w * g.f) };
+    if (g.spec) d.spec = g.spec;
+    if (g.kind === "thrower") d.facing = -1;
+    foes.push(d);
+  }
 });
 foes.push({ kind: "bearer", x: A + 260 });
 foes.push({ kind: "beast", x: A + 760, wakes: "red" });

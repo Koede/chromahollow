@@ -1232,6 +1232,20 @@ func stopped_then_walked(k: int, wait: int) -> bool:
 	var bot := Bot.new()
 	var beasts := beasts_of(g)
 	var b: Sim.Foe = beasts[k]
+	if b.home > 2500.0 and k < pre_beasts():
+		# on the climb: from the last lantern out of its sight, with only the beasts left standing, so
+		# that what is measured is this beast and not the garrison she meets on the way to it
+		var at := 0
+		for i in g.lanterns.size():
+			if float(g.lanterns[i]) + 14.0 < b.x - float(b.spec.sight) - 20.0:
+				at = i
+		g.lit = at
+		g.iris.x = float(g.lanterns[at]) + 14.0
+		g.iris.y = g.lantern_y[at]
+		for f: Sim.Foe in g.foes:
+			if f.kind != "beast" and f.kind != "bearer":
+				f.enter("dead")
+				f.t = 999
 	var woke := -1
 	while g.frame < 30000 and g.iris.x < b.hi + 80.0 and not g.done:
 		if woke < 0 and b.state != "idle":
@@ -2544,7 +2558,7 @@ func play(stage: String, limit: int, order: Array, moves: Array = [], hits_ok :=
 		g.done and in_order and falls == 0 and deaths == 0)
 	var each_in_turn := lit.size() == g.lanterns.size() - 1
 	for i in lit.size():
-		each_in_turn = each_in_turn and lit[i][0] == i + 1 and absf(float(lit[i][1]) - float(g.lanterns[i + 1])) < 7.0
+		each_in_turn = each_in_turn and lit[i][0] == i + 1 and absf(float(lit[i][1]) - float(g.lanterns[i + 1])) < 10.0  # a lunge covers 9 px a frame
 	check("... lighting every lantern in turn, each as it passes it (%d of %d)" % [lit.size(), g.lanterns.size() - 1], each_in_turn)
 	check("... and standing still while it waits to kneel (%d turns), with nothing pressed while it is led" % turns,
 		turns <= 3 and pressed_while_led == 0)
@@ -4834,10 +4848,150 @@ func repair_tests() -> void:
 		poise_up >= int(Sim.FOES.husk.poise) - 1)
 
 
+# One of the climb's garrison alone on its tier, with her `gap` px to its left and it facing her.
+# spec: only a foe run to that spec ("hound", "repeater"); "" for the plain kind.
+func alone(kind: String, gap: float, spec := "") -> Array:
+	var g := Sim.new("red")
+	var f: Sim.Foe = null
+	for x: Sim.Foe in g.foes:
+		var named: bool = x.spec == Sim.FOES.get(spec, {}) if spec != "" else true
+		if f == null and x.kind == kind and x.home > 2500.0 and named:
+			f = x
+	for x: Sim.Foe in g.foes:
+		if x != f:
+			x.enter("dead")
+			x.t = 999
+	var at := 0
+	for i in g.lanterns.size():
+		if float(g.lanterns[i]) < f.x:
+			at = i
+	g.lit = at
+	g.iris.x = f.x - gap
+	g.iris.y = f.y
+	g.iris.facing = 1
+	f.facing = -1
+	return [g, f]
+
+
+# Frames at which the foe's blows came out (it entered `strike`), her hurts, and the cue, over
+# `frames` frames; parry_at: the frames after the first cue at which she raises the shield.
+func blows(kind: String, frames: int, parry_at: Array = []) -> Dictionary:
+	var pair := alone(kind, 30.0 if kind == "pike" else 24.0)
+	var g: Sim = pair[0]
+	var f: Sim.Foe = pair[1]
+	var out := {"strikes": [], "hurts": [], "cue": -1, "parries": 0, "reeled": false}
+	var was := f.state
+	for i in frames:
+		var press: bool = out.cue >= 0 and parry_at.has(g.frame + 1 - int(out.cue))
+		g.step({"parry": press})
+		if out.cue < 0 and saw(g, "glint"):
+			out.cue = g.frame
+		if f.state == "strike" and was != "strike":
+			out.strikes.append(g.frame)
+		if f.state == "stagger":
+			out.reeled = true
+		if saw(g, "hurt"):
+			out.hurts.append(g.frame)
+		was = f.state
+	out.parries = g.parries
+	return out
+
+
+func garrison_tests() -> void:
+	var lv := Sim.level("red")
+	var count := {}
+	for d: Dictionary in lv.foes:
+		var k: String = d.get("spec", d.kind)
+		count[k] = count.get(k, 0) + 1
+	check("the climb's garrison: %s (46 foes in all, with the four new kinds)" % str(count),
+		lv.foes.size() == 46 and count.get("hound", 0) >= 5 and count.get("repeater", 0) >= 3 and count.get("pike", 0) >= 5 and count.get("bulwark", 0) >= 4)
+
+	# 1. the pike and the bulwark: the blow lands CUE frames after the glint, and the shield turns it
+	# pressed 10 to 23 frames after the glint, as every blade's
+	for kind: String in ["pike", "bulwark"]:
+		var plain := blows(kind, 120)
+		var gap: int = int(plain.hurts[0]) - int(plain.cue) if plain.hurts.size() > 0 and plain.cue >= 0 else -1
+		var good := []
+		for n in range(1, 36):
+			var r := blows(kind, 120, [n])
+			if r.parries >= 1 and (r.hurts.is_empty() or int(r.hurts[0]) > int(r.cue) + Sim.CUE + 4):
+				good.append(n)
+		check("a %s's blow lands %d frames after its glint (got %d); the shield turns it pressed 10 to 23 frames after the glint (got %s)" %
+			[kind, Sim.CUE, gap, str(good)], gap == Sim.CUE and good == range(10, 24))
+
+	# 2. the pike's two thrusts: 28 frames apart if the first lands, 31 if the first is turned
+	var open := blows("pike", 200)
+	var gap_open: int = int(open.strikes[1]) - int(open.strikes[0]) if open.strikes.size() >= 2 else -1
+	var turned := blows("pike", 200, [16])
+	var gap_turned: int = int(turned.strikes[1]) - int(turned.strikes[0]) if turned.strikes.size() >= 2 else -1
+	check("a pike's second thrust comes 28 frames after the first when it lands (got %d), 31 when it is turned (got %d), and it reels between" %
+		[gap_open, gap_turned], gap_open == 28 and gap_turned == 31 and turned.reeled)
+	# and the second is fair: turn the first, then the second, and she is not touched
+	var both := blows("pike", 200, [16, 16 + 31])
+	check("both thrusts of a pike can be turned, one after the other (%d parries, hurt %d times)" % [both.parries, both.hurts.size()],
+		both.parries == 2 and both.hurts.is_empty())
+
+	# 3. the bulwark's shield: a cut at its front glances off; from behind it bites, and so it does
+	# from the front while it reels
+	var pair := alone("bulwark", 30.0)
+	var g: Sim = pair[0]
+	var b: Sim.Foe = pair[1]
+	var hp := b.hp
+	g.step({"light": true})
+	run(g, 20)
+	var front_glanced := b.hp == hp
+	# (it turns to face her as it walks, so the rule itself is asked: behind it, and above it)
+	g.iris.x = b.x + 30.0
+	b.facing = -1
+	var behind_bit := not g._turned_aside(b, false)
+	g.iris.x = b.x - 10.0
+	b.facing = -1
+	g.iris.y = b.y - 40.0
+	var above_bit := not g._turned_aside(b, false)
+	pair = alone("bulwark", 30.0)
+	g = pair[0]
+	b = pair[1]
+	b.enter("stagger")
+	g.step({"light": true})
+	run(g, 20)
+	var reeling_bit := b.hp < hp
+	check("a bulwark's front turns a cut aside (%s); a cut from behind (%s), from above (%s), or at its front while it reels (%s) bites" %
+		[front_glanced, behind_bit, above_bit, reeling_bit], front_glanced and behind_bit and above_bit and reeling_bit)
+
+	# 4. the repeater looses two bolts, 20 frames apart; a clean parry frees her at once, so both can
+	# be sent back
+	pair = alone("thrower", 140.0, "repeater")
+	g = pair[0]
+	var r: Sim.Foe = pair[1]
+	var looses := []
+	var turned_back := 0
+	for i in 400:
+		var input := {}
+		for bolt: Sim.Bolt in g.bolts:
+			if not bolt.turned and bolt.vx < 0.0 and (bolt.x - g.iris.x) / absf(bolt.vx) <= 6.0 and g.iris.state == "free":
+				input["parry"] = true
+		g.step(input)
+		if saw(g, "loose"):
+			looses.append(g.frame)
+		if looses.size() >= 2 and g.bolts.is_empty():
+			break
+	turned_back = g.parries
+	var volley_gap: int = int(looses[1]) - int(looses[0]) if looses.size() >= 2 else -1
+	check("a repeater looses two bolts %d frames apart (got %d), and both can be sent back (%d parried, %d hits)" %
+		[int(r.spec.volley_gap), volley_gap, turned_back, g.taken],
+		volley_gap == int(r.spec.volley_gap) and turned_back == 2 and g.taken == 0)
+
+	# 5. a hound is a beast run harder: faster to charge, quicker to come again
+	check("a hound charges faster (%.1f) and rests less (%d) than a beast (%.1f, %d)" %
+		[float(Sim.FOES.hound.charge_speed), int(Sim.FOES.hound.rest), float(Sim.FOES.beast.charge_speed), int(Sim.FOES.beast.rest)],
+		float(Sim.FOES.hound.charge_speed) > float(Sim.FOES.beast.charge_speed) and int(Sim.FOES.hound.rest) < int(Sim.FOES.beast.rest))
+
+
 func _init() -> void:
 	gray_tests()
 	red_tests()
 	climb_tests()
+	garrison_tests()
 	cue_tests()
 	bearer_tests()
 	keeper_and_husk_tests()

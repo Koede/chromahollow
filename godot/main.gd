@@ -1691,6 +1691,9 @@ func _loop(clip: String, offset := 0) -> Array:
 	return [clip, (tick + offset) % int(atlas.clips[clip].n)]
 
 
+const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_"}
+
+
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
@@ -1728,6 +1731,12 @@ func _foe_pose(f: Sim.Foe) -> Array:
 					return _hold("bearerg_die" if (absorb >= 0 or game.has_red) else "bearer_die", f.t)
 			return _loop("bearer_walk") if f.moving else _loop("bearer_rest")
 	var k := f.kind + "_"
+	if not atlas.clips.has(k + "rest"):
+		# the climb's new foes have no pictures of their own yet: a pike stands in a husk's, a
+		# bulwark in the keeper's (placeholders until their sheets are drawn)
+		k = PLACEHOLDER_CLIPS.get(f.kind, "husk_")
+		if (f.state == "again") and not atlas.clips.has(k + "again"):
+			return [k + "windup", f.t]
 	if f.kind == "keeper" and f.hp * 2 <= int(f.spec.hp) and atlas.clips.has("keeperc_rest"):
 		# half down, its bell is split from the rim to the crown: the same pictures with that bell.
 		# (By its health, not by _cracked(): it falls with the split bell too.)

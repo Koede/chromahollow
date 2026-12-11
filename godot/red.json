@@ -2,38 +2,46 @@
   }, { "kind": "beast", "x": 1540
   }, { "kind": "thrower", "x": 1906, "facing": -1
   }, { "kind": "thrower", "x": 2240, "facing": -1
-  }, { "kind": "beast", "x": 2897
-  }, { "kind": "thrower", "x": 3240, "facing": -1
-  }, { "kind": "beast", "x": 3366
-  }, { "kind": "thrower", "x": 3480, "facing": -1
-  }, { "kind": "beast", "x": 3653
-  }, { "kind": "thrower", "x": 3990, "facing": -1
-  }, { "kind": "beast", "x": 4112
-  }, { "kind": "thrower", "x": 4220, "facing": -1
-  }, { "kind": "beast", "x": 4399
-  }, { "kind": "thrower", "x": 4740, "facing": -1
-  }, { "kind": "beast", "x": 4866
-  }, { "kind": "thrower", "x": 4980, "facing": -1
-  }, { "kind": "beast", "x": 5153
-  }, { "kind": "thrower", "x": 5470, "facing": -1
-  }, { "kind": "beast", "x": 5608
-  }, { "kind": "thrower", "x": 5740, "facing": -1
-  }, { "kind": "beast", "x": 5908
-  }, { "kind": "thrower", "x": 6230, "facing": -1
-  }, { "kind": "beast", "x": 6364
-  }, { "kind": "thrower", "x": 6490, "facing": -1
-  }, { "kind": "beast", "x": 6658
-  }, { "kind": "thrower", "x": 6970, "facing": -1
-  }, { "kind": "beast", "x": 7108
-  }, { "kind": "thrower", "x": 7240, "facing": -1
-  }, { "kind": "beast", "x": 7402
-  }, { "kind": "thrower", "x": 7740, "facing": -1
-  }, { "kind": "beast", "x": 7870
-  }, { "kind": "thrower", "x": 7990, "facing": -1
-  }, { "kind": "beast", "x": 8147
-  }, { "kind": "thrower", "x": 8490, "facing": -1
-  }, { "kind": "beast", "x": 8620
-  }, { "kind": "thrower", "x": 8740, "facing": -1
+  }, { "kind": "beast", "x": 2897, "spec": "hound"
+  }, { "kind": "pike", "x": 3122
+  }, { "kind": "thrower", "x": 3240, "spec": "repeater", "facing": -1
+  }, { "kind": "beast", "x": 3366, "spec": "hound"
+  }, { "kind": "thrower", "x": 3480, "spec": "repeater", "facing": -1
+  }, { "kind": "bulwark", "x": 3640
+  }, { "kind": "pike", "x": 3845
+  }, { "kind": "pike", "x": 3958
+  }, { "kind": "beast", "x": 4101, "spec": "hound"
+  }, { "kind": "bulwark", "x": 4181
+  }, { "kind": "beast", "x": 4399, "spec": "hound"
+  }, { "kind": "pike", "x": 4633
+  }, { "kind": "thrower", "x": 4740, "spec": "repeater", "facing": -1
+  }, { "kind": "beast", "x": 4866, "spec": "hound"
+  }, { "kind": "thrower", "x": 4980, "spec": "repeater", "facing": -1
+  }, { "kind": "bulwark", "x": 5140
+  }, { "kind": "pike", "x": 5339
+  }, { "kind": "pike", "x": 5443
+  }, { "kind": "beast", "x": 5595, "spec": "hound"
+  }, { "kind": "bulwark", "x": 5689
+  }, { "kind": "beast", "x": 5908, "spec": "hound"
+  }, { "kind": "pike", "x": 6128
+  }, { "kind": "thrower", "x": 6230, "spec": "repeater", "facing": -1
+  }, { "kind": "beast", "x": 6364, "spec": "hound"
+  }, { "kind": "thrower", "x": 6490, "spec": "repeater", "facing": -1
+  }, { "kind": "bulwark", "x": 6645
+  }, { "kind": "pike", "x": 6839
+  }, { "kind": "pike", "x": 6943
+  }, { "kind": "beast", "x": 7095, "spec": "hound"
+  }, { "kind": "bulwark", "x": 7189
+  }, { "kind": "beast", "x": 7402, "spec": "hound"
+  }, { "kind": "pike", "x": 7627
+  }, { "kind": "thrower", "x": 7740, "spec": "repeater", "facing": -1
+  }, { "kind": "beast", "x": 7870, "spec": "hound"
+  }, { "kind": "thrower", "x": 7990, "spec": "repeater", "facing": -1
+  }, { "kind": "bulwark", "x": 8135
+  }, { "kind": "pike", "x": 8331
+  }, { "kind": "pike", "x": 8453
+  }, { "kind": "bulwark", "x": 8633
+  }, { "kind": "beast", "x": 8720, "spec": "hound"
   }, { "kind": "bearer", "x": 9080
   }, { "kind": "beast", "x": 9580, "wakes": "red"
   } ], "herder": [ 330, 9710 ], "seals": [ { "id": "kennel", "x": 1300, "solid": -1
