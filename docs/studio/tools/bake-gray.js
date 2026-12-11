@@ -85,12 +85,12 @@ require("./iris-clips")(B,"iris0_",Object.assign({},iris,{noAxe:true}),false);
       out.wave=(pts.wave||[]).map(w=>w*(1-u)*.3);return out})};
   };
   bake("iris0_sob",bare,[[10,Z({c:.7,lean:.3,head:.45,fa:.6,fe:1.2,w:-.3})],[14,sobA]],IDLE0,{cloth:slack(t=>t/22)});
-  /* before the weeping: she is down on her knees and does not yet know it is true. Head up, hands
-     half raised, she snaps from one side to the other looking for him (the game turns her to face
-     each way in turn, sim.gd SOB.look ticks of it), the shoulders jerking. Then the head drops
-     into iris0_sobbing's bow */
-  const scanUp=Z({c:.92,lean:-.05,head:-.45,fa:.5,fe:1.1,ba:.4,be:.9,w:-.3}),scanHi=Z({c:.86,lean:-.12,head:-.7,fa:.35,fe:.8,ba:.3,be:.7,w:-.2}),scanLo=Z({c:.98,lean:.12,head:-.1,fa:.7,fe:1.4,ba:.55,be:1.2,w:-.4});
-  bake("iris0_search",bare,[[5,scanHi],[4,scanUp],[7,scanLo],[5,scanHi],[3,scanUp],[6,scanLo],[4,scanHi],[6,scanUp]],sobA,{loop:1,cloth:slack(()=>1)});
+  /* the instant the red flash takes Sable (before she goes down, see iris0_sob): she is on her feet
+     and does not understand. Her head jerks up and round, back and low again, her body starting
+     away from where he was, her hands half up, and the game turns her to face each way in turn
+     (main.gd SOB_LOOK / SOB_TURN). 72 ticks; it ends in the idle pose that iris0_sob begins from */
+  const jerk=(head,lean,fa)=>Z({c:0,lean,head,fa,fe:.7,ba:.3,be:.6,w:.35});
+  bake("iris0_search",bare,[[3,jerk(-.55,-.16,.9)],[7,jerk(-.5,-.14,.9)],[4,jerk(.25,.12,.5)],[7,jerk(.2,.1,.5)],[3,jerk(-.65,-.2,1)],[7,jerk(-.6,-.18,1)],[3,jerk(.3,.16,.4)],[8,jerk(.25,.14,.4)],[3,jerk(-.5,-.12,.8)],[8,jerk(-.45,-.1,.8)],[4,jerk(.1,.1,.4)],[6,jerk(.05,.06,.3)],[8,IDLE0]],IDLE0)
   bake("iris0_sobbing",bare,[[4,sobB],[10,sobA],[4,sobB],[34,sobA],[4,sobB],[10,sobA],[4,sobB],[50,sobA]],sobA,{loop:1,cloth:slack(()=>1)});
   bake("iris0_sat",bare,[[65,sat],[66,Object.assign({},sat,{head:-.38,lean:.12})]],sat,{loop:1,twist:2*69.115/131});
 }
