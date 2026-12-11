@@ -22,7 +22,7 @@ func _init() -> void:
 	var g := Sim.new("purple")
 	check("the stage builds: Iris stands on the ground at the first lantern",
 		g.stage == "purple" and absf(g.iris.x - (float(lv.lanterns[0]) + 14.0)) < 0.5 and g.iris.on_ground)
-	check("red and blue are hers on the way in, and purple is not yet", g.has_red and g.has_blue and not g.has_purple)
+	check("red and blue are hers on the way in, and purple is not yet", g.has_red and g.has_blue and not g.owns("purple"))
 	check("nobody is in the Hospice yet", g.foes.is_empty())
 	check("the level's rooms are read, in order, unsolved",
 		g.rooms.size() == lv.rooms.size() and g.rooms.size() >= 5 and g.rooms[0].id == "receiving" and not g.rooms[0].solved)
@@ -37,10 +37,10 @@ func _init() -> void:
 
 	# the flags travel in the carry dictionary, as the axe does
 	var c := Sim.new("purple", {"has_purple": true})
-	check("has_purple can be carried in", c.has_purple and c.has_red and c.has_blue)
+	check("purple can be carried in", c.owns("purple") and c.has_red and c.has_blue)
 	var gray := Sim.new("gray", {"has_red": true, "has_blue": true})
-	check("so can red and blue", gray.has_red and gray.has_blue and not gray.has_purple)
-	check("a plain Gray Hollow still starts with none", not Sim.new("gray").has_red and not Sim.new("gray").has_blue and not Sim.new("gray").has_purple)
+	check("so can red and blue", gray.has_red and gray.has_blue and not gray.owns("purple"))
+	check("a plain Gray Hollow still starts with none", not Sim.new("gray").has_red and not Sim.new("gray").has_blue and not Sim.new("gray").owns("purple"))
 
 	# stepping: she stands, runs, and keeps her feet; the stance swaps still work
 	var s := Sim.new("purple")
