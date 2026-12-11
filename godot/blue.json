@@ -1,16 +1,46 @@
 {
-  "note": "The blue world, the Azure Drowned Cathedral: the ferryman's crossing and Wing 1 (the Antechamber). Same conventions as level.json. Every pit is deep water (its surface lies WATER_DIP under the lips); shallows are [x0, x1, depth] over the ground. The boat rows from `from` to `to` along the first pit and stalls there: the rest of the way is made of ice.",
+  "note": "The blue world, the Azure Drowned Cathedral: the ferryman's crossing and Wing 1, eight rooms of water and ice. Same conventions as level.json. The crossing's pit is open water with no bottom (its surface lies WATER_DIP under the lips). Every basin is a pit with a stone bed and a water level that moves: bells open sluices, the tide rises and falls on one clock, currents carry ice, and falls pour in until frozen. Solids of kind slick cannot be held or vaulted. The boat rows from `from` to `to` and stalls there.",
   "name": "THE DROWNED CATHEDRAL",
-  "width": 2700,
+  "width": 5560,
   "ground": 150,
   "top": -200,
   "light": 1,
-  "solids": [],
+  "solids": [
+    [1730, -200, 220, "slick", 30],
+    [2684, -10, 236, "slick"],
+    [3180, -200, 160, "slick", 114],
+    [3640, -10, 80, "slick"],
+    [4120, -20, 140, "slick"],
+    [4480, -200, 220, "slick", 96],
+    [5360, -120, 80, "slick"]
+  ],
   "platforms": [],
-  "pits": [[60, 846], [1320, 1600]],
-  "shallows": [[1000, 1200, 14], [1900, 2100, 14]],
+  "pits": [[60, 846]],
+  "shallows": [],
+  "basins": [
+    {"id": "font", "x0": 1140, "x1": 1480, "bed": 250, "level": 250},
+    {"id": "west", "x0": 1740, "x1": 1940, "bed": 190, "level": 34},
+    {"id": "east", "x0": 2040, "x1": 2380, "bed": 250, "level": 250},
+    {"id": "well", "x0": 2620, "x1": 2684, "bed": 250, "level": 230, "tide": {"low": 230, "high": 30, "lag": 0}},
+    {"id": "culvert", "x0": 3160, "x1": 3360, "bed": 250, "level": 156, "flow": {"dir": 1, "speed": 1.5, "when": "ebb"}},
+    {"id": "weep", "x0": 4460, "x1": 4700, "bed": 190, "level": 100, "cap": 100},
+    {"id": "cistern", "x0": 4960, "x1": 5360, "bed": 250, "level": 250, "cap": 156}
+  ],
+  "gates": {"font": false, "twins": false, "tears": false},
+  "bells": [{"x": 1060, "y": 120, "gate": "font"}, {"x": 1680, "y": 120, "gate": "twins"}, {"x": 4890, "y": 120, "gate": "tears"}],
+  "sluices": [
+    {"a": "font", "to": 156, "rate": 0.75, "gate": "font"},
+    {"a": "west", "b": "east", "rate": 0.75, "gate": "twins"},
+    {"a": "weep", "to": 190, "rate": 0.5}
+  ],
+  "falls": [
+    {"id": "stair", "x": 4104, "w": 16, "top": -20, "bottom": 150},
+    {"id": "weep", "x": 4462, "w": 12, "top": 20, "into": "weep", "rate": 0.8},
+    {"id": "tears", "x": 5348, "w": 12, "top": -120, "into": "cistern", "rate": 0.5, "gate": "tears"}
+  ],
+  "tide": {"low": 240, "rise": 180, "high": 240, "fall": 180, "toll": 60, "offset": 0},
   "boat": {"from": 56, "to": 520, "w": 48, "speed": 0.7},
-  "lanterns": [16, 890, 1660, 2240],
-  "foes": [{"kind": "husk", "x": 1760, "facing": -1}, {"kind": "husk", "x": 2050, "facing": -1}, {"kind": "husk", "x": 2380, "facing": -1}],
-  "exit": 2620
+  "lanterns": [16, 890, 1560, 2440, 2980, 3420, 3800, 4320, 4760],
+  "foes": [{"kind": "husk", "x": 3600, "facing": -1, "roam": 40, "reform": 180}],
+  "exit": 5500
 }
