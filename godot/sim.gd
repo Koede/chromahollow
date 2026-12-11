@@ -1138,8 +1138,8 @@ func _blue_world() -> void:
 		var aboard := on_boat()
 		if aboard and not boat.on and boat.x < boat.to:
 			boat.on = true
-			if not has_blue:
-				has_blue = true
+			if not owns("blue"):
+				grant("blue")
 				events.append({"type": "blue_granted", "pos": Vector2(p.x, p.y - 40.0)})
 		if boat.on and boat.x < boat.to:
 			var step: float = minf(float(boat.speed), boat.to - boat.x)
@@ -1419,7 +1419,7 @@ func skip_to(beat: String) -> void:
 		if n <= 0:
 			return
 		lit = mini(n, lanterns.size() - 1)
-		has_blue = true
+		grant("blue")
 		boat.x = boat.to
 		_to_lantern()
 		return
