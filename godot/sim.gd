@@ -6,6 +6,7 @@ extends RefCounted
 
 const Light := preload("res://light.gd")   # the Golden Sanctum's beams, mirrors and sockets
 const Colors := preload("res://colors.gd")
+const Veins := preload("res://veins.gd")       # the Violet Hospice: red and blue flows, sluices, valves, throats and gates
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
@@ -13,7 +14,8 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"blue": "res://blue.json", "parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
 	"yellow": "res://yellow.json",    # the Golden Sanctum
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
-	"purple": "res://purple.json"}   # the Violet Hospice, opened only once red and blue are both taken
+	"purple": "res://purple.json",
+	"purple_room": "res://purple_room.json"}  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -619,6 +621,8 @@ var herd: Array = []               # the beast keeper, at the start and at the e
 var exit_x := 0.0
 
 # the Violet Hospice
+var veins: Veins = null            # ... its flows (see veins.gd), when the level has any
+var swing_n := 0                   # which swing she is in, counted up at the start of each (a valve flips once a swing)
 var rooms: Array = []              # the level's `rooms`: {id, x0, x1, solved_when, solved}; a solved room stays solved
 # the Golden Sanctum's boss
 var vigil: Foe                     # the Vigil Keeper (null in every other stage and in the debug room)
@@ -664,7 +668,7 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_home(lv)
 	elif stage == "parkour":
 		_setup_parkour(lv)
-	elif stage == "purple":
+	elif stage == "purple" or stage == "purple_room":
 		_setup_purple(lv)
 	elif stage == "yellow" or stage == "yellow_room":
 		_setup_yellow(lv)
@@ -747,6 +751,8 @@ func _setup_purple(lv: Dictionary) -> void:
 	for r: Dictionary in lv.rooms:
 		rooms.append({"id": String(r.id), "x0": float(r.x0), "x1": float(r.x1),
 			"solved_when": String(r.solved_when), "solved": false})
+	veins = Veins.new(self)
+	veins.load_level(lv)
 
 
 ## The room she stands in, as its dictionary in `rooms`, or an empty one outside every room.
@@ -879,7 +885,7 @@ func _set_platforms() -> void:
 	platforms = base_platforms.duplicate()
 	if not boat.is_empty():
 		platforms.append(Rect2(boat.x, ground, boat.w, 4))
-	if ice.get("kind", "") == "slab":
+	if ice.get("kind", "") == "slab" or ice.get("kind", "") == "vslab":
 		platforms.append(Rect2(ice.x - ICE.w * 0.5, ice.y, ICE.w, 4))
 	for f: Foe in foes:
 		if f.frozen > 0 and f.state != "dead" and f.state != "gone":
@@ -917,7 +923,7 @@ func _open(g: String) -> bool:
 ## She stands on the slab of ice.
 func on_ice() -> bool:
 	var p := iris
-	return ice.get("kind", "") == "slab" and p.on_ground and absf(p.y - ice.y) < 0.5 \
+	return (ice.get("kind", "") == "slab" or ice.get("kind", "") == "vslab") and p.on_ground and absf(p.y - ice.y) < 0.5 \
 			and absf(p.x - ice.x) <= ICE.w * 0.5 + 0.5
 
 
@@ -1069,7 +1075,11 @@ func _melt_ice() -> void:
 ## A blue blow near water freezes it: a falling ribbon of water whole, or a slab of a deep surface.
 ## Returns whether it made ice.
 func _freeze_water(x: float, y: float) -> bool:
-	if stage != "blue" or ice_cool > 0:
+	if ice_cool > 0:
+		return false
+	if veins != null:
+		return veins.freeze(x, y)
+	if stage != "blue":
 		return false
 	var p := iris
 	for i in falls.size():
@@ -1606,6 +1616,7 @@ func _heavy_move() -> bool:
 func _begin_attack(state: String, weapon: String) -> void:
 	var p := iris
 	p.weapon = weapon
+	swing_n += 1
 	p.enter(state)
 	if p.stance == "blue" and weapon == "sword":
 		_freeze_water(p.x + p.facing * float(ICE.reach_x), p.y - 14.0)
@@ -2960,6 +2971,8 @@ func _iris_hits() -> void:
 	if stage == "blue" and (SWORD_CUTS.has(p.state) or AXE_MOVES.has(p.state)):
 		_ring_bells()
 	# the red she took from the banner: the slash opens what is sealed
+	if is_slash() and veins != null:
+		veins.slash(swing_n)
 	if is_slash():
 		for s: Dictionary in seals:
 			var ahead: float = (s.x - p.x) * p.facing
@@ -4515,6 +4528,8 @@ func _respawn() -> void:
 	if light != null:
 		light.reset_small()   # the small sockets go dark and the mirrors go back; a main lamp stays lit
 		machines.reset()
+	if veins != null:
+		veins.respawn()
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
 	events.append({"type": "respawn"})
@@ -5472,6 +5487,8 @@ func step(input: Dictionary = {}) -> void:
 		p.buf_heavy -= 1
 	if stage == "blue":
 		_blue_world()
+	if veins != null:
+		veins.step()
 	_control(input)
 	_physics()
 	_iris_hits()
@@ -5490,7 +5507,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_home()
 	elif stage == "parkour":
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
-	elif stage == "purple":
+	elif stage == "purple" or stage == "purple_room":
 		pass  # slice 0: nothing to tell yet; later slices put the flow and the rooms' solved checks here
 	elif stage == "yellow" or stage == "yellow_room":
 		_story_yellow()

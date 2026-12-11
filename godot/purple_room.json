@@ -1,0 +1,230 @@
+{
+ "note": "DEBUG ONLY. The Violet Hospice's veins in two small rooms, one red and one blue, for trying and testing the flow. Red: a sluice, a valve and a gate. Blue: a fork whose drain has a throat; plugging it sends the flow to the gate. A real Hospice level uses the same keys.",
+ "name": "THE VIOLET HOSPICE",
+ "width": 640,
+ "ground": 150,
+ "top": -200,
+ "solids": [
+  [
+   290,
+   60,
+   12,
+   "wall"
+  ],
+  [
+   570,
+   60,
+   12,
+   "wall"
+  ]
+ ],
+ "platforms": [],
+ "pits": [],
+ "lanterns": [
+  40,
+  340
+ ],
+ "foes": [],
+ "exit": 620,
+ "rooms": [
+  {
+   "id": "red_room",
+   "x0": 0,
+   "x1": 320,
+   "solved_when": "gate:g1"
+  },
+  {
+   "id": "blue_room",
+   "x0": 320,
+   "x1": 640,
+   "solved_when": "gate:g2"
+  }
+ ],
+ "veins": [
+  {
+   "id": "r1",
+   "color": "red",
+   "points": [
+    [
+     40,
+     110
+    ],
+    [
+     200,
+     110
+    ]
+   ]
+  },
+  {
+   "id": "ra",
+   "color": "red",
+   "points": [
+    [
+     200,
+     110
+    ],
+    [
+     284,
+     110
+    ]
+   ],
+   "end": {
+    "kind": "gate",
+    "id": "g1"
+   }
+  },
+  {
+   "id": "rb",
+   "color": "red",
+   "points": [
+    [
+     200,
+     110
+    ],
+    [
+     200,
+     70
+    ],
+    [
+     240,
+     70
+    ]
+   ],
+   "end": {
+    "kind": "drain",
+    "id": ""
+   }
+  },
+  {
+   "id": "b1",
+   "color": "blue",
+   "points": [
+    [
+     330,
+     150
+    ],
+    [
+     480,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "ba",
+   "color": "blue",
+   "points": [
+    [
+     480,
+     150
+    ],
+    [
+     480,
+     120
+    ],
+    [
+     564,
+     120
+    ]
+   ],
+   "end": {
+    "kind": "gate",
+    "id": "g2"
+   }
+  },
+  {
+   "id": "bb",
+   "color": "blue",
+   "points": [
+    [
+     480,
+     150
+    ],
+    [
+     620,
+     150
+    ]
+   ],
+   "end": {
+    "kind": "drain",
+    "id": ""
+   }
+  }
+ ],
+ "sluices": [
+  {
+   "id": "s1",
+   "vein": "r1",
+   "x": 120,
+   "y": 110
+  }
+ ],
+ "valves": [
+  {
+   "id": "v1",
+   "vein": "r1",
+   "x": 200,
+   "y": 110,
+   "branch_a": "rb",
+   "branch_b": "ra",
+   "start": "a"
+  }
+ ],
+ "forks": [
+  {
+   "id": "f1",
+   "vein": "b1",
+   "branch_a": "ba",
+   "branch_b": "bb",
+   "default": "bb"
+  }
+ ],
+ "channels": [
+  {
+   "id": "c1",
+   "vein": "bb",
+   "x0": 480,
+   "x1": 620,
+   "y": 150,
+   "depth": 12
+  }
+ ],
+ "throats": [
+  {
+   "id": "t1",
+   "channel": "c1",
+   "x": 540,
+   "y": 150,
+   "drain": "bb"
+  }
+ ],
+ "gates": [
+  {
+   "id": "g1",
+   "vein": "ra",
+   "solid": 0
+  },
+  {
+   "id": "g2",
+   "vein": "ba",
+   "solid": 1
+  }
+ ],
+ "plans": {
+  "red_room": [
+   [
+    "slash",
+    "s1"
+   ],
+   [
+    "flip",
+    "v1"
+   ]
+  ],
+  "blue_room": [
+   [
+    "plug",
+    "t1"
+   ]
+  ]
+ }
+}
