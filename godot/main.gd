@@ -1931,6 +1931,30 @@ func _layer_at(c: CanvasItem, d: Dictionary) -> void:
 	c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)))
 
 
+## A sealed way the climb added before its art: a shut door in the wall, and once the slash has
+## cut it, the dark room behind with what it keeps (the shed: a cold brazier and a cairn; the
+## council tower: a torn bill on the wall). Placeholder shapes until the pictures are drawn.
+func _paint_seal_placeholder(c: CanvasItem, s: Dictionary) -> void:
+	var base := game.stand_y(float(s.x))
+	var at := _screen(float(s.x) - 12.0, base - 40.0)
+	var ink := Color(0.12, 0.02, 0.03)
+	var rose := Color(0.93, 0.72, 0.7)
+	if not s.open:
+		c.draw_rect(Rect2(at, Vector2(24, 40)), Color(0.36, 0.08, 0.1))
+		c.draw_rect(Rect2(at, Vector2(24, 40)), ink, false, 1.0)
+		for i in 3:
+			c.draw_rect(Rect2(at + Vector2(2, 8 + i * 12), Vector2(20, 1)), ink)
+		return
+	c.draw_rect(Rect2(at, Vector2(24, 40)), ink)
+	c.draw_rect(Rect2(at, Vector2(24, 40)), rose, false, 1.0)
+	if s.id == "shed":
+		c.draw_rect(Rect2(at + Vector2(4, 30), Vector2(8, 10)), Color(0.55, 0.2, 0.12))   # the brazier, cold
+		c.draw_rect(Rect2(at + Vector2(15, 26), Vector2(6, 14)), Color(0.5, 0.42, 0.42))  # the cairn
+	elif s.id == "playbill":
+		c.draw_rect(Rect2(at + Vector2(5, 8), Vector2(14, 18)), rose)
+		c.draw_rect(Rect2(at + Vector2(12, 8), Vector2(7, 9)), ink)  # torn
+
+
 func _paint_back(c: CanvasItem) -> void:
 	if level.get("tall", false):
 		_paint_back_tall(c)
@@ -1965,6 +1989,9 @@ func _paint_back(c: CanvasItem) -> void:
 		_paint_home(c)
 	# the ways that are shut, or have been cut open
 	for s: Dictionary in game.seals:
+		if not art.has(s.id):
+			_paint_seal_placeholder(c, s)
+			continue
 		var d: Dictionary = art[s.id]
 		var base := game.stand_y(float(s.x))
 		var at := _screen(float(s.x) - 6.0, base - float(d.h)) if s.id == "gate" else _screen(float(s.x), base)

@@ -104,6 +104,17 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 	match f.kind:
 		"beast":
 			return _beast_eta(g, f)
+		"thrower":
+			# the next bolt it looses, if she stands in its line
+			var ahead := (p.x - f.x) * f.facing
+			if ahead <= 12.0 or ahead >= float(s.sight) or absf(f.y - p.y) > 44.0:
+				return 999.0
+			var flight := maxf(0.0, ahead - 28.0) / float(s.bolt_speed)
+			if f.state == "wind":
+				return float(s.wind) - f.t + flight
+			if f.state == "loose" and f.count < int(s.get("volley", 1)):
+				return float(s.volley_gap) * f.count - f.t + flight
+			return 999.0
 		"hookman":
 			# it throws from its ledge, above her: whatever the height, if it has a line to her
 			if g._hook_line(f):

@@ -1171,7 +1171,7 @@ func climb_tests() -> void:
 	# 1. each step up from one tier of ground to the next is within a double jump and a vault
 	var tiers := []
 	for s: Array in lv.solids:
-		if s[3] == "plateau" and float(s[0]) >= 2500.0:
+		if s[3] == "plateau" and float(s[0]) >= 2500.0 and float(s[0]) < float(lv.drop[0]):
 			tiers.append(s)
 	var worst := 0.0
 	var contiguous := true
@@ -1305,11 +1305,12 @@ func beast_tests() -> void:
 	# half of the rest, and the one past the gate.
 	var opening: Array = first_n.slice(0, 3)
 	check("someone who only walks right is caught by the opening three beasts, half of the climb's, and the last (caught by %s of the first %d, and past the gate by %s)" % [str(first_n), n, str(the_last)],
-		opening == [1, 2, 3] and first_n.size() * 2 >= n and the_last == [n + 1])
+		opening == [1, 2, 3] and first_n.size() * 2 >= n and the_last.has(beasts_of(Sim.new("red")).size()))
 
 	# someone who stops when a beast wakes and then walks on: however long she waits, it catches her
 	var missed_by := []
-	var sample := [0, 1, 2, 4, n - 2, n]
+	# (the last is the one at the foot of the Drop, by the way out)
+	var sample := [0, 1, 2, 4, n - 2, beasts_of(Sim.new("red")).size() - 1]
 	for k: int in sample:
 		for wait in range(0, 81, 8):
 			if not stopped_then_walked(k, wait):
@@ -5087,11 +5088,59 @@ func garrison_tests() -> void:
 		float(Sim.FOES.hound.charge_speed) > float(Sim.FOES.beast.charge_speed) and int(Sim.FOES.hound.rest) < int(Sim.FOES.beast.rest))
 
 
+# The Drop and the return rooms (slice 4).
+func drop_tests() -> void:
+	var lv := Sim.level("red")
+	var g := Sim.new("red")
+	var gate_x := float(lv.seals[1].x)
+	var roof_y := g.stand_y(gate_x + 40.0)
+	var drop: Array = lv.drop
+	# 1. past the gate the roof ends, and the outer wall goes down 600 px in three ledges to the foot
+	var floors := []
+	var x := float(drop[0]) + 10.0
+	while x < float(drop[1]) + 20.0:
+		var y := g.stand_y(x)
+		if floors.is_empty() or absf(y - float(floors[-1])) > 0.5:
+			floors.append(y)
+		x += 10.0
+	var steps_ok := floors.size() == 4
+	for i in floors.size():
+		steps_ok = steps_ok and absf(float(floors[i]) - (roof_y + 150.0 * (i + 1))) < 0.5
+	check("the Drop: off the roof past the gate, down three ledges 150 px apart to the foot, 600 px below the roof (%s)" % str(floors), steps_ok)
+	# 2. a foe on each ledge, and the last beast at the foot, all asleep until the red is hers; the
+	# way out is at the foot
+	var on_ledges := 0
+	var last_at_foot := false
+	for f: Sim.Foe in g.foes:
+		if f.x > float(drop[0]) and f.x < float(drop[1]) and f.wakes == "red":
+			on_ledges += 1
+		if f.kind == "beast" and f.wakes == "red" and f.x > float(drop[1]):
+			last_at_foot = absf(f.y - (roof_y + 600.0)) < 0.5
+	check("one foe on each of the Drop's ledges (%d), the last beast at the foot (%s), the way out at the foot" % [on_ledges, last_at_foot],
+		on_ledges == 3 and last_at_foot and absf(g.stand_y(float(lv.exit)) - (roof_y + 600.0)) < 0.5)
+	# 3. the return rooms: shut until the slash, and each opened by it from in front of its door
+	var rooms := {"shed": 2, "playbill": 3}
+	for id: String in rooms:
+		var i: int = rooms[id]
+		var sx := float(lv.seals[i].x)
+		var shut: bool = not Sim.new("red").seals[i].open
+		check("the %s is shut, and a slash in front of it opens it" % id,
+			lv.seals[i].id == id and shut and slash_opens(sx - 30.0, g.stand_y(sx - 30.0), 1, i))
+	# 4. the council tower is the quiet tier: no foe stands on it
+	var px := float(lv.seals[3].x)
+	var quiet := true
+	for f: Sim.Foe in g.foes:
+		if absf(f.home - px) < 120.0 and absf(f.y - g.stand_y(px)) < 2.0:
+			quiet = false
+	check("the council tower, where the playbill hangs, holds no foe", quiet)
+
+
 func _init() -> void:
 	gray_tests()
 	red_tests()
 	climb_tests()
 	garrison_tests()
+	drop_tests()
 	cue_tests()
 	bearer_tests()
 	keeper_and_husk_tests()
