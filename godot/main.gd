@@ -35,6 +35,13 @@ const GRAY_EYE := Color("b4b4b4")
 const RED_MOD := Color(1.0, 0.5, 0.46)    # what a gray picture is multiplied by in the Red Kingdom (the lantern, the hit effects)
 const PALE_RED := Color("ffd9d3")
 const INK_RED := Color("1c0306")
+const TouchScript := preload("res://touch.gd")
+# The instant the flash takes Sable she is on her feet and looks about her, frantic, not understanding:
+# this many ticks, turning to look the other way every SOB_TURN of them. Only then does she go down on
+# her knees and weep. (The view's alone: it takes these ticks from the front of the rules' SOB
+# frames, whose total is unchanged.)
+const SOB_LOOK := 72
+const SOB_TURN := 18
 const PRESS_KEYS := {
 	KEY_SPACE: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge", KEY_SEMICOLON: "dodge",
@@ -361,6 +368,7 @@ var over: Layer
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	add_child(TouchScript.new(OS.has_feature("web") and _url_has_touch()))
 	atlas = JSON.parse_string(FileAccess.get_file_as_string("res://art/atlas.json"))
 	bone = Color(String(atlas.colors.bone))
 	ink = Color(String(atlas.colors.ink))
@@ -561,6 +569,12 @@ func _notification(what: int) -> void:
 	# tabbed out: the game waits (not on the last card, where there is nothing to wait for)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game != null and not _last_card():
 		paused = true
+
+
+## `?touch` on the web address shows the touch controls on a desktop (to try them with a mouse-less
+## touch emulation).
+func _url_has_touch() -> bool:
+	return bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('touch')", true))
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1442,9 +1456,9 @@ func _follow() -> void:
 		land_t -= 1
 	if dash_settle_t < DASH_SETTLE_FRAMES:
 		dash_settle_t += 1
-	if p.state == "sob" and p.t >= int(Sim.SOB.down) and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
+	if p.state == "sob" and p.t >= int(Sim.SOB.down) + SOB_LOOK and p.t < int(Sim.SOB.down) + int(Sim.SOB.weep):
 		# a breath caught at each shudder of the weeping, barely there (iris0_sobbing's beats)
-		var beat := (p.t - int(Sim.SOB.down)) % 120
+		var beat := (p.t - int(Sim.SOB.down) - SOB_LOOK) % 120
 		if beat == 0 or beat == 14 or beat == 52 or beat == 66:
 			_play("dodge", 0.42, -21.0)
 	if mate_land > 0:
@@ -1632,10 +1646,13 @@ func _iris_pose() -> Array:
 			var s: Dictionary = Sim.SOB
 			var down := int(s.down)
 			var held := down + int(s.weep)
-			if p.t < down:
-				return ["iris0_sob", p.t]
+			if p.t < SOB_LOOK:
+				# the flash has just taken him: on her feet, head snapping round, looking for him
+				return ["iris0_search", mini(p.t, int(atlas.clips["iris0_search"].n) - 1)]
+			if p.t < SOB_LOOK + down:
+				return ["iris0_sob", p.t - SOB_LOOK]
 			if p.t < held:
-				return ["iris0_sobbing", (p.t - down) % int(atlas.clips["iris0_sobbing"].n)]
+				return ["iris0_sobbing", (p.t - SOB_LOOK - down) % int(atlas.clips["iris0_sobbing"].n)]
 			if p.t < held + int(s.still):
 				return ["iris0_sob", down - 1]
 			return ["iris0_sob", maxi(0, down - 1 - (p.t - held - int(s.still)) * down / int(s.rise))]
@@ -2311,6 +2328,15 @@ func _paint_blood(c: CanvasItem) -> void:
 		c.draw_texture(_texture(art.blood.file), _screen(0.0, float(art.blood.top)))
 
 
+## The way she is drawn facing: as the rules have it, but while she looks about for Sable (as the
+## flash takes him) she turns to look the other way every SOB_TURN ticks, starting toward where he was.
+func _drawn_facing() -> int:
+	var p := game.iris
+	if p.state == "sob" and p.t < SOB_LOOK:
+		return p.facing if (p.t / SOB_TURN) % 2 == 0 else -p.facing
+	return p.facing
+
+
 ## What casts a shadow: [clip, frame, x, floor y, facing].
 func _casters() -> Array:
 	var out := []
@@ -2337,7 +2363,7 @@ func _casters() -> Array:
 		var floor_y := game.floor_at(p.x, p.y)
 		if floor_y < INF and floor_y - p.y < 70.0:
 			var pose := _iris_pose()
-			out.append([pose[0], pose[1], p.x, floor_y, p.facing])
+			out.append([pose[0], pose[1], p.x, floor_y, _drawn_facing()])
 	return out
 
 
@@ -2477,7 +2503,7 @@ func _paint_hero(c: CanvasItem) -> void:
 	if white_t == 0 and not blink:
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
-		_figure(c, pose, p.x, p.y + _lift(pose), p.facing)
+		_figure(c, pose, p.x, p.y + _lift(pose), _drawn_facing())
 		if dash_settle_t < DASH_SETTLE_FRAMES:
 			# her last dash picture, held over what follows it and fading out: the sword's reach
 			# changes under a dissolve instead of in one jump cut
@@ -2536,7 +2562,7 @@ func _paint_flat(c: CanvasItem) -> void:
 		var p := game.iris
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
-		_sprite(c, pose[0], pose[1], _screen(p.x, p.y + _lift(pose)), p.facing)
+		_sprite(c, pose[0], pose[1], _screen(p.x, p.y + _lift(pose)), _drawn_facing())
 
 
 ## What stands in front of her: dark stones and grass along the bottom edge, sliding by faster
