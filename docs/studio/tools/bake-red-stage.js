@@ -6,7 +6,7 @@ const B=require("./bake-lib")();
 const {S,sel,colors,atlas,gray,hazed,scaled,writePNG,root,redden}=B;
 const {makeFB,painter,repaint,lightPass,lamp,state,hash,rect,oval,poly,capsule,pack,tree,tufts,rubble,BAYER,C,mix,clamp}=S;
 const level=JSON.parse(fs.readFileSync(path.join(root,"godot/red.json"),"utf8"));
-const VIEW_W=320,VIEW_H=180,TRAVEL=level.width-VIEW_W,G=level.ground,TOP=level.top;
+const VIEW_W=384,VIEW_H=180,TRAVEL=level.width-VIEW_W,G=level.ground,TOP=level.top;
 const FOG=gray(.64);
 const stage={};
 const save=(name,fb,more)=>{repaint(fb.d,fb.w,colors);redden(fb.d);writePNG("red_"+name+".png",fb.w,fb.h,fb.d);stage[name]=Object.assign({file:"red_"+name+".png",w:fb.w,h:fb.h},more)};
