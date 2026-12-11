@@ -42,6 +42,23 @@ func _init() -> void:
 	check("so can red and blue", gray.has_red and gray.has_blue and not gray.owns("purple"))
 	check("a plain Gray Hollow still starts with none", not Sim.new("gray").has_red and not Sim.new("gray").has_blue and not Sim.new("gray").owns("purple"))
 
+	# the way in is the color system's own rule: both parents of purple
+	var way := Sim.new("gray")
+	check("the way to purple is shut with neither or one of red and blue", not way.route_open("purple"))
+	way.grant("red")
+	check("... still shut with red alone", not way.route_open("purple"))
+	way.grant("blue")
+	check("... and open with red and blue", way.route_open("purple") and not way.owns("purple"))
+	var w := Sim.new("purple")
+	w.step({"color": "purple"})
+	var locked := false
+	for e: Dictionary in w.events:
+		locked = locked or e.type == "locked"
+	check("without the Matron's gift, asking for purple shows the locked cue and leaves her gray", locked and w.iris.stance == "")
+	w.grant("purple")
+	w.step({"color": "purple"})
+	check("once granted, the same request wears it", w.iris.stance == "purple")
+
 	# stepping: she stands, runs, and keeps her feet; the stance swaps still work
 	var s := Sim.new("purple")
 	for i in 120:
