@@ -9,7 +9,8 @@ neighbours in `sim.gd` (search "Vigil"), the numbers in `FOES["vigil"]`, the fig
 A flat deck 360 px wide (`arena` 4280 to 4640 in `yellow.json`), the Keeper on its dais in the middle. A
 lantern stands at the left end. Stepping 34 px onto the deck starts the fight: the deck locks her in
 (`locked`), the camera rises 34 px, the Keeper wakes. A death puts her at the lantern with the Keeper whole,
-the halo gone and the mirrors as they began; the fight starts again when she steps out.
+the halo gone and the mirrors as they began; the fight starts again when she steps out. When the Keeper falls the
+deck unlocks and [the take and the Afterlight](yellow-afterlight.md) follow.
 
 Two mirror pairs stand 138 px either side of the dais, a chest mirror 28 px up and a head mirror 56 px up.
 All four start edge-on, so a beam passes straight through them.

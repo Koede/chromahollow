@@ -46,6 +46,7 @@ var blockers: Array = []         # {id, rect, kind?}: what the sim says stops a 
 var beams: Array = []            # this frame's beams
 var free_beams: Array = []       # ... and the puzzle beams as they would run with no moth in the way (what a moth feeds on)
 var events: Array = []           # what happened since the sim last took them (it empties this each frame)
+var owns := Callable()           # color id -> bool, from the sim: a socket with a `needs` burns only for a color she owns
 
 
 ## Read the level's light objects. Missing keys mean none of that object.
@@ -64,6 +65,10 @@ func load_level(lv: Dictionary) -> void:
 		add_mirror(String(d.id), Vector2(d.x, d.y), int(d.step), String(d.get("seized", "")))
 	for d: Dictionary in lv.get("sockets", []):
 		add_socket(String(d.id), Vector2(d.x, d.y), int(d.face), String(d.get("kind", "spark")), int(d.get("tier", 0)))
+		if d.has("needs"):
+			sockets[String(d.id)].needs = String(d.needs)   # it burns only once she owns this color (green's blue lens)
+		if d.has("half"):
+			sockets[String(d.id)].half = float(d.half)      # a wide lens: a longer plate, so an aimed beam need not be exact
 		if bool(d.get("lit", false)):
 			sockets[String(d.id)].done = true       # one the tower has lit from the start (a lift that always runs)
 			sockets[String(d.id)].lit = true
@@ -170,7 +175,7 @@ func _first_hit(pos: Vector2, d: int, left: float, skip_mirror := "") -> Diction
 	for id: String in sockets:
 		var sk: Dictionary = sockets[id]
 		var face: Vector2 = DIRS[int(sk.face)]
-		var plate := Vector2(-face.y, face.x) * SOCKET_HALF
+		var plate := Vector2(-face.y, face.x) * float(sk.get("half", SOCKET_HALF))
 		var c := Vector2(sk.x, sk.y)
 		_try_segment(best, pos, v, c - plate, c + plate, "socket", id)
 	return best
@@ -295,6 +300,8 @@ func _apply_beam(b: Beam) -> void:
 	if b.end_kind != "socket":
 		return
 	var s: Dictionary = sockets[b.end_id]
+	if s.has("needs") and not (owns.is_valid() and bool(owns.call(String(s.needs)))):
+		return        # a lens that belongs to another color's world: the beam ends on it and it stays dark
 	var diff := absi(posmod(b.end_dir - (int(s.face) + 4) + 4, 8) - 4)
 	if diff <= 1:
 		s.hit_now = true

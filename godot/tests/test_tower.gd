@@ -83,7 +83,7 @@ func structure_tests() -> void:
 	for m: Dictionary in lv.machines:
 		if String(m.get("socket", "")) != "" and not sockets.has(String(m.socket)):
 			bad.append(m.id)
-		if String(m.get("socket", "")) == "" and not m.has("marks"):
+		if String(m.get("socket", "")) == "" and not m.has("marks") and not m.has("owns"):
 			bad.append(m.id + " (fed by nothing)")
 	for l: Dictionary in lv.lamps:
 		if String(l.get("power", "")) != "" and not sockets.has(String(l.power)):
@@ -509,7 +509,7 @@ func story_tests() -> void:
 		if m.id == "g_oc":
 			sealed = float(m.open) < 0.01
 	check("... but opens with three", not sealed and g.marks_lit() == 3)
-	g.iris.x = float(lv.exit) + 2.0
+	g.iris.x = float(lv.arena[0]) + 60.0
 	g.iris.y = g.stand_y(g.iris.x)
 	g.iris.on_ground = true
 	run(g, 5)
@@ -519,7 +519,7 @@ func story_tests() -> void:
 	g.iris.x = float(lv.exit) + 2.0
 	g.iris.y = g.stand_y(g.iris.x)
 	run(g, 5)
-	check("without a fallen Keeper standing at the middle of the deck ends nothing", not g.done)
+	check("without the yellow, standing at the road's end ends nothing", not g.done)
 
 
 # ---------------------------------------------------------------- the bot

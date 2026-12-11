@@ -32,8 +32,9 @@ func decide(g: Sim) -> Dictionary:
 		slid = false
 	var out := {}
 	# once she has the color it wears, she wears it (by a pick, not a toggle: the bot sends what it wants)
-	if wear != "" and g.owns(wear) and p.stance != wear:
-		out["color"] = wear
+	var want_color := "yellow" if g.stage == "yellow" and g.owns("yellow") else wear
+	if want_color != "" and g.owns(want_color) and p.stance != want_color:
+		out["color"] = want_color
 
 	# a clean parry has just landed: answer it, the lunge before the axe and the crush after
 	if p.state == "free" and p.free > 0:
@@ -396,6 +397,9 @@ func _eye_threat(g: Sim, out: Dictionary) -> bool:
 			continue          # it does not point at her
 		var toward := 1 if at.x >= p.x else -1
 		if absf(v.x) >= 0.7:
+			var aim: Variant = _turn_aim(g)
+			if aim != null and p.stance == "yellow":
+				out["aim"] = aim
 			_answer(g, f, float(Sim.CUE) - f.t, out)
 			return true
 		_go(g, -toward if absf(at.x - p.x) < 2.0 else (1 if p.x >= at.x else -1), out)
@@ -546,7 +550,7 @@ func _plan(g: Sim, out: Dictionary) -> bool:
 	if g.light == null:
 		return false
 	var p := g.iris
-	for e: Dictionary in g.level(g.stage).get("plan", []):
+	for e: Dictionary in _rooms(g):
 		if p.x < float(e.at) or p.x > float(e.past):
 			continue
 		for a: Dictionary in e.do:
@@ -554,12 +558,64 @@ func _plan(g: Sim, out: Dictionary) -> bool:
 				if g.light.is_lit(String(a.wait)):
 					continue
 				return true
+			if a.has("shine") or a.has("turn"):
+				if g.light.is_lit(String(a.get("shine", a.get("turn", "")))):
+					continue
+				_stand_at(g, a, out)
+				# her own lamp is held on the lens until it burns: always for a `shine`, and for a `turn` once there is
+				# no eye left to give her a beam to turn (she has had to put it out)
+				if (a.has("shine") or not _eye_alive(g, float(a.at))) and p.state == "free" and p.facing == int(a.face) \
+						and p.stance == "yellow":
+					out["shine"] = true
+					if a.has("aim"):
+						out["aim"] = Vector2i(int(a.aim[0]), int(a.aim[1]))
+				return true
 			var m: Dictionary = g.light.mirrors[String(a.cut)]
 			if int(m.pending) == int(a.to):
 				continue
 			_cut(g, m, a, out)
 			return true
 	return false
+
+
+## Whether a lens-eye that can see the spot x is still alive.
+func _eye_alive(g: Sim, x: float) -> bool:
+	for f: Sim.Foe in g.foes:
+		if f.kind == "lenseye" and f.state != "dead" and f.state != "gone" and absf(f.x - x) <= 250.0:
+			return true
+	return false
+
+
+## The level's rooms: the tower's `plan`, then the road's after the Keeper.
+func _rooms(g: Sim) -> Array:
+	var lv := g.level(g.stage)
+	return lv.get("plan", []) + lv.get("road", [])
+
+
+## Walk to where an action is done from (within 8 px, 14 once there), and face the way it asks.
+func _stand_at(g: Sim, a: Dictionary, out: Dictionary) -> void:
+	var p := g.iris
+	var key := "at%d" % int(a.at)
+	var dx := float(a.at) - p.x
+	if absf(dx) > (14.0 if spot == key else 8.0):
+		spot = ""
+		_go(g, 1 if dx > 0.0 else -1, out)
+		return
+	spot = key
+	if p.state == "free" and p.facing != int(a.face):
+		out["right" if int(a.face) > 0 else "left"] = true
+
+
+## Where the level wants a turned beam aimed: the `turn` action of the plan she is in (null if none).
+func _turn_aim(g: Sim) -> Variant:
+	var p := g.iris
+	for e: Dictionary in _rooms(g):
+		if p.x < float(e.at) or p.x > float(e.past):
+			continue
+		for a: Dictionary in e.do:
+			if a.has("turn") and not g.light.is_lit(String(a.turn)):
+				return Vector2i(int(a.aim[0]), int(a.aim[1]))
+	return null
 
 
 func _cut(g: Sim, m: Dictionary, a: Dictionary, out: Dictionary) -> void:

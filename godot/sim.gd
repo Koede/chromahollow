@@ -196,6 +196,7 @@ const LEAD_FRAMES := 120        # if she has not got there by then, she kneels w
 const TAKE_KNEEL := 30          # she kneels to the fallen banner as she knelt to the axe
 const ABSORB_FRAMES := 130      # how long the red takes to leave the cloth and reach her
 const TAKE_RISE := 24
+const TAKE_STAND := 50.0        # she kneels this far west of the fallen Keeper
 const POLE_AHEAD := 29.0        # the banner's pole stands this far in front of the fallen bearer
 const POLE_NEAR := 40.0         # this close to the pole the game walks her to her place beside it
 const POLE_STAND := 16.0        # ... which is this far beyond the pole, clear of the body
@@ -629,6 +630,7 @@ func _setup_yellow(lv: Dictionary) -> void:
 	exit_x = float(lv.get("exit", 0.0))
 	light = Light.new()
 	light.solids = solids
+	light.owns = owns
 	light.load_level(lv)
 	machines = Machines.new(self)
 	machines.load_level(lv)
@@ -795,7 +797,15 @@ func skip_to(beat: String) -> void:
 				s.done = true
 				s.lit = true
 		if beat == "afterlight":
+			# the Keeper is down and the yellow is hers: she stands at the lantern beyond the deck's east door
+			if vigil != null:
+				vigil.enter("dead")
+				vigil.t = 999
+				vigil_on = false
+				locked = Vector2(-1, -1)
 			has_yellow = true
+			stripes = maxi(stripes, 1)        # what the real take gives a run that has beaten only this one
+			iris.stance = "yellow"
 		return
 	if stage == "home":
 		# "court": near the way she came in; "yard": well along, in the yard, with the climb to
@@ -1297,6 +1307,9 @@ func _follow_lead() -> void:
 	if stage == "gray":
 		p.facing = axe_dir if absf(axe_x - p.x) < 1.0 else (1 if axe_x > p.x else -1)
 		p.enter("pickup")
+	elif stage == "yellow":
+		p.facing = 1 if vigil.x > p.x else -1       # to the fallen Keeper, her head bowed to its crown
+		p.enter("take")
 	else:
 		var pole := pole_x()
 		p.facing = -bearer.facing if absf(pole - p.x) < 1.0 else (1 if pole > p.x else -1)
@@ -1746,17 +1759,20 @@ func _advance() -> void:
 			if p.t >= SOB_FRAMES:
 				p.enter("free")
 		"take":
-			# kneeling at the fallen banner: the red leaves the cloth and comes to her
-			if p.t == TAKE_KNEEL:
-				absorb_t = 0
-				events.append({"type": "absorb", "pos": Vector2(bearer.x, bearer.y - 110.0)})
-			if p.t == TAKE_KNEEL + ABSORB_FRAMES:
-				has_red = true
-				stripes = 1
-				p.stance = "red"
-				events.append({"type": "red_returns", "pos": Vector2(bearer.x, bearer.y)})
-			if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
-				p.enter("free")
+			if stage == "yellow":
+				_take_yellow()
+			else:
+				# kneeling at the fallen banner: the red leaves the cloth and comes to her
+				if p.t == TAKE_KNEEL:
+					absorb_t = 0
+					events.append({"type": "absorb", "pos": Vector2(bearer.x, bearer.y - 110.0)})
+				if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+					has_red = true
+					stripes = 1
+					p.stance = "red"
+					events.append({"type": "red_returns", "pos": Vector2(bearer.x, bearer.y)})
+				if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+					p.enter("free")
 		"dead":
 			if p.t >= DEAD_FRAMES:
 				_respawn()
@@ -4364,20 +4380,59 @@ func _light_step() -> void:
 ## yellow is hers (slice 8 gives that its scene: for now it ends the level).
 func _story_yellow() -> void:
 	var p := iris
-	if done or vigil == null or not level(stage).has("arena"):
+	var lv := level(stage)
+	if done or not lv.has("arena"):
 		return
-	var arena: Array = level(stage).arena
-	if not vigil_on and vigil.state == "idle" and p.x > float(arena[0]) + 34.0 and p.on_ground and p.state != "dead":
-		vigil_on = true
-		locked = Vector2(float(arena[0]) + 8.0, float(arena[1]) - 8.0)
-		events.append({"type": "vigil"})
-	if vigil.state == "dead" and vigil.t > 90 and p.state == "free" and p.on_ground:
-		if not owns("yellow"):
-			grant("yellow")
+	var arena: Array = lv.arena
+	if vigil != null:
+		if not vigil_on and vigil.state == "idle" and p.x > float(arena[0]) + 34.0 and p.on_ground and p.state != "dead":
+			vigil_on = true
+			locked = Vector2(float(arena[0]) + 8.0, float(arena[1]) - 8.0)
+			events.append({"type": "vigil"})
+		# the Keeper is down: she is walked to its feet and kneels, and the yellow comes to her
+		if vigil.state == "dead" and vigil.t > 90 and not owns("yellow") and not led and p.state == "free" and p.on_ground:
+			_begin_lead(take_spot())
+	# the way out: past the lamplighter's place, with the yellow, the level is over
+	if owns("yellow") and p.x >= exit_x and p.on_ground and p.state == "free" and (vigil == null or vigil.state == "dead"):
 		done = true
 		p.vx = 0.0
 		p.enter("end")
+		events.append({"type": "flash", "pos": Vector2(exit_x + 70.0, p.y - 36.0), "last": true})
 		events.append({"type": "exit"})
+
+
+## Where she kneels to the fallen Keeper: a little west of its body, inside the deck.
+func take_spot() -> float:
+	var arena: Array = level(stage).arena
+	return clampf(vigil.x - TAKE_STAND, float(arena[0]) + 8.0, float(arena[1]) - 8.0)
+
+
+## The yellow leaves the cracked crown lens as drops of gold and crosses to her eye; then the roof opens.
+func _take_yellow() -> void:
+	var p := iris
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": vigil_crown(vigil)})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		grant("yellow")
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = "yellow"
+		events.append({"type": "yellow_returns", "pos": vigil_crown(vigil)})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
+		events.append({"type": "daylight", "pos": Vector2(p.x, p.y - 200.0)})     # the roof opens; the tower's machines all start
+
+
+## The floor under the way out's end (where the lamplighter stands and the door is drawn).
+func ground_of_exit() -> float:
+	return stand_y(exit_x)
+
+
+## Green's half-gate: a sealed door of two lenses beside the way out. It opens only when both burn, and the blue one
+## belongs to blue's world (`needs` blue): no beam of hers lights it until she owns blue, so here it stays shut.
+func green_open() -> bool:
+	if light == null or not light.sockets.has("s_gy") or not light.sockets.has("s_gb"):
+		return false
+	return light.is_lit("s_gy") and light.is_lit("s_gb")
 
 
 ## How many of the shaft's marks burn: the tiers' main lamps that are lit (a tier is a socket with tier > 0).

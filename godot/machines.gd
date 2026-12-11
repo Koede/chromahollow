@@ -113,6 +113,8 @@ func step() -> void:
 		var on: bool = String(m.socket) != "" and sim.light != null and sim.light.is_lit(String(m.socket))
 		if m.has("marks"):
 			on = sim.marks_lit() >= int(m.marks)      # the Oculus seal: it opens when this many marks burn
+		if m.has("owns"):
+			on = sim.owns(String(m.owns))             # the deck's east door: it opens when the yellow is hers
 		if on != bool(m.on):
 			m.on = on
 			sim.events.append({"type": "machine_on" if on else "machine_off", "id": m.id})

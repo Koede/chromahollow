@@ -22,6 +22,7 @@ const ColorInput := preload("res://color_input.gd")
 
 const VIEW := Vector2(320, 180)
 const RED := Color("ff4438")
+const GOLD := Color("ffd84a")        # the yellow, as drops from the crown lens and on the last card
 const BLUE := Color("3d9bff")
 const GRAY_EYE := Color("b4b4b4")
 # W and the Up arrow are held for up (the rising cut, an upward dash), so only Space jumps.
@@ -78,6 +79,7 @@ const LIFT_HOLD := 3           # frames the lying axe stays drawn into the lift,
 const FLOOR_ON_SCREEN := 166.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
 const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
+const YELLOW_CARD := 700       # the Golden Sanctum's last card can be answered after this many frames of the end
 const HOME_CARD := 640         # ... and until the last card can be answered
 const RED_TRAVEL := 38         # frames a mote of the red takes from the cloth to her eye
 # The banner seen from the watch tower: where its pole stands on the far layer's picture (the
@@ -316,6 +318,9 @@ var blood_reach := -1.0       # how far the old blood has spread, or -1 before i
 var absorb := -1              # frames since the red began leaving the banner, or -1
 var cloth: Array = []         # where the red is in the fallen banner, from the bearer's feet: [Vector2]
 var eye_red := false          # the first of the red has reached her eye
+var absorb_from := Vector2.ZERO   # in the Golden Sanctum: where the yellow leaves the cracked crown lens from
+var day_t := -1               # frames since the Great Lens's roof opened and the daylight came, or -1
+var flash_t := -1             # frames since the lamplighter's last flash, or -1
 var glints: Array = []        # the cues showing now: {who, pos, t}
 var lash := -1                # frames since the warning for the cloth began, or -1
 var axe_lay := {}             # the axe on the ground: {x, dir, t}; t counts from the lift, -1 before it
@@ -516,6 +521,9 @@ func _begin(stage_name: String, at := "") -> void:
 	absorb = -1
 	cloth = []
 	eye_red = false
+	absorb_from = Vector2.ZERO
+	day_t = -1
+	flash_t = -1
 	glints = []
 	lash = -1
 	axe_lay = {}
@@ -607,14 +615,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
 func _last_card() -> bool:
-	return game.done and stage == "home" and end_t > HOME_CARD
+	return game.done and (stage == "home" or stage == "yellow") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
 
 
 ## The whole game from its first step, as if by someone who has never played: this is the only
 ## place where what she has done is forgotten.
 func _begin_again() -> void:
 	used = {}
-	_begin("gray")
+	_begin("yellow" if stage == "yellow" else "gray")
 
 
 ## R (Back on a controller) held for a second begins this stage again. One press does nothing, so
@@ -750,7 +758,7 @@ func _physics_process(_delta: float) -> void:
 		pressed.erase("parry")
 		parry_stop = false
 	kept.clear()
-	if game.done and end_t > 200 and stage != "home" and (end_t > 620 or not pressed.is_empty()):
+	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home
 		_begin("red" if stage == "gray" else "home")
 		return
@@ -842,6 +850,10 @@ func _run_clocks() -> void:
 			axe_lay = {}
 	if absorb >= 0:
 		absorb += 1
+	if day_t >= 0:
+		day_t += 1
+	if flash_t >= 0:
+		flash_t += 1
 	if far_seen >= 0:
 		far_seen += 1
 	# once the three have begun to go they go on going, whether she watches or not
@@ -1244,8 +1256,23 @@ func _react() -> void:
 			"absorb":
 				absorb = 0
 				eye_red = false
-				cloth = _cloth_points()
+				if stage == "yellow":
+					absorb_from = e.pos      # the cracked crown lens: the yellow leaves it as drops of pale gold
+				else:
+					cloth = _cloth_points()
 				_play("spark", 0.7)
+			"yellow_returns":
+				shake = maxi(shake, 6)
+				_play("swell")
+				_burst(e.pos, 16, Color(1.0, 0.92, 0.5, 0.9), 2.0, 0.04, 36)
+			"daylight":
+				# the roof opens: real daylight, and every machine in the tower begins
+				day_t = 0
+				_play("seal", 0.8)
+			"flash":
+				flash_t = 0
+				_play("spark", 1.6)
+				_burst(e.pos, 10, Color(1.0, 0.97, 0.7, 0.9), 1.6, 0.0, 20)
 			"red_returns":
 				blood_from = e.pos.x
 				blood_reach = 0.0
@@ -1492,9 +1519,14 @@ func _follow() -> void:
 	# thrown off it like sparks: each mote starts inside the cloth, sags as it crosses and never
 	# rises, and the last of them arrive as the cloth is left gray.
 	if absorb >= 0 and absorb <= Sim.ABSORB_FRAMES - RED_TRAVEL and absorb % 2 == 0:
-		var from := _cloth_point()
-		motes.append({"pos": from, "from": from, "to": true, "life": RED_TRAVEL, "t": 0, "color": RED,
-			"sag": randf_range(3.0, 9.0)})
+		if stage == "yellow":
+			var at := absorb_from + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
+			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0, "color": GOLD,
+				"sag": randf_range(3.0, 9.0)})
+		else:
+			var from := _cloth_point()
+			motes.append({"pos": from, "from": from, "to": true, "life": RED_TRAVEL, "t": 0, "color": RED,
+				"sag": randf_range(3.0, 9.0)})
 
 
 ## Where the red is in the fallen bearer, measured from the bearer's feet in its picture: read
@@ -1923,7 +1955,7 @@ func _eye_color() -> Color:
 	if p.stance != "":
 		return Colors.rgb(p.stance)
 	if p.state == "take" and eye_red:
-		return RED  # the first of the red has crossed from the cloth
+		return GOLD if stage == "yellow" else RED  # the first of the color has crossed to her
 	return GRAY_EYE
 
 
@@ -2628,7 +2660,7 @@ func _paint_light(c: CanvasItem) -> void:
 		c.draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), LIGHT_DARK)
 	for sk: Dictionary in l.sockets.values():
 		var face: Vector2 = Light.DIRS[int(sk.face)]
-		var plate := Vector2(-face.y, face.x) * Light.SOCKET_HALF
+		var plate := Vector2(-face.y, face.x) * float(sk.get("half", Light.SOCKET_HALF))
 		var at := _screen(sk.x, sk.y)
 		c.draw_line(at - plate, at + plate, LIGHT_BEAM if sk.lit else LIGHT_DARK, 3.0)
 
@@ -2688,6 +2720,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_end_red(c)
 	elif stage == "home":
 		_paint_end_home(c)
+	elif stage == "yellow":
+		_paint_afterlight(c)
 	if fade_in > 0:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.0, 0.01, float(fade_in) / 60.0))
 	if end_t == 0:
@@ -3049,6 +3083,43 @@ func _paint_end_home(c: CanvasItem) -> void:
 		_words(c, "RED HAS COME BACK", 80, RED, 2, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
 	if end_t > HOME_CARD:
 		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
+
+
+## The Golden Sanctum after the Keeper: the roof open to the daylight, green's half-gate beside the road's end, the
+## lamplighter waiting there, and when the road is walked, the dark, the kingdom's name and the last card.
+func _paint_afterlight(c: CanvasItem) -> void:
+	if day_t >= 0:
+		# the daylight comes in softly: a warm wash that never goes past a tenth, and a few pale shafts down from the roof
+		var a := 0.10 * smoothstep(0.0, 120.0, float(day_t)) * (1.0 - clampf((end_t - 40) / 120.0, 0.0, 1.0))
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(1.0, 0.95, 0.7, a))
+	if game.light != null and level.has("green"):
+		var gr: Dictionary = level.green
+		var door := _screen(float(gr.x), game.ground_of_exit())
+		var yl: bool = game.light.is_lit("s_gy")
+		var bl: bool = game.light.is_lit("s_gb")
+		# the door: a frame, two lenses (the yellow one lit once her shine has found it), and a seam that stays shut
+		c.draw_rect(Rect2(door.x - 12, door.y - 84, 24, 84), Color(LIGHT_DARK, 0.9), false, 1.0)
+		c.draw_line(Vector2(door.x, door.y - 84), Vector2(door.x, door.y), Color(LIGHT_DARK, 0.9), 1.0)
+		c.draw_circle(door + Vector2(0, -24), 4.0, LIGHT_BEAM if yl else LIGHT_DARK)
+		c.draw_circle(door + Vector2(0, -66), 4.0, Color(0.55, 0.7, 1.0) if bl else Color(0.2, 0.25, 0.35))
+	if level.has("green"):
+		# the lamplighter on the road's end, with her hand mirror
+		var lp := _screen(game.exit_x + 70.0, game.ground_of_exit())
+		c.draw_line(lp, lp + Vector2(0, -26), bone, 1.0)
+		c.draw_circle(lp + Vector2(0, -30), 3.0, bone)
+		c.draw_line(lp + Vector2(0, -20), lp + Vector2(-10, -26), bone, 1.0)
+		if flash_t >= 0 and flash_t < 24:
+			c.draw_arc(lp + Vector2(-12, -27), 4.0 + flash_t * 0.4, 0.0, TAU, 16, Color(1.0, 0.97, 0.7, 1.0 - flash_t / 24.0), 1.0)
+	# the end
+	if end_t > 60:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.015, 0.0, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
+	_paint_eye(c)
+	if end_t > 250:
+		_words(c, "THE GOLDEN SANCTUM", 58, bone, 2, clampf((end_t - 250) / 60.0, 0.0, 1.0))
+	if end_t > 400:
+		_words(c, "YELLOW HAS COME BACK", 80, GOLD, 2, clampf((end_t - 400) / 60.0, 0.0, 1.0))
+	if end_t > YELLOW_CARD:
+		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - YELLOW_CARD) / 60.0, 0.0, 1.0))
 
 
 func _paint_eye(c: CanvasItem) -> void:
