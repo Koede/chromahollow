@@ -1733,7 +1733,7 @@ func _foe_pose(f: Sim.Foe) -> Array:
 			return _loop("bearer_walk") if f.moving else _loop("bearer_rest")
 	var k := f.kind + "_"
 	if not atlas.clips.has(k + "rest"):
-		# the climb's new foes have no pictures of their own yet: a pike stands in a husk's, a
+		# the red's new foes have no pictures of their own yet: a pike stands in a husk's, a
 		# bulwark in the keeper's (placeholders until their sheets are drawn)
 		k = PLACEHOLDER_CLIPS.get(f.kind, "husk_")
 		if (f.state == "again" or f.state == "drop_tell") and not atlas.clips.has(k + "again"):
@@ -2094,10 +2094,9 @@ func _paint_home(c: CanvasItem) -> void:
 						c.draw_rect(Rect2(q.x + rdir * (1 + i), roundf(q.y + r + sw), 1, 1), Color("e5453a") if r == 0 else Color("a8281f"))
 
 
-## PLACEHOLDER art for the climb: the Red Kingdom's ridge is 2,350 px tall and 9,780 wide, too large
-## to bake as one picture, so the sky and the ridge are drawn here with rectangles, in the same ramp
-## of reds, until there is baked art for it. The sky goes from near-black blood at the foot to pale
-## rose at the Keep, and two far ridges of blocky teeth slide behind it.
+## PLACEHOLDER art for the battlefield: the Red Kingdom is 10,140 px wide, too large to bake as one
+## picture, so the sky and the ground are drawn here with rectangles, in the same ramp of reds, until
+## there is baked art for it, and two far ridges of blocky teeth slide behind it.
 const TALL_SKY := [Color("2a0a0e"), Color("5b1a20"), Color("8c3a3e"), Color("b8666a")]
 
 
@@ -2249,7 +2248,7 @@ func _said_at() -> Vector2i:
 ## the fight under it has begun.
 func _far_alpha() -> float:
 	if level.get("tall", false):
-		return 0.0  # the far banner and its council are drawn on the baked far layer, which the climb does not use yet
+		return 0.0  # the far banner and its council are drawn on the baked far layer, which the battlefield does not use yet
 	if stage != "red" or far_seen < 0 or front_begun or game.has_red or game.bearer.state == "dead":
 		return 0.0
 	return clampf(far_seen / 40.0, 0.0, 1.0) \

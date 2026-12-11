@@ -670,6 +670,7 @@ func red_tests() -> void:
 
 	# the slash: the third cut in red opens what is sealed; nothing else does
 	var gate := g.seals[1] as Dictionary
+	var solid_n := g.solids.size()
 	g.iris.x = float(gate.x) - 20.0
 	g.iris.y = g.stand_y(g.iris.x)
 	g.iris.facing = 1
@@ -685,7 +686,7 @@ func red_tests() -> void:
 	for i in 70:
 		g.step({"light": i % 6 == 0})
 	check("the third cut in red opens a sealed way; a gray chain and a first red cut do not",
-		shut_in_gray and shut_on_first_cut and gate.open and g.solids.size() == g.blocks.size() - 1)
+		shut_in_gray and shut_on_first_cut and gate.open and g.solids.size() == solid_n - 1)
 
 	# red answers red: the attacker is left bleeding. White only deflects.
 	for stance: String in ["red", ""]:
@@ -1161,58 +1162,99 @@ func keeper_and_husk_tests() -> void:
 	check("from a first cut on a husk walking up, J J K lands before its answer (%d of %d)" % [clean, tries], clean == tries)
 
 
-# ---------------------------------------------------------------- the climb
+# ---------------------------------------------------------------- the battlefield
 
-# The Red Kingdom's ridge, read from its level file: every step up is one she can make, nothing in it
-# is a pit but the siege line's, and nothing crowds a screen.
-func climb_tests() -> void:
+# The Red Kingdom's field, held against waves: flat ground, lanterns far apart, never more than three
+# of a wave on their feet at once, and the bearer's line shut until the last wave is down.
+func field_tests() -> void:
 	var g := Sim.new("red")
 	var lv := Sim.level("red")
-	# 1. each step up from one tier of ground to the next is within a double jump and a vault
-	var tiers := []
-	for s: Array in lv.solids:
-		if s[3] == "plateau" and float(s[0]) >= 2500.0 and float(s[0]) < float(lv.drop[0]):
-			tiers.append(s)
-	var worst := 0.0
-	var contiguous := true
-	for i in range(1, tiers.size()):
-		worst = maxf(worst, float(tiers[i - 1][1]) - float(tiers[i][1]))
-		contiguous = contiguous and absf(float(tiers[i - 1][0]) + float(tiers[i - 1][2]) - float(tiers[i][0])) < 0.5
-	var rise := 124.0 - float(tiers[tiers.size() - 1][1])
-	check("the climb: %d tiers rising %.0f px in all, no step over 114 px (the worst is %.0f), no gaps between tiers" % [tiers.size(), rise, worst],
-		tiers.size() >= 20 and rise >= 2300.0 and worst <= 114.0 and contiguous)
-	# 2. no pit on the climb: a missed jump costs a tier, not a hit
-	var pits_on_climb := 0
+	var f0 := float(lv.field[0])
+	var f1 := float(lv.field[1])
+	# 1. flat: one floor from end to end, and past it to the way out; no pit
+	var bumps := []
+	var x := f0 + 4.0
+	while x < float(lv.exit):
+		# (the field's far palisade and the bearer's gate stand on it, shut)
+		var at_wall := absf(x - f1 - 10.0) < 24.0 or absf(x - float(lv.seals[1].x)) < 24.0
+		if not at_wall and absf(g.stand_y(x) - g.stand_y(f0 + 4.0)) >= 0.5:
+			bumps.append(x)
+		x += 20.0
+	var pits_on_field := 0
 	for p: Array in g.pits:
-		if float(p[0]) >= 2500.0:
-			pits_on_climb += 1
-	check("no pit on the climb itself (%d)" % pits_on_climb, pits_on_climb == 0)
-	# 3. the pressure cap: no 320 px window holds more than three foes, or more than two engines
-	var worst_foes := 0
-	var worst_engines := 0
-	for x in range(0, int(g.width), 40):
-		var n := 0
-		var e := 0
-		for f: Sim.Foe in g.foes:
-			if f.kind != "bearer" and f.home >= x and f.home < x + 320:
-				n += 1
-				e += 1 if f.kind == "thrower" else 0
-		worst_foes = maxi(worst_foes, n)
-		worst_engines = maxi(worst_engines, e)
-	check("no 320 px stretch holds more than 3 foes or 2 engines (worst: %d foes, %d engines)" % [worst_foes, worst_engines],
-		worst_foes <= 3 and worst_engines <= 2)
-	# 4. the lanterns climb with her: strictly right, and never lower than the last by more than a step
-	var ordered := true
-	for i in range(1, g.lanterns.size()):
-		ordered = ordered and float(g.lanterns[i]) > float(g.lanterns[i - 1])
-		if float(g.lanterns[i - 1]) >= 2500.0:
-			ordered = ordered and g.lantern_y[i] <= g.lantern_y[i - 1] + 1.0
-	check("%d lanterns, each to the right of the last, and on the climb no lower (so a death costs a tier, not the climb)" % g.lanterns.size(),
-		ordered and g.lanterns.size() >= 15)
-	# 5. the boss's roof is at the top, and everything of the fight is inside the stage
+		if float(p[0]) >= f0:
+			pits_on_field += 1
+	check("the battlefield is %.0f px of flat ground, flat on to the way out, with no pit (%d; raised at %s)" % [f1 - f0, pits_on_field, str(bumps.slice(0, 6))],
+		bumps.is_empty() and f1 - f0 >= 5000.0 and pits_on_field == 0)
+	# 2. lanterns far apart: about every 1,500 px across the field
+	var on_field := []
+	for lx: float in g.lanterns:
+		if lx > f0 - 100.0 and lx <= f1 + 60.0:
+			on_field.append(lx)
+	var spaced := on_field.size() >= 4
+	for i in range(1, on_field.size()):
+		var gap := float(on_field[i]) - float(on_field[i - 1])
+		spaced = spaced and gap >= 1000.0 and gap <= 1600.0
+	check("lanterns stand about 1,500 px apart across the field (%s)" % str(on_field), spaced)
+	# 3. the waves: nine of them, the Gate Warden and the Standard Guard among them, about 46 foes in all
+	var count := {}
+	var total := 0
+	for wave: Array in lv.waves:
+		for d: Dictionary in wave:
+			var k: String = d.get("spec", d.kind)
+			count[k] = count.get(k, 0) + 1
+			total += 1
+	check("%d waves of %d foes (%s), and %d on the road and the run out" % [lv.waves.size(), total, str(count), lv.foes.size()],
+		lv.waves.size() >= 8 and total + lv.foes.size() >= 44 and count.get("warden", 0) == 1 and count.get("lieutenant", 0) == 2
+		and count.get("hound", 0) >= 4 and count.get("repeater", 0) >= 2 and count.get("hookman", 0) >= 2)
+	# 4. in the field she is held; the waves come, never more than three on their feet; the far
+	# palisade stays shut until the last is down, and then opens
+	g = Sim.new("red")
+	g.lit = 6
+	g.iris.x = f0 + 600.0
+	g.iris.y = g.stand_y(g.iris.x)
+	g.iris.hp = 9999
+	var most := 0
+	var held := false
+	var shut_while := true
+	var seen_waves := 0
+	var age := {}
+	for i in 60 * 400:
+		# she stands and kills whatever has been in the field a second (a stand-in for the fight), so every wave ends
+		for f: Sim.Foe in g.wave_live:
+			age[f] = int(age.get(f, 0)) + 1
+			if int(age[f]) > 60 and f.state != "dead" and f.state != "gone":
+				g._kill(f)
+		g.step()
+		g.iris.hp = 9999
+		most = maxi(most, g.wave_live.size())
+		held = held or g.locked.x > 0.0
+		if saw(g, "wave"):
+			seen_waves += 1
+		if not g.waves_done:
+			shut_while = shut_while and not g.blocks[g.field_gate].open
+		else:
+			break
+	check("the field holds her (%s) through all %d waves (saw %d), never more than %d of a wave at once (most %d), its far end shut until the last is down (%s), then open (%s)" %
+		[held, lv.waves.size(), seen_waves, int(lv.cap), most, shut_while, g.blocks[g.field_gate].open],
+		held and seen_waves == lv.waves.size() and most <= int(lv.cap) and shut_while and g.waves_done and g.blocks[g.field_gate].open and g.locked.x < 0.0)
+	# 5. fallen in a wave, she is back at her lantern and that wave comes again from its start
+	g = Sim.new("red")
+	g.lit = 5
+	g.iris.x = f0 + 600.0
+	g.iris.y = g.stand_y(g.iris.x)
+	run(g, 200)
+	var wave_at := g.wave_i
+	g.iris.hp = 0
+	g.iris.enter("dead")
+	run(g, Sim.DEAD_FRAMES + 2)
+	check("fallen in wave %d, she is back at her lantern, out of the field, and the wave waits for her whole (%d to come, %d standing)" %
+		[wave_at + 1, g.wave_queue.size(), g.wave_live.size()],
+		g.iris.x < f0 and not g.field_on and g.wave_i == wave_at and g.wave_queue.size() == (lv.waves[wave_at] as Array).size() and g.wave_live.is_empty())
+	# 6. the boss's line is on the road's height past the field, and everything of the fight is inside the stage
 	var arena: Array = lv.arena
-	check("the boss's arena is on the roof, 2,350 px above the road, with the stage's top above it",
-		absf(g.stand_y(float(arena[0]) + 100.0) - (124.0 - 2350.0)) < 0.5 and float(lv.top) < g.stand_y(float(arena[0])) - 150.0)
+	check("the bearer's line lies past the field's far end, on the same ground",
+		float(arena[0]) > f1 and absf(g.stand_y(float(arena[0]) + 100.0) - g.stand_y(f0 + 10.0)) < 0.5 and float(lv.top) < g.stand_y(float(arena[0])) - 150.0)
 
 
 # ---------------------------------------------------------------- war beasts
@@ -1232,20 +1274,6 @@ func stopped_then_walked(k: int, wait: int) -> bool:
 	var bot := Bot.new()
 	var beasts := beasts_of(g)
 	var b: Sim.Foe = beasts[k]
-	if b.home > 2500.0 and k < pre_beasts():
-		# on the climb: from the last lantern out of its sight, with only the beasts left standing, so
-		# that what is measured is this beast and not the garrison she meets on the way to it
-		var at := 0
-		for i in g.lanterns.size():
-			if float(g.lanterns[i]) + 14.0 < b.x - float(b.spec.sight) - 20.0:
-				at = i
-		g.lit = at
-		g.iris.x = float(g.lanterns[at]) + 14.0
-		g.iris.y = g.lantern_y[at]
-		for f: Sim.Foe in g.foes:
-			if f.kind != "beast" and f.kind != "bearer":
-				f.enter("dead")
-				f.t = 999
 	var woke := -1
 	while g.frame < 30000 and g.iris.x < b.hi + 80.0 and not g.done:
 		if woke < 0 and b.state != "idle":
@@ -1298,20 +1326,15 @@ func pre_beasts() -> int:
 func beast_tests() -> void:
 	var n := pre_beasts()
 	var lv := Sim.level("red")
-	var first_n := walked_past("", float(lv.arena[0]))
+	var first_n := walked_past("", float(lv.field[0]))
 	var the_last := walked_past("after", float(lv.exit) - 20.0)
-	# A beast on a lower tier is left behind by someone who has climbed above it (the wall rule), so on the
-	# climb a walker is caught by the beasts on her own tier, not by all: the opening three, at least
-	# half of the rest, and the one past the gate.
-	var opening: Array = first_n.slice(0, 3)
-	check("someone who only walks right is caught by the opening three beasts, half of the climb's, and the last (caught by %s of the first %d, and past the gate by %s)" % [str(first_n), n, str(the_last)],
-		opening == [1, 2, 3] and first_n.size() * 2 >= n and the_last.has(beasts_of(Sim.new("red")).size()))
+	var all: int = beasts_of(Sim.new("red")).size()
+	check("someone who only walks right is caught by every beast on the road (caught by %s of %d) and, past the gate, by the run out's hound or the last (%s)" % [str(first_n), n, str(the_last)],
+		first_n == range(1, n + 1) and (the_last.has(all) or the_last.has(all - 1)))
 
 	# someone who stops when a beast wakes and then walks on: however long she waits, it catches her
 	var missed_by := []
-	# (the last is the one at the foot of the Drop, by the way out)
-	var sample := [0, 1, 2, 4, n - 2, beasts_of(Sim.new("red")).size() - 1]
-	for k: int in sample:
+	for k: int in beasts_of(Sim.new("red")).size():
 		for wait in range(0, 81, 8):
 			if not stopped_then_walked(k, wait):
 				missed_by.append("%d after %d" % [k + 1, wait])
@@ -1538,7 +1561,7 @@ func ground_tests() -> void:
 			f.t = 999
 		var wall := Rect2()
 		for block: Dictionary in g.blocks:
-			if block.kind == "palisade" and (block.rect as Rect2).size.y > 60.0:
+			if block.kind == "palisade" and (block.rect as Rect2).size.y > 60.0 and wall.size.x == 0.0:
 				wall = block.rect
 		g.iris.x = wall.position.x - 40.0
 		g.iris.y = g.ground
@@ -3218,7 +3241,7 @@ func vault_tests() -> void:
 		f.t = 999
 	var pal := Rect2()
 	for block: Dictionary in g.blocks:
-		if block.kind == "palisade" and (block.rect as Rect2).size.y > 60.0:
+		if block.kind == "palisade" and (block.rect as Rect2).size.y > 60.0 and pal.size.x == 0.0:
 			pal = block.rect
 	g.iris.x = pal.position.x - Sim.HALF
 	g.iris.y = g.ground
@@ -4849,19 +4872,20 @@ func repair_tests() -> void:
 		poise_up >= int(Sim.FOES.husk.poise) - 1)
 
 
-# One of the climb's garrison alone on its tier, with her `gap` px to its left and it facing her.
-# spec: only a foe run to that spec ("hound", "repeater"); "" for the plain kind.
+# One of the field's kinds alone on the battlefield (the waves held off), with her `gap` px to its
+# left and it facing her. spec: a kind run to that spec ("hound", "repeater"); "" for the plain kind.
 func alone(kind: String, gap: float, spec := "") -> Array:
 	var g := Sim.new("red")
-	var f: Sim.Foe = null
 	for x: Sim.Foe in g.foes:
-		var named: bool = x.spec == Sim.FOES.get(spec, {}) if spec != "" else true
-		if f == null and x.kind == kind and x.home > 2500.0 and named:
-			f = x
-	for x: Sim.Foe in g.foes:
-		if x != f:
-			x.enter("dead")
-			x.t = 999
+		x.enter("dead")
+		x.t = 999
+	g.waves_done = true
+	var d := {"kind": kind}
+	if spec != "":
+		d["spec"] = spec
+	var f: Sim.Foe = g._place_foe(d, float(g.field.x) + 1200.0)
+	if kind == "lieutenant":
+		g._place_foe(d, f.x + 60.0)
 	var at := 0
 	for i in g.lanterns.size():
 		if float(g.lanterns[i]) < f.x:
@@ -4871,9 +4895,6 @@ func alone(kind: String, gap: float, spec := "") -> Array:
 	g.iris.y = g.stand_y(g.iris.x)
 	g.iris.facing = 1
 	f.facing = -1
-	if kind == "warden":
-		g.hall_on = true
-		g.locked = Vector2(g.hall.x + 8.0, g.hall.y - 8.0)
 	return [g, f]
 
 
@@ -4907,11 +4928,14 @@ func blows(kind: String, frames: int, parry_at: Array = []) -> Dictionary:
 func garrison_tests() -> void:
 	var lv := Sim.level("red")
 	var count := {}
-	for d: Dictionary in lv.foes:
+	var all: Array = (lv.foes as Array).duplicate()
+	for wave: Array in lv.waves:
+		all.append_array(wave)
+	for d: Dictionary in all:
 		var k: String = d.get("spec", d.kind)
 		count[k] = count.get(k, 0) + 1
-	check("the climb's garrison: %s (about 46 foes in all, with the new kinds)" % str(count),
-		lv.foes.size() >= 44 and lv.foes.size() <= 50 and count.get("hound", 0) >= 5 and count.get("hookman", 0) >= 3
+	check("the red's host, road and waves: %s (about 46 foes in all, with the new kinds)" % str(count),
+		all.size() >= 44 and all.size() <= 52 and count.get("hound", 0) >= 5 and count.get("hookman", 0) >= 3
 		and count.get("dropper", 0) >= 2 and count.get("scrambler", 0) >= 2 and count.get("warden", 0) == 1 and count.get("lieutenant", 0) == 2 and count.get("repeater", 0) >= 3 and count.get("pike", 0) >= 5 and count.get("bulwark", 0) >= 4)
 
 	# 1. the pike and the bulwark: the blow lands CUE frames after the glint, and the shield turns it
@@ -5015,56 +5039,37 @@ func garrison_tests() -> void:
 	check("a dropper hangs while she is not under it (%s), and someone who walks on under it is not crushed (hurt %d)" % [waited, g.taken],
 		waited and g.taken == 0 and d.state != "hang")
 
-	# 8. a scrambler runs the steps after her: it comes down a tier to her
+	# 8. a scrambler runs her down: fast across open ground, and it strikes
 	pair = alone("scrambler", 200.0)
 	g = pair[0]
 	var sc: Sim.Foe = pair[1]
-	var high := sc.y
+	var from := sc.x
 	run(g, 240)
-	check("a scrambler comes down the steps after her (from %.0f to %.0f, she stands at %.0f)" % [high, sc.y, g.iris.y],
-		sc.y > high + 20.0 and g.taken >= 1)
+	check("a scrambler runs her down (from %.0f to %.0f, she stands at %.0f) and strikes (%d hurts)" % [from, sc.x, g.iris.x, g.taken],
+		sc.x < from - 100.0 and g.taken >= 1)
 
-	# 9. the Gate Warden: its hall shuts behind her; worn down it swings twice, 30 apart, the second
-	# costing one; killed, the hall opens
-	var gw := Sim.new("red")
-	var lit_at := 0
-	for i in gw.lanterns.size():
-		if float(gw.lanterns[i]) < gw.hall.x:
-			lit_at = i
-	gw.lit = lit_at
-	gw.iris.x = gw.warden.x - 60.0
-	gw.iris.y = gw.stand_y(gw.iris.x)
-	run(gw, 2)
-	var shut := gw.hall_on and gw.locked.x > 0.0
-	var w: Sim.Foe = gw.warden
+	# 9. the Gate Warden: worn down, it swings twice, 30 frames apart, the second costing one
+	pair = alone("warden", 40.0)
+	var gw: Sim = pair[0]
+	var w: Sim.Foe = pair[1]
 	w.hp = int(w.spec.hp) / 2
+	w.awake = true
 	var strikes := []
-	var hurts := []
 	for i in 300:
 		gw.step()
 		if w.state == "strike" and w.t == 1:
 			strikes.append(gw.frame)
-		if saw(gw, "hurt"):
-			hurts.append(gw.iris.hp)
 		if strikes.size() >= 2:
 			break
 	var pair_gap: int = int(strikes[1]) - int(strikes[0]) if strikes.size() >= 2 else -1
-	w.state = "dead"
-	gw._kill(w)
-	check("the Gate Warden's hall shuts behind her (%s); worn down its blows come 30 frames apart (got %d); killed, the hall opens (%s)" %
-		[shut, pair_gap, gw.locked.x < 0.0], shut and pair_gap == 30 and gw.locked.x < 0.0)
+	check("the Gate Warden worn down swings twice, 30 frames apart (got %d)" % pair_gap, pair_gap == 30)
 
 	# 10. the Standard Guard: the two lieutenants' thrusts land 28 frames apart, and 18 once one is hurt
 	for hurt: bool in [false, true]:
-		var gs := Sim.new("red")
-		var l1: Sim.Foe = null
-		for f: Sim.Foe in gs.foes:
-			if f.kind == "lieutenant" and l1 == null:
-				l1 = f
+		pair = alone("lieutenant", 70.0)
+		var gs: Sim = pair[0]
+		var l1: Sim.Foe = pair[1]
 		var l2: Sim.Foe = l1.partner
-		for f: Sim.Foe in gs.foes:
-			if f != l1 and f != l2:
-				f.enter("dead")
 		gs.iris.x = (l1.x + l2.x) / 2.0
 		gs.iris.y = gs.stand_y(gs.iris.x)
 		gs.iris.hp = 99
@@ -5088,37 +5093,23 @@ func garrison_tests() -> void:
 		float(Sim.FOES.hound.charge_speed) > float(Sim.FOES.beast.charge_speed) and int(Sim.FOES.hound.rest) < int(Sim.FOES.beast.rest))
 
 
-# The Drop and the return rooms (slice 4).
+# The run out past the bearer's gate, and the return rooms.
 func drop_tests() -> void:
 	var lv := Sim.level("red")
 	var g := Sim.new("red")
-	var gate_x := float(lv.seals[1].x)
-	var roof_y := g.stand_y(gate_x + 40.0)
 	var drop: Array = lv.drop
-	# 1. past the gate the roof ends, and the outer wall goes down 600 px in three ledges to the foot
-	var floors := []
-	var x := float(drop[0]) + 10.0
-	while x < float(drop[1]) + 20.0:
-		var y := g.stand_y(x)
-		if floors.is_empty() or absf(y - float(floors[-1])) > 0.5:
-			floors.append(y)
-		x += 10.0
-	var steps_ok := floors.size() == 4
-	for i in floors.size():
-		steps_ok = steps_ok and absf(float(floors[i]) - (roof_y + 150.0 * (i + 1))) < 0.5
-	check("the Drop: off the roof past the gate, down three ledges 150 px apart to the foot, 600 px below the roof (%s)" % str(floors), steps_ok)
-	# 2. a foe on each ledge, and the last beast at the foot, all asleep until the red is hers; the
-	# way out is at the foot
-	var on_ledges := 0
-	var last_at_foot := false
+	# 1. past the gate, a foe every few strides, the last beast past them, all asleep until the red
+	# is hers; the way out beyond, on the same ground
+	var on_run := 0
+	var last_x := -1.0
 	for f: Sim.Foe in g.foes:
 		if f.x > float(drop[0]) and f.x < float(drop[1]) and f.wakes == "red":
-			on_ledges += 1
-		if f.kind == "beast" and f.wakes == "red" and f.x > float(drop[1]):
-			last_at_foot = absf(f.y - (roof_y + 600.0)) < 0.5
-	check("one foe on each of the Drop's ledges (%d), the last beast at the foot (%s), the way out at the foot" % [on_ledges, last_at_foot],
-		on_ledges == 3 and last_at_foot and absf(g.stand_y(float(lv.exit)) - (roof_y + 600.0)) < 0.5)
-	# 3. the return rooms: shut until the slash, and each opened by it from in front of its door
+			on_run += 1
+		if f.kind == "beast" and f.wakes == "red" and f.spec == Sim.FOES.beast:
+			last_x = f.x
+	check("the run out: %d foes past the gate asleep until the red, the last beast past them (%.0f), the way out beyond (%.0f)" % [on_run, last_x, float(lv.exit)],
+		on_run == 3 and last_x > float(drop[1]) and float(lv.exit) > last_x and absf(g.stand_y(float(lv.exit)) - g.stand_y(float(drop[0]))) < 0.5)
+	# 2. the return rooms: shut until the slash, and each opened by it from in front of its door
 	var rooms := {"shed": 2, "playbill": 3}
 	for id: String in rooms:
 		var i: int = rooms[id]
@@ -5126,19 +5117,12 @@ func drop_tests() -> void:
 		var shut: bool = not Sim.new("red").seals[i].open
 		check("the %s is shut, and a slash in front of it opens it" % id,
 			lv.seals[i].id == id and shut and slash_opens(sx - 30.0, g.stand_y(sx - 30.0), 1, i))
-	# 4. the council tower is the quiet tier: no foe stands on it
-	var px := float(lv.seals[3].x)
-	var quiet := true
-	for f: Sim.Foe in g.foes:
-		if absf(f.home - px) < 120.0 and absf(f.y - g.stand_y(px)) < 2.0:
-			quiet = false
-	check("the council tower, where the playbill hangs, holds no foe", quiet)
 
 
 func _init() -> void:
 	gray_tests()
 	red_tests()
-	climb_tests()
+	field_tests()
 	garrison_tests()
 	drop_tests()
 	cue_tests()
@@ -5170,7 +5154,7 @@ func _init() -> void:
 	repair_tests()
 	play("gray", 60 * 300, ["mate_jump", "sit", "lantern", "mate_hit", "music", "silence", "redflash", "axe", "court", "keeper_down", "spark"],
 		["vault", "slide", "full_speed", "airdash", "launch", "hang", "bounce", "chop_land", "riposte light", "riposte heavy", "swing slide_cut"])
-	# the climb is long and busy, so the bot is given 1,100 s and a few hits
+	# the field is long and busy, so the bot is given 1,100 s and a few hits
 	play("red", 60 * 1100, ["herd_show", "lantern", "front", "bearer_down", "absorb", "red_returns", "seal_open", "herd_last", "exit"],
 		["vault", "slide", "under bolt", "airdash", "riposte heavy", "full_speed"], 6)
 	play("home", 60 * 120, ["home"])

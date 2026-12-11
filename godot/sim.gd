@@ -233,8 +233,8 @@ const FOES := {
 		"thrust_windup": 40, "thrust": 6, "thrust_recover": 36, "thrust_reach": 108.0,
 		"sweep_windup": 46, "sweep": 16, "sweep_recover": 40, "sweep_reach": 118.0, "again": 26,
 		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true, "high_thrust": true},
-	# --- the climb's garrison (the Red Kingdom's ridge). A level foe takes one of these with "spec". ---
-	# a hound: the war beast as the climb's packs run it. Shorter rake, faster and longer charge,
+	# --- the Red Kingdom's host (its road and the battlefield's waves). A foe takes one of these with "spec". ---
+	# a hound: the war beast as the host's packs run it. Shorter rake, faster and longer charge,
 	# less rest, a little less health. The toss and its cue are the beast's own.
 	"hound": {"speed": 0.6, "hp": 10, "damage": 1, "sight": 240.0, "rest": 26, "tall": 46.0, "girth": 30.0,
 		"tell": 34, "charge_speed": 5.4, "charge_dist": 280.0, "front": 42.0, "skid": 30, "under": 34.0,
@@ -259,7 +259,7 @@ const FOES := {
 	# her `drag` px a frame toward it and costs one; parried, the line is cut and it reels, open to
 	# the lunge. It reaches `reach_x` along and `reach_up` above her, over the steps between them.
 	"hookman": {"hp": 6, "damage": 1, "sight": 230.0, "tall": 44.0, "windup": 40, "cue": 21, "lands": 2,
-		"active": 4, "recovery": 30, "rest": 90, "stagger": 72, "reach_x": 190.0, "reach_up": 150.0, "drag": 3.5, "tow": 18,
+		"active": 4, "recovery": 30, "rest": 90, "stagger": 72, "reach_x": 190.0, "reach_up": 150.0, "drag": 3.5, "tow": 18, "reach": 40.0, "range": 30.0,
 		"hit_stun": 0, "die": 40, "corpse": true},
 	# a dropper: it hangs `hang` px up on a rope and lets go when she passes within `trigger` px under
 	# it. The rope glints CUE frames before it lands (`tell` frames hanging, `fall` falling); its
@@ -273,10 +273,10 @@ const FOES := {
 	"scrambler": {"hp": 4, "speed": 1.4, "windup": 24, "cue": 21, "lands": 2, "active": 4, "recovery": 20,
 		"reach": 30.0, "range": 24.0, "rest": 20, "stagger": 40, "damage": 1, "sight": 220.0, "tall": 30.0,
 		"hit_stun": 0, "die": 30, "corpse": true, "scrambles": true},
-	# the Gate Warden: the keeper's rules on the climb, in a hall that shuts behind her. Blades glance
+	# the Gate Warden: the keeper's rules, in the fifth wave. Blades glance
 	# unless it reels. Worn down to half it swings twice, the landings 30 apart, the second costing one.
 	"warden": {"speed": 0.9, "windup": 52, "active": 6, "recovery": 44, "stagger": 80, "owed": 40, "reach": 60.0,
-		"range": 48.0, "rest": 40, "hp": 40, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
+		"range": 48.0, "rest": 40, "hp": 40, "damage": 2, "sight": 260.0, "tall": 58.0, "die": 90,
 		"cue": 21, "lands": 2, "again": 24, "hit_stun": 0, "corpse": true},
 	# a Standard Guard lieutenant: the bearer's thrust without the cloth. The two of a pair take turns,
 	# their landings `gap` frames apart; once either is hurt, `tight`. Blades glance unless it reels.
@@ -405,6 +405,9 @@ class Foe extends Actor:
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
 	var partner: Foe = null   # a Standard Guard lieutenant's other half
+	var wave := false         # it came in with a wave on the field
+	var wave_d: Dictionary = {}  # ... as the wave gave it, to come in again
+	var away := 0             # frames it has been left far behind (a wave's foe then comes in again)
 
 
 ## Sable's body while he runs the village with Iris: the same jumps, walls and floors as Iris's.
@@ -457,9 +460,22 @@ var lanterns: Array = []
 var lantern_y: Array = []
 var lit := 0                       # the last lantern she lit; she comes back to it
 var locked := Vector2(-1, -1)      # the stretch she cannot leave while a fight holds her
-var warden: Foe = null      # the Gate Warden on the climb, and the hall it holds
-var hall := Vector2(-1, -1)
-var hall_on := false
+# The Red Kingdom's field: held against waves of the garrison, never more than `cap` on their feet at
+# once. A wave ends when all of it is down; after a breather the next comes. When the last is down the
+# field's far palisade opens on the bearer's line.
+var field := Vector2(-1, -1)
+var field_gate := -1          # the block that shuts the field's far end
+var field_on := false         # she is in the field and the waves are coming
+var waves: Array = []         # each a list of foes as the level file gives them
+var wave_i := 0               # the wave she is fighting (or the next)
+var wave_queue: Array = []    # what of this wave has still to come
+var wave_live: Array = []     # what of this wave is on its feet
+var wave_rest := 0            # breather frames before the next wave
+var wave_cool := 0            # frames before the next of a wave may come in
+var wave_side := 1            # the side the next comes from
+var wave_cap := 3
+var wave_breather := 120
+var waves_done := false
 var tow := 0                # frames a landed hook still hauls her toward the hookman
 var tow_dir := 0
 var heal_count := 0
@@ -592,33 +608,9 @@ func _setup_red(lv: Dictionary) -> void:
 	has_axe = true
 	exit_x = lv.exit
 	for d: Dictionary in lv.foes:
-		var roam := 300.0 if d.kind == "beast" else (120.0 if d.kind in ["pike", "bulwark", "dropper", "lieutenant"] else 0.0)
-		if d.kind == "warden":
-			roam = 160.0
-		var f := _add_foe(d.kind, d.x, roam)
-		if d.has("spec"):
-			# the same kind, run harder: its rules are the kind's, its numbers are the spec's
-			f.spec = FOES[String(d.spec)]
-			f.hp = int(f.spec.hp)
+		var f := _place_foe(d, float(d.x))
 		f.facing = int(d.get("facing", -1))
 		f.wakes = String(d.get("wakes", ""))
-		if d.kind == "scrambler":
-			# it runs the steps: never held to the tier it starts on
-			f.lo = maxf(f.home - 420.0, 2500.0)
-			f.hi = minf(f.home + 420.0, float(lv.arena[0]) - 60.0)
-		if d.kind == "dropper":
-			f.y = _rest_y(f)
-			f.enter("hang")
-		if d.kind == "warden":
-			warden = f
-			hall = Vector2(float(lv.hall[0]), float(lv.hall[1]))
-			f.lo = hall.x + 30.0
-			f.hi = hall.y - 30.0
-		if d.kind == "lieutenant":
-			for o: Foe in foes:
-				if o != f and o.kind == "lieutenant" and o.partner == null:
-					o.partner = f
-					f.partner = o
 		if d.kind == "bearer":
 			bearer = f
 			f.color = "red"  # the banner is the only red there is
@@ -626,6 +618,12 @@ func _setup_red(lv: Dictionary) -> void:
 			f.hi = lv.arena[1] - 16.0
 	for s: Dictionary in lv.seals:
 		seals.append({"id": String(s.id), "x": float(s.x), "block": int(s.solid), "open": false})
+	if lv.has("field"):
+		field = Vector2(float(lv.field[0]), float(lv.field[1]))
+		field_gate = int(lv.field_gate)
+		waves = lv.waves
+		wave_cap = int(lv.get("cap", 3))
+		wave_breather = int(lv.get("breather", 120))
 	for hx: float in lv.herder:
 		herd.append({"x": hx, "y": stand_y(hx), "state": "rest", "t": 0, "shown": not herd.is_empty(), "facing": -1})
 
@@ -657,6 +655,105 @@ func stand_y(x: float) -> float:
 		if b.kind == "plateau" and x >= r.position.x and x <= r.end.x and r.position.y < y:
 			y = r.position.y
 	return y
+
+
+## A foe as the level file gives it ({kind, spec?}), put at x: its roam, its spec's numbers, a
+## dropper up on its rope, a lieutenant paired with the one before it that has no partner yet.
+func _place_foe(d: Dictionary, x: float) -> Foe:
+	var kind := String(d.kind)
+	var roam := 300.0 if kind == "beast" else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden"] else 0.0)
+	if kind == "scrambler":
+		roam = 420.0
+	var f := _add_foe(kind, x, roam)
+	if d.has("spec"):
+		# the same kind, run harder: its rules are the kind's, its numbers are the spec's
+		f.spec = FOES[String(d.spec)]
+		f.hp = int(f.spec.hp)
+	if kind == "dropper":
+		f.y = _rest_y(f)
+		f.enter("hang")
+	if kind == "lieutenant":
+		for o: Foe in foes:
+			if o != f and o.kind == "lieutenant" and o.partner == null and o.state != "dead" and o.state != "gone":
+				o.partner = f
+				f.partner = o
+				break
+	return f
+
+
+## One of a wave comes in, just off the screen on one side of her (the other side if the field
+## ends there), facing her and already roused.
+func _spawn_wave_foe(d: Dictionary) -> Foe:
+	var p := iris
+	var lo := field.x + 40.0
+	var hi := field.y - 40.0
+	wave_side = -wave_side
+	var off := 170.0 if String(d.kind) == "hookman" else 200.0  # a hookman comes in within its throw
+	var x := p.x + wave_side * off
+	if x < lo or x > hi:
+		x = p.x - wave_side * off
+	x = clampf(x, lo, hi)
+	var f := _place_foe(d, x)
+	f.lo = maxf(f.lo, field.x + 20.0)
+	f.hi = minf(f.hi, field.y - 20.0)
+	f.wave = true
+	f.wave_d = d
+	f.awake = true
+	f.facing = 1 if p.x >= f.x else -1
+	events.append({"type": "wave_foe", "foe": f.kind, "pos": Vector2(f.x, f.y)})
+	return f
+
+
+func _start_wave() -> void:
+	wave_queue = (waves[wave_i] as Array).duplicate()
+	wave_live.clear()
+	wave_cool = 0
+	events.append({"type": "wave", "index": wave_i, "of": waves.size()})
+
+
+## The field, every frame while she is in it.
+func _run_waves() -> void:
+	var still := []
+	for f: Foe in wave_live:
+		if f.state == "dead" or f.state == "gone":
+			continue
+		# one she has left far behind (an engine, a hookman: they do not follow) falls back, and
+		# comes in again beside her, so a wave is always fought and never walked away from
+		f.away = f.away + 1 if absf(f.x - iris.x) > 360.0 else 0
+		if f.away > 180 and f.state in ["idle", "approach", "hang", "settle"]:
+			f.enter("gone")
+			wave_queue.append(f.wave_d)
+			continue
+		still.append(f)
+	wave_live = still
+	if wave_rest > 0:
+		wave_rest -= 1
+		if wave_rest == 0:
+			_start_wave()
+		return
+	if wave_queue.is_empty() and wave_live.is_empty():
+		wave_i += 1
+		if wave_i >= waves.size():
+			_field_won()
+		else:
+			wave_rest = wave_breather
+		return
+	if wave_cool > 0:
+		wave_cool -= 1
+	elif wave_live.size() < wave_cap and not wave_queue.is_empty() and iris.state != "dead":
+		wave_live.append(_spawn_wave_foe(wave_queue.pop_front()))
+		wave_cool = 30
+
+
+## The last wave is down: the field lets her go, and its far palisade opens on the bearer's line.
+func _field_won() -> void:
+	waves_done = true
+	field_on = false
+	locked = Vector2(-1, -1)
+	if field_gate >= 0:
+		blocks[field_gate].open = true
+		_stand_blocks()
+	events.append({"type": "field_won", "pos": Vector2(field.y, iris.y - 40.0)})
 
 
 ## Where a foe waits when nothing is happening: on its floor, or a dropper up on its rope.
@@ -765,6 +862,11 @@ func skip_to(beat: String) -> void:
 		lit = int(m[beat])
 		iris.x = float(lanterns[lit]) + 14.0
 		iris.y = lantern_y[lit]
+		if field.x >= 0.0 and iris.x > field.y:
+			# past the field: its waves were all beaten
+			wave_i = waves.size()
+			_field_won()
+			events.clear()
 		for f: Foe in foes:
 			if f.x < iris.x and f.wakes == "":
 				f.enter("dead")
@@ -2332,8 +2434,6 @@ func _kill(f: Foe) -> void:
 		spark_live = true
 		events.append({"type": "keeper_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "warden":
-		hall_on = false
-		locked = Vector2(-1, -1)
 		events.append({"type": "warden_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "bearer":
 		front_on = false
@@ -2354,8 +2454,6 @@ func _awake(f: Foe) -> bool:
 			return court_on
 		"bearer":
 			return front_on
-		"warden":
-			return hall_on
 		"thrower":
 			# it only ever looked one way
 			var ahead := (iris.x - f.x) * f.facing
@@ -2632,6 +2730,10 @@ func _think_dropper(f: Foe) -> void:
 	var dx := iris.x - f.x
 	match f.state:
 		"hang":
+			if f.wave and iris.state != "dead":
+				# on the field it runs along its rope's rail over her
+				f.x = clampf(f.x + clampf(dx, -1.2, 1.2), f.lo, f.hi)
+				f.moving = absf(dx) > 0.5
 			if iris.state != "dead" and absf(dx) < float(s.trigger) and iris.y > f.y + 20.0 and iris.y < f.y + float(s.hang) + 40.0:
 				f.enter("drop_tell")
 				# the rope glints: it lands CUE frames from now
@@ -2679,7 +2781,7 @@ func _think_beast(f: Foe) -> void:
 			# could be cut down from above at no risk. So it does not rake or toss; if she is
 			# near it turns and trots off, and it comes back when she comes down.
 			var above: bool = floor_at(p.x, p.y) < f.y - 8.0
-			# Over ground more than 8 px below its own (the tier under it, on the climb): its horns
+			# Over ground more than 8 px below its own (a step down from it): its horns
 			# would only find the step's edge, so it keeps its charge until she comes up to it.
 			var under: bool = floor_at(p.x, p.y) > f.y + 8.0 and floor_at(p.x, p.y) != INF
 			if above and absf(dx) < 110.0:
@@ -3153,6 +3255,14 @@ func _to_lantern() -> void:
 ## Back to the last lantern she lit, whole again, with nothing lost: the parries she has counted
 ## toward her next mend are kept too.
 func _respawn() -> void:
+	# the wave she fell in comes again from its start; those of it still standing are gone
+	for f: Foe in wave_live:
+		f.enter("gone")
+	wave_live.clear()
+	if field_on and not waves_done:
+		wave_queue = (waves[wave_i] as Array).duplicate()
+	field_on = false
+	wave_rest = 0
 	_to_lantern()
 	iris.hp = MAX_HP
 	bolts.clear()
@@ -3170,13 +3280,12 @@ func _respawn() -> void:
 		f.bleed = 0
 		f.frozen = 0
 		f.enter("hang" if f.kind == "dropper" else "idle")
-		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "warden":
+		if f.kind == "keeper" or f.kind == "bearer":
 			f.hp = int(f.spec.hp)
 			f.planted = false
 			f.count = 0
 	court_on = false
 	front_on = false
-	hall_on = false
 	locked = Vector2(-1, -1)
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
@@ -3760,12 +3869,16 @@ func _story_red() -> void:
 				if h.t >= 150:
 					h.state = "rest"
 					h.t = 0
-	# the Gate Warden's hall shuts behind her
-	if warden != null and not hall_on and warden.state == "idle" and p.x > hall.x + 34.0 and p.x < hall.y \
-			and p.on_ground and absf(p.y - warden.y) < 2.0 and p.state != "dead":
-		hall_on = true
-		locked = Vector2(hall.x + 8.0, hall.y - 8.0)
-		events.append({"type": "hall", "pos": Vector2(warden.x, warden.y - 70.0)})
+	# the field: in it, she is held there until the last wave is down
+	if field.x >= 0.0 and not waves_done:
+		if not field_on and p.x > field.x + 40.0 and p.x < field.y and p.on_ground and p.state != "dead":
+			field_on = true
+			locked = Vector2(field.x + 8.0, field.y - 8.0)
+			if wave_queue.is_empty() and wave_live.is_empty() and wave_rest == 0:
+				_start_wave()
+			events.append({"type": "field", "pos": Vector2(p.x, p.y - 60.0)})
+		if field_on:
+			_run_waves()
 	# the front
 	if not front_on and bearer.state == "idle" and p.x > lv.arena[0] + 34.0 and p.on_ground and p.state != "dead":
 		front_on = true
