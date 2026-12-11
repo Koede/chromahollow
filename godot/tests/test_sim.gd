@@ -730,9 +730,13 @@ func red_tests() -> void:
 			met3 = met3 or now2
 		if stance == "blue":
 			check("a blue parry freezes the attacker", g.parries == 1 and beast.frozen > 0)
+			var hpf := beast.hp
+			g.step({"light": true})
+			run(g, 20)
+			check("the riposte lands on the frozen attacker and its ice holds", beast.hp < hpf and beast.frozen > 0)
 			var x0 := beast.x
 			var state0 := beast.state
-			run(g, 40)
+			run(g, 20)
 			check("a frozen attacker neither moves nor changes what it is doing", beast.x == x0 and beast.state == state0)
 			var thawed := false
 			for i in Sim.FREEZE_TICKS:
