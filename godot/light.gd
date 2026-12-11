@@ -42,7 +42,7 @@ var lamps: Array = []            # {id, x, y, dir, on, power}
 var mirrors := {}                # id -> {id, x, y, step, start, turning, cool, pending, seized}
 var sockets := {}                # id -> {id, x, y, face, kind, tier, lit, timer, done, hit_now}
 var shutters: Array = []         # {id, x, y, w, h, socket}: shut while its socket is dark
-var blockers: Array = []         # {id, rect}: what the sim says stops a beam this frame (a moth feeding on it)
+var blockers: Array = []         # {id, rect, kind?}: what the sim says stops a beam this frame (a moth feeding on it; kind "crown": the Vigil Keeper's lens)
 var beams: Array = []            # this frame's beams
 var free_beams: Array = []       # ... and the puzzle beams as they would run with no moth in the way (what a moth feeds on)
 var events: Array = []           # what happened since the sim last took them (it empties this each frame)
@@ -152,7 +152,7 @@ func _first_hit(pos: Vector2, d: int, left: float, skip_mirror := "") -> Diction
 		if not shutter_open(s):
 			_try_rect(best, pos, v, Rect2(s.x, s.y, s.w, s.h), "shutter", String(s.id))
 	for bl: Dictionary in blockers:
-		_try_rect(best, pos, v, bl.rect, "moth", String(bl.id))
+		_try_rect(best, pos, v, bl.rect, String(bl.get("kind", "moth")), String(bl.id))
 	# the floor and the two edges of the world
 	if v.y > EPS and pos.y < ground:
 		_try_t(best, (ground - pos.y) / v.y, "solid", "")

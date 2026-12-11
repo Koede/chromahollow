@@ -12,6 +12,9 @@ import os
 
 FORE, REFL, WORK, LENS = 150, -130, -330, -530   # floors
 GATE_H = 130
+ARENA_L, ARENA_R = 4280, 4640          # the roof deck
+KEEP = (ARENA_L + ARENA_R) // 2        # the Keeper's dais
+VL, VR = KEEP - 138, KEEP + 138        # the two mirror pairs
 
 
 def gate(id, x, floor, socket="", **kw):
@@ -26,19 +29,22 @@ lv = {
             "floor above the last and joined by a lift that the tier below's main lamp powers. Directions run 0 to 7 "
             "clockwise from east. `plan` is what the bot does in each room and what the tests prove.",
     "name": "THE GOLDEN SANCTUM",
-    "width": 4600, "ground": 150, "top": -760, "light": -1,
+    "width": 4660, "ground": 150, "top": -760, "light": -1,
     "solids": [
         [700, 110, 90, "plateau"], [790, 70, 100, "plateau"],            # the climb to the shaft's foot
         [890, 110, 32, "plateau"],                                       # each lift's shaft has a ledge 40 px under
         [2000, REFL + 40, 32, "plateau"], [3100, WORK + 40, 32, "plateau"],   # the pad: a fall in is a short one
         [922, REFL, 1078, "plateau"],                                    # the Reflectory
         [2032, WORK, 1068, "plateau"],                                   # the Works
-        [3132, LENS, 1468, "plateau"],                                   # the Lenswalk and the Oculus door
+        [3132, LENS, 1528, "plateau"],                                   # the Lenswalk, the Oculus door and the roof deck beyond it
     ],
     "platforms": [], "pits": [],
     "lanterns": [40, 540, 840, 950, 1250, 1790, 2060, 2566, 3160, 3456, 3900, 4300],
     "beats": {"forecourt": 0, "reflectory": 3, "works": 6, "lenswalk": 8, "keeper": 11, "afterlight": 11},
-    "exit": 4420,
+    # The roof deck under the Great Lens: 360 px, held while the Vigil Keeper stands (its fight locks her in).
+    # `exit` is only where the bot walks to: the middle of the deck.
+    "arena": [ARENA_L, ARENA_R],
+    "exit": 4464,
     "lamps": [
         # the Forecourt: the lamplighter's flash, then a lamp the player's cut sends on
         {"id": "lf", "x": 190, "y": 60, "dir": 2, "on": False, "wake": 100},
@@ -57,6 +63,13 @@ lv = {
         {"id": "l4b", "x": 3470, "y": -550, "dir": 0, "on": True},
     ],
     "mirrors": [
+        # the deck's two pairs: a chest-height mirror and one above it, at each end. They begin at the wrong angle,
+        # edge-on to the beam that would meet them (it passes through): the chest mirror lies along the row, the head
+        # mirror stands up. The left pair needs one sword cut each (chest to 1, head to 3, which sends a beam fired
+        # west up and back east along the crown's row); the right pair, for a beam fired east, needs the chest mirror
+        # at 3 and the head mirror at 1: three sword cuts each, or the axe (two steps) and then the sword.
+        {"id": "v1c", "x": VL, "y": LENS - 28, "step": 0}, {"id": "v1h", "x": VL, "y": LENS - 56, "step": 2},
+        {"id": "v2c", "x": VR, "y": LENS - 28, "step": 0}, {"id": "v2h", "x": VR, "y": LENS - 56, "step": 2},
         {"id": "m1b", "x": 400, "y": 130, "step": 0},
         {"id": "m2a1", "x": 1020, "y": -150, "step": 0}, {"id": "m2a2", "x": 1130, "y": -150, "step": 0},
         {"id": "m2b", "x": 1480, "y": -150, "step": 3},
@@ -106,6 +119,7 @@ lv = {
         {"kind": "moth", "x": 3590, "y": -546, "roam": 40, "state": "feed"},
         {"kind": "moth", "x": 3620, "y": -546, "roam": 40, "state": "feed"},
         {"kind": "lenseye", "x": 4022, "y": -602},
+        {"kind": "vigil", "x": KEEP},
     ],
     # What each room asks, in the order she meets it: `plan` is what the bot does and what the tests prove.
     # `at` is where an entry begins and `past` where it is over; `do` is its actions in order: a cut (stand at

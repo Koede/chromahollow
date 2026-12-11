@@ -7,7 +7,7 @@ extends RefCounted
 const Sim := preload("res://sim.gd")
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0,
-	"acolyte": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0}
+	"acolyte": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -16,6 +16,8 @@ var wear := "red"        # the color it puts on as soon as it owns it ("" keeps 
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
+var vigil_mode := "timing"   # the Vigil Keeper: "timing" parries its blows and counters; "mirrors" never swings at it,
+						# turns the left pair of mirrors and lets its own beam find its crown (and parries the halo)
 
 
 func decide(g: Sim) -> Dictionary:
@@ -62,6 +64,9 @@ func decide(g: Sim) -> Dictionary:
 	# a lens-eye's flare: its line is locked, and the beam comes down it CUE frames later
 	if _eye_threat(g, out):
 		return out
+	# the Vigil Keeper's halo, and its beam when it is aimed at her
+	if g.vigil != null and g.vigil_on and _vigil_threat(g, out):
+		return out
 
 	var foe := _nearest(g, 1e9, true)
 	if foe == null:
@@ -75,6 +80,8 @@ func decide(g: Sim) -> Dictionary:
 		_fight_husk(g, foe, out)
 	elif foe.kind == "cog":
 		_fight_cog(g, foe, out)
+	elif foe.kind == "vigil":
+		_fight_vigil(g, foe, out)
 	else:
 		_fight(g, foe, out)
 	return out
@@ -95,7 +102,8 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue
 		if f.kind == "lenseye" or (f.kind == "cog" and not f.awake):
 			continue      # an eye is met by its flare, a sleeping cog is left to sleep
-		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on):
+		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) \
+				or (f.kind == "vigil" and not g.vigil_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
 		# over a wall or bank from her. Going back for it only walks her up and down that wall.
@@ -447,6 +455,89 @@ func _fight_bearer(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 				out["right" if toward > 0 else "left"] = true
 
 
+## The Vigil Keeper's halo, and its beam when it is aimed at her. The halo is faced a few frames before it
+## arrives and turned back; a beam is met with the shield (white ends it), unless the mirrors are to have it.
+func _vigil_threat(g: Sim, out: Dictionary) -> bool:
+	var p := g.iris
+	var v := g.vigil
+	if not g.halo.is_empty() and not bool(g.halo.turned):
+		var vx := float(g.halo.vx)
+		if (p.x - float(g.halo.x)) * vx > 0.0 and p.y > v.y - 16.0:
+			var eta := absf(float(g.halo.x) - p.x) / absf(vx)
+			if eta <= 12.0:
+				var toward := -int(signf(vx))
+				if p.state == "free":
+					if p.facing != toward:
+						out["right" if toward > 0 else "left"] = true
+					elif eta <= 6.0:
+						out["parry"] = true
+				return true
+	if vigil_mode == "timing":
+		var shot := g.vigil_shot(v)
+		if not shot.is_empty():
+			var side := 1 if int(shot.dir) == 0 else -1
+			if (p.x - v.x) * side > 0.0:
+				_answer(g, v, float(shot.eta), out)
+				return true
+	return false
+
+
+## The Vigil Keeper by timing: parry the slam and counter in the reel (and in the moments its plates stand open
+## after a slam), wait within its reach otherwise. By the mirrors: see _mirror_duty.
+func _fight_vigil(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var s := foe.spec
+	var dist := absf(foe.x - p.x)
+	var toward := 1 if foe.x >= p.x else -1
+	if vigil_mode == "mirrors":
+		_mirror_duty(g, out)
+		return
+	match foe.state:
+		"slam_windup":
+			if dist < float(s.slam_reach) + 10.0:
+				_answer(g, foe, float(g._vigil_len(foe, "slam_windup")) - foe.t, out)
+		"slam":
+			_answer(g, foe, 0.0, out)
+		"halo_windup":
+			# at arm's length the halo is on her the moment it is thrown: the shield goes up for its cue
+			if dist < 24.0 + Sim.HALO_R + Sim.HALF + 12.0:
+				_answer(g, foe, float(s.halo_windup) - foe.t, out)
+		"stagger", "reel":
+			# she is not to be caught in a swing when it recovers: nothing new starts in its last 18 frames
+			var length := int(s.stagger) if foe.state == "stagger" else foe.reel_len
+			if foe.t + 18 < length:
+				_press(g, foe, out)
+		"slam_recover":
+			if foe.t <= int(s.open):
+				_press(g, foe, out)
+		_:
+			# where its staff reaches and her blade does too
+			if dist > 50.0:
+				_go(g, toward, out)
+			elif p.state == "free" and p.facing != toward:
+				out["right" if toward > 0 else "left"] = true
+
+
+## By the mirrors alone: stand behind the left pair (where its beam, fired at her side, cannot reach her),
+## turn the chest mirror and the head mirror to where they send the beam up and back along the crown's row,
+## and wait there. She never swings at the Keeper. The halo is parried (it comes along the floor), the slam
+## falls short of her.
+func _mirror_duty(g: Sim, out: Dictionary) -> void:
+	var chest: Dictionary = g.light.mirrors["v1c"]
+	var head: Dictionary = g.light.mirrors["v1h"]
+	var at := float(chest.x) - 16.0       # clear of the row the beam runs along (it ends at the mirror)
+	if int(chest.pending) != 1:
+		_cut(g, chest, {"cut": "v1c", "at": at, "face": 1}, out)
+	elif int(head.pending) != 3:
+		_cut(g, head, {"cut": "v1h", "at": at, "face": 1, "rise": true}, out)
+	else:
+		var dx := at - g.iris.x
+		if absf(dx) > 8.0:
+			_go(g, 1 if dx > 0.0 else -1, out)
+		elif g.iris.state == "free" and g.iris.facing != 1:
+			out["right"] = true
+
+
 ## The Golden Sanctum's puzzles, by the level's `plan`. An entry runs while she is between its `at` and its
 ## `past`: its actions in order, the first one not yet done. A cut walks to its spot, faces the mirror and
 ## swings (once the last turn is over) until the mirror is going to the step asked; a wait stands where she is
@@ -486,6 +577,8 @@ func _cut(g: Sim, m: Dictionary, a: Dictionary, out: Dictionary) -> void:
 	if p.facing != face:
 		out["right" if face > 0 else "left"] = true
 	elif int(m.turning) == 0 and int(m.cool) == 0:
+		if bool(a.get("rise", false)):
+			out["up"] = true      # a mirror above her head is cut with the rising cut
 		out["light"] = true
 
 

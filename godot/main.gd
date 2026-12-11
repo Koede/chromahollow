@@ -64,7 +64,7 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance"]
 const Light := preload("res://light.gd")
-const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth"]
+const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
 const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
@@ -321,6 +321,7 @@ var lash := -1                # frames since the warning for the cloth began, or
 var axe_lay := {}             # the axe on the ground: {x, dir, t}; t counts from the lift, -1 before it
 var look_down := 0.0          # how far the camera has dipped to show a drop
 var banner_view := 0.0        # how far it has risen to take in the whole banner at the front, 0 to 1
+var lens_view := 0.0          # ... and, on the Oculus roof, how far it has risen to take in the Great Lens, 0 to 1
 var banner_room := 0.0        # the height of the tallest picture of the bearer and its banner
 var far_seen := -1            # frames since she first stood on the watch tower, or -1
 var far_top := -1.0           # the far banner's top on its layer's picture, or -1 until it is worked out
@@ -520,6 +521,7 @@ func _begin(stage_name: String, at := "") -> void:
 	axe_lay = {}
 	look_down = 0.0
 	banner_view = 0.0
+	lens_view = 0.0
 	far_seen = -1
 	far_top = -1.0
 	council_watch = 0
@@ -1021,6 +1023,30 @@ func _react() -> void:
 				# head goes down for a toss. One cue for all of them, as the yard taught it.
 				glints.append({"who": e.who, "pos": e.pos, "t": 0})
 				_play("glance", 1.7, -8.0)
+			"slam":
+				# the Vigil Keeper's staff comes down
+				shake = maxi(shake, 10)
+				_play("thud", 0.8)
+				_burst(e.pos, 6, Color(1.0, 0.9, 0.5, 0.8), 1.6, 0.12, 18)
+			"halo_throw":
+				_play("swing", 0.7, -2.0)
+			"beam_flare":
+				# the ring round the chest lens: the cue for the beam, CUE frames before it. A soft swell, no flash.
+				_play("swell", 1.3, -6.0)
+			"vigil_reel":
+				# a halo given back, or a beam that has found its crown
+				_fx("fx_hit", e.pos)
+				shake = maxi(shake, 14)
+				_play("crash", 0.7)
+				_play("bell", 1.4, -4.0)
+				_burst(e.pos, 10, Color(1.0, 0.92, 0.5, 0.9), 2.2, 0.12, 26)
+			"vigil_phase":
+				shake = maxi(shake, 12)
+				_play("bell", 0.8 if e.phase == 1 else 0.6)
+			"vigil_down":
+				shake = maxi(shake, 22)
+				_play("crash", 0.6)
+				_burst(e.pos + Vector2(0.0, -40.0), 24, Color(1.0, 0.9, 0.45, 0.9), 2.8, 0.1, 40)
 			"keeper_half":
 				# half gone: the crack runs up the bell, and from here it comes down twice
 				shake = maxi(shake, 12)
@@ -1325,6 +1351,9 @@ func _cam_target() -> Vector2:
 		# higher than FLOOR_HOLD above it does the camera rise with her, step for step, so the
 		# floor leaves the bottom smoothly and never jumps.
 		y = maxf(y, minf(stood_y - FLOOR_ON_SCREEN - maxf(0.0, stood_y - p.y - FLOOR_HOLD), 0.0))
+	if lens_view > 0.0:
+		# on the Oculus roof it rises so that the Great Lens stays in the picture; her own feet stay in it too
+		y = maxf(minf(y, y - 34.0 * smoothstep(0.0, 1.0, lens_view)), p.y - VIEW.y + 12.0)
 	if banner_view > 0.0:
 		# at the front it rises further, until the tallest picture of the bearer fits under the top
 		# of the screen: the cloth going up is the only warning the sweep gives before its line
@@ -1373,6 +1402,7 @@ func _follow() -> void:
 	look_down = lerpf(look_down, _look_down_want(), 0.07)
 	# the rise for the banner eases in and out: it takes three quarters of a second each way
 	banner_view = move_toward(banner_view, 1.0 if _banner_up() else 0.0, 1.0 / 45.0)
+	lens_view = move_toward(lens_view, 1.0 if game.vigil_on else 0.0, 1.0 / 60.0)
 	var want := _cam_target()
 	# a dash (and for a moment after it) or a lunge covers ground faster than the easing follows:
 	# it keeps up a little harder then, so she is never left near the edge of the screen
@@ -2345,6 +2375,8 @@ func _threatens(f: Sim.Foe) -> bool:
 			return f.state in ["thrust_windup", "thrust", "sweep_windup", "again", "sweep"]
 		"thrower":
 			return false
+		"vigil":
+			return f.state in ["slam_windup", "slam", "halo_windup", "fire"]
 	return f.state in ["windup", "again", "strike"]
 
 
@@ -2395,6 +2427,8 @@ func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		brass = Color.WHITE
 	var cue := f.state == "windup" or f.state == "flare" or f.state == "strike" or f.state == "beam"
 	match f.kind:
+		"vigil":
+			_paint_vigil(c, f, at, brass)
 		"lenseye":
 			var mid := at - Vector2(0.0, tall * 0.5)
 			c.draw_circle(mid, 7.0, brass)
@@ -2416,6 +2450,56 @@ func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
 				c.draw_circle(at + Vector2(f.facing * (half + 6.0), -8.0), 3.0, Color(1.0, 0.9, 0.4))
 			if f.kind == "cog" and f.awake and f.state == "windup":
 				c.draw_circle(at + Vector2(-f.facing * (half + 2.0), -tall + 8.0), 4.0, Color(0.9, 0.95, 1.0, 0.8))
+
+
+## The Vigil Keeper before it has pictures: a tall gilded figure on its dais, a chest lens (a ring flares round it
+## before the beam), a crown lens above (the weak point, bright while it can be reached) and a staff whose head glints.
+## A reeling one is dimmed and bowed; its plates are bright only while a blade can bite.
+func _paint_vigil(c: CanvasItem, f: Sim.Foe, at: Vector2, brass: Color) -> void:
+	var tall := float(f.spec.tall)
+	var half := float(f.spec.girth)
+	var open: bool = f.state == "stagger" or f.state == "reel" or (f.state == "slam_recover" and f.t <= int(f.spec.open))
+	var gold := Color(0.5, 0.38, 0.12) if not open else Color(0.92, 0.8, 0.4)   # dull while it glances blows, bright while it can be cut
+	if f.flash > 6:
+		gold = Color.WHITE
+	# the dais
+	c.draw_rect(Rect2(at.x - 30.0, at.y - 3.0, 60.0, 3.0), Color(0.55, 0.42, 0.18))
+	# (the actors' layer flattens whatever is filled to one tone, so the figure is drawn as lines)
+	var body := Rect2(at.x - half, at.y - tall, half * 2.0, tall - 3.0)
+	c.draw_rect(body, gold, false, 1.0)
+	if open:
+		c.draw_rect(body.grow(-3.0), gold, false, 1.0)       # plates open: a second line inside, the whole figure brighter
+	c.draw_line(Vector2(body.position.x + 3.0, body.position.y + 8.0), Vector2(body.end.x - 3.0, body.position.y + 8.0), gold, 1.0)
+	# the chest lens and its ring
+	var chest := at - Vector2(0.0, Sim.VIGIL_CHEST)
+	c.draw_circle(chest, 4.0, Color(1.0, 0.95, 0.6))
+	if f.state == "fire":
+		var shot: Dictionary = game.vigil_shot(f)
+		if not shot.is_empty() and int(shot.eta) > 0:
+			var grow := 1.0 - float(shot.eta) / float(Sim.CUE)
+			c.draw_arc(chest, 5.0 + 9.0 * grow, 0.0, TAU, 24, Color(1.0, 0.94, 0.55, 0.9), 1.0)
+	# the crown lens: the weak point
+	var crown := at - Vector2(0.0, Sim.VIGIL_CROWN)
+	c.draw_circle(crown, 4.0, Color(1.0, 1.0, 0.85) if open else Color(0.9, 0.7, 0.2))
+	c.draw_arc(crown, 6.0, 0.0, TAU, 16, Color(1.0, 0.9, 0.5, 0.7), 1.0)
+	# the staff: raised for a slam, and it glints at the head while it winds up
+	var raised: bool = f.state == "slam_windup" or f.state == "slam"
+	var top := at + Vector2(f.facing * (half + 6.0), -tall - (8.0 if raised else -10.0))
+	c.draw_line(at + Vector2(f.facing * (half + 6.0), -4.0), top, Color(0.8, 0.62, 0.2), 2.0)
+	if raised and f.t % 6 < 3:
+		c.draw_circle(top, 3.0, Color(1.0, 0.97, 0.7))
+	if f.state == "halo_windup":
+		c.draw_arc(at + Vector2(f.facing * 20.0, -44.0), 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.5), 2.0)
+
+
+## The Keeper's halo, rolling on the floor.
+func _paint_halo(c: CanvasItem) -> void:
+	if game.halo.is_empty() or game.vigil == null:
+		return
+	var at := _screen(float(game.halo.x), game.vigil.y)
+	var col := Color(1.0, 0.96, 0.7) if bool(game.halo.turned) else Color(1.0, 0.85, 0.3)
+	c.draw_arc(at - Vector2(0.0, Sim.HALO_R), Sim.HALO_R, 0.0, TAU, 20, col, 2.0)
+	c.draw_circle(at - Vector2(0.0, Sim.HALO_R), 2.0, Color(col, 0.6))
 
 
 ## Everyone but her, and everything that is not about to strike her.
@@ -2446,6 +2530,7 @@ func _paint_hero(c: CanvasItem) -> void:
 			_paint_foe(c, f)
 	for b: Sim.Bolt in game.bolts:
 		_sprite(c, "bolt", 0, _screen(b.x, b.y), 1 if b.vx > 0.0 else -1, 1 if b.vx > 0.0 else -1)
+	_paint_halo(c)
 
 
 ## Remembers her picture this step for the afterimages, and whether this step leaves them: a
