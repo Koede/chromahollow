@@ -4,11 +4,15 @@ extends RefCounted
 ## Each stage (walls, ledges, pits, who stands where) is read from its own json file, the same
 ## file its art is painted from.
 
+const Light := preload("res://light.gd")   # the Golden Sanctum's beams, mirrors and sockets
 const Colors := preload("res://colors.gd")
+const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
-	"parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
+	"blue": "res://blue.json", "parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
+	"yellow": "res://yellow.json",    # the Golden Sanctum
+	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
 	"purple": "res://purple.json"}   # the Violet Hospice, opened only once red and blue are both taken
 
 # --- how Iris moves ---
@@ -105,6 +109,17 @@ const DASH_CUT := {"startup": 2, "active": 6, "recovery": 10, "reach": 36.0, "da
 const DASH_SPIN := {"startup": 4, "active": 10, "recovery": 14, "reach": 40.0, "behind": 30.0, "damage": 5,
 	"drag": 0.90, "gravity": 0.15}
 
+# The yellow stance (see the Golden Sanctum's design doc, sections 4 and 6). The shine is held: a
+# puzzle beam leaves her shield for at most `max` frames, then the shield cools for `cool`; she walks
+# at `speed` of her pace meanwhile and can neither cut, parry, slide nor dash.
+const SHINE := {"max": 180, "cool": 60, "speed": 0.5}
+const DAZZLE_FRAMES := 150      # a clean yellow parry leaves the attacker blind this long, after its stagger
+const DAZZLE_SPEED := 0.5       # ... walking straight ahead at this share of its speed
+const COG_EXTRA_STAGGER := 30   # an eyeless foe cannot be blinded: its stagger is this much longer
+const TURNED_DAMAGE := 3        # a beam turned back hurts a foe it meets this much, as a bolt turned back does
+const BEAM_FRAMES := 20         # how long a hostile beam lasts, when its maker does not say
+const COG_WAKE_RANGE := 150.0   # a cog wakes when its socket lights while she is this near: lit from afar, it sleeps on
+
 const JUMP_BUFFER := 6          # a press made a little early still counts
 const PARRY_BUFFER := 8
 const DODGE_BUFFER := 6
@@ -182,11 +197,28 @@ const LEAD_FRAMES := 120        # if she has not got there by then, she kneels w
 const TAKE_KNEEL := 30          # she kneels to the fallen banner as she knelt to the axe
 const ABSORB_FRAMES := 130      # how long the red takes to leave the cloth and reach her
 const TAKE_RISE := 24
+const TAKE_STAND := 50.0        # she kneels this far west of the fallen Keeper
 const POLE_AHEAD := 29.0        # the banner's pole stands this far in front of the fallen bearer
 const POLE_NEAR := 40.0         # this close to the pole the game walks her to her place beside it
 const POLE_STAND := 16.0        # ... which is this far beyond the pole, clear of the body
 const BLEED_EVERY := 45         # a red parry: the attacker loses one health this often
 const FREEZE_TICKS := 150       # a blue parry: the attacker is held in ice this long
+
+# --- the blue world: water and ice ---
+# Deep water is a pit with a surface just under its lips: she sinks in it, cannot jump or dash out,
+# and when she reaches the bottom she has drowned (as a fall: one hit, back to the lantern).
+# Shallow water stands over the ground: she wades through it slower.
+const WATER_DIP := 6.0          # how far under the lip the surface of deep water lies
+const SINK_GRAVITY := 0.06      # under the surface she sinks this much slower than she falls
+const SINK_TOP := 0.9
+const WADE := 0.6               # her sideways speed in shallow water, as a part of her speed on land
+# A blue parry or a sword cut begun in blue near water freezes a slab of its surface. One slab at a
+# time: a new one melts the last. It is a ledge she can stand on, a little slippery, and it melts.
+const ICE := {"w": 32.0, "life": 240, "crack": 30, "reach_x": 26.0, "reach_y": 56.0, "cooldown": 8}
+const DEEP := 24.0              # water deeper than this over its bed sinks her; shallower, she wades
+const BELL_REST := 30           # frames a rung bell rests, so one chain of cuts rings it once
+const TIDE_RATE := 2.0          # the most a tidal basin moves toward its tide in a frame
+const ICE_GRIP := 0.3           # on ice her speed comes round to what she steers this much a frame
 const BLEED_TICKS := 8          # ... this many times
 const SEAL_REACH := 64.0        # how close the slash must land to open a sealed way
 
@@ -213,6 +245,26 @@ const FOES := {
 	"husk": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 32.0,
 		"range": 26.0, "rest": 20, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 38.0, "die": 40,
 		"cue": 21, "lands": 2, "poise": 70},
+	# The Golden Sanctum's foes (design doc section 7). The acolyte is the tower's husk: a censer on a
+	# chain, its flame the cue. Its blow is yellow (a yellow parry dazzles it, a white one deflects it).
+	"acolyte": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 40.0,
+		"range": 32.0, "rest": 20, "hp": 8, "damage": 1, "sight": 130.0, "hit_stun": 14, "tall": 40.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "color": "yellow"},
+	# the cog: a clockwork wright that stays kneeling until the light wakes it (its socket). Its jet of steam
+	# is the cue, 20 + 3 frames before the hammer lands; the blow costs two hits and has no color; its
+	# front plates glance blows like the bell does.
+	"cog": {"speed": 0.45, "windup": 60, "active": 7, "recovery": 56, "stagger": 56, "reach": 56.0,
+		"range": 44.0, "rest": 36, "hp": 16, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 70,
+		"cue": 20, "lands": 3, "eyeless": true},
+	# a lens-eye: rests, flares (the aim locks as it begins), fires a beam along the locked line, rests.
+	# It never moves; it is set where it is (a wall, a pillar, a ceiling).
+	"lenseye": {"hp": 6, "damage": 1, "sight": 250.0, "rest": 90, "beam": 20, "tall": 16.0, "girth": 8.0,
+		"die": 20, "fixed": true, "color": "yellow"},
+	# a sun-moth: drawn to every puzzle beam, feeds on it (the beam stops there); close to her it flares
+	# and dives. Flies, so it is set at a height. `near`: how close she must come; `speed`: its flight.
+	"moth": {"speed": 1.6, "hp": 1, "damage": 1, "sight": 160.0, "near": 60.0, "tall": 8.0, "girth": 5.0,
+		"windup": 22, "cue": 21, "lands": 2, "active": 14, "recovery": 40, "stagger": 40, "reach": 26.0,
+		"die": 20, "flies": true, "color": "yellow"},
 	# the bell keeper: neither sword nor axe bites unless it reels from a parry, and its bell costs
 	# two (worn down it swings twice, and the second of the pair costs one). Its health is set so
 	# that the longest string that fits in one reel still needs three parries.
@@ -229,6 +281,16 @@ const FOES := {
 	"thrower": {"hp": 6, "damage": 1, "sight": 250.0, "rest": 64, "tall": 30.0, "girth": 22.0,
 		"wind": 54, "loose": 5, "settle": 26, "bolt_speed": 5.2, "reflect_damage": 3,
 		"stagger": 40, "die": 40, "corpse": true},
+	# The Vigil Keeper (design doc section 8), the Golden Sanctum's boss. Its blows are yellow, and no parry
+	# dazzles it. Sword and axe glance off its plates except while it reels (a parried slam, a returned halo,
+	# a beam sent home to its crown) and for `open` frames after a slam. Every blow is announced CUE frames
+	# before it lands: the staff glints (slam), the halo glints (halo), a ring flares round the chest lens
+	# (beam). A slam costs two hits, a halo or a beam one. Numbers are first guesses (the doc says so).
+	"vigil": {"speed": 0.5, "hp": 84, "damage": 2, "sight": 0.0, "rest": 60, "tall": 72.0, "girth": 14.0, "die": 120,
+		"color": "yellow", "boss": true, "corpse": true,
+		"slam_windup": 40, "slam": 6, "slam_recover": 40, "slam_reach": 58.0, "open": 30, "stagger": 70,
+		"halo_windup": 40, "halo_recover": 36, "halo_speed": 3.6, "halo_out": 45, "halo_damage": 6, "halo_reel": 100,
+		"beam": 20, "beam_recover": 40, "beam_damage": 14, "beam_reel": 150, "gap": 40},
 	# the banner bearer: the pole can be turned aside, the cloth cannot. Sword and axe glance off
 	# it except while it reels, plants the pole, or draws back after a thrust or a sweep. Its thrust
 	# is high: a slide passes under it. Its health is set as the keeper's is, for five parries.
@@ -236,6 +298,56 @@ const FOES := {
 		"thrust_windup": 40, "thrust": 6, "thrust_recover": 36, "thrust_reach": 108.0,
 		"sweep_windup": 46, "sweep": 16, "sweep_recover": 40, "sweep_reach": 118.0, "again": 26,
 		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true, "high_thrust": true},
+	# --- the Red Kingdom's host (its road and the battlefield's waves). A foe takes one of these with "spec". ---
+	# a hound: the war beast as the host's packs run it. Shorter rake, faster and longer charge,
+	# less rest, a little less health. The toss and its cue are the beast's own.
+	"hound": {"speed": 0.6, "hp": 10, "damage": 1, "sight": 240.0, "rest": 26, "tall": 46.0, "girth": 30.0,
+		"tell": 34, "charge_speed": 5.4, "charge_dist": 280.0, "front": 42.0, "skid": 30, "under": 34.0,
+		"toss_range": 58.0, "toss_tell": 22, "toss": 7, "toss_recover": 26, "toss_reach": 62.0,
+		"stagger": 72, "hit_stun": 18, "die": 70, "corpse": true},
+	# a repeater: the bolt thrower, wound faster, and it looses two bolts `volley_gap` frames apart
+	"repeater": {"hp": 6, "damage": 1, "sight": 250.0, "rest": 64, "tall": 30.0, "girth": 22.0,
+		"wind": 38, "loose": 5, "settle": 26, "bolt_speed": 6.0, "reflect_damage": 3,
+		"stagger": 40, "die": 40, "corpse": true, "volley": 2, "volley_gap": 20},
+	# a pike: two thrusts, 28 frames apart if the first is not parried (cue 21 + lands 2 = CUE). It
+	# creeps in while it winds up. The thrust is high: a slide passes under it. Parried, it reels
+	# only `owed` frames before the second thrust's wind-up, so the second lands 31 after the first.
+	"pike": {"speed": 1.1, "windup": 30, "active": 5, "recovery": 24, "stagger": 60, "owed": 6, "reach": 54.0,
+		"range": 46.0, "rest": 24, "hp": 7, "damage": 1, "sight": 200.0, "hit_stun": 0, "tall": 46.0, "die": 40,
+		"cue": 21, "lands": 2, "again": 23, "string": true, "creep": 0.6, "high_thrust": true, "corpse": true},
+	# a bulwark: a shield-bearer. Blades glance off its front unless it reels from a parry; from
+	# behind, or from above (a plunge, an air cut, the chop), they bite. Its bash throws her back.
+	"bulwark": {"speed": 0.9, "windup": 36, "active": 6, "recovery": 30, "stagger": 60, "reach": 40.0,
+		"range": 30.0, "rest": 24, "hp": 14, "damage": 1, "sight": 200.0, "hit_stun": 0, "tall": 44.0, "die": 40,
+		"cue": 21, "lands": 2, "push": 6.0, "shield": true, "corpse": true},
+	# a hookman: it keeps to a ledge and throws its hook at her down the slope. Landed, the line drags
+	# her `drag` px a frame toward it and costs one; parried, the line is cut and it reels, open to
+	# the lunge. It reaches `reach_x` along and `reach_up` above her, over the steps between them.
+	"hookman": {"hp": 6, "damage": 1, "sight": 230.0, "tall": 44.0, "windup": 40, "cue": 21, "lands": 2,
+		"active": 4, "recovery": 30, "rest": 90, "stagger": 72, "reach_x": 190.0, "reach_up": 150.0, "drag": 3.5, "tow": 18, "reach": 40.0, "range": 30.0,
+		"hit_stun": 0, "die": 40, "corpse": true},
+	# a dropper: it hangs `hang` px up on a rope and lets go when she passes within `trigger` px under
+	# it. The rope glints CUE frames before it lands (`tell` frames hanging, `fall` falling); its
+	# crush reaches `crush` px either side. Down, it reels, then fights as a small blade.
+	"dropper": {"hp": 5, "damage": 1, "sight": 160.0, "tall": 40.0, "hang": 104.0, "trigger": 24.0, "tell": 15,
+		"fall": 8, "crush": 22.0, "crush_active": 5, "speed": 0.9, "windup": 28, "active": 5, "recovery": 24,
+		"stagger": 40, "reach": 34.0, "range": 28.0, "rest": 30, "cue": 21, "lands": 2, "hit_stun": 0, "die": 40,
+		"corpse": true},
+	# a scrambler: small and quick, it runs the steps up and down after her (it is never held to its
+	# own tier), and its claw is short.
+	"scrambler": {"hp": 4, "speed": 1.4, "windup": 24, "cue": 21, "lands": 2, "active": 4, "recovery": 20,
+		"reach": 30.0, "range": 24.0, "rest": 20, "stagger": 40, "damage": 1, "sight": 220.0, "tall": 30.0,
+		"hit_stun": 0, "die": 30, "corpse": true, "scrambles": true},
+	# the Gate Warden: the keeper's rules, in the fifth wave. Blades glance
+	# unless it reels. Worn down to half it swings twice, the landings 30 apart, the second costing one.
+	"warden": {"speed": 0.9, "windup": 52, "active": 6, "recovery": 44, "stagger": 80, "owed": 40, "reach": 60.0,
+		"range": 48.0, "rest": 40, "hp": 40, "damage": 2, "sight": 260.0, "tall": 58.0, "die": 90,
+		"cue": 21, "lands": 2, "again": 24, "hit_stun": 0, "corpse": true},
+	# a Standard Guard lieutenant: the bearer's thrust without the cloth. The two of a pair take turns,
+	# their landings `gap` frames apart; once either is hurt, `tight`. Blades glance unless it reels.
+	"lieutenant": {"speed": 0.55, "windup": 40, "active": 6, "recovery": 36, "stagger": 70, "reach": 90.0,
+		"range": 80.0, "rest": 44, "hp": 30, "damage": 1, "sight": 220.0, "tall": 60.0, "die": 60,
+		"cue": 21, "lands": 2, "gap": 28, "tight": 18, "high_thrust": true, "hit_stun": 0, "corpse": true},
 }
 
 static var _levels: Dictionary = {}
@@ -289,6 +401,10 @@ class Iris extends Actor:
 	var landed_hit := false   # this swing has hit something
 	var free := 0             # frames left of the riposte window after a parry
 	var stance := ""          # the color she wears: "" is the gray she was born with
+	var shining := false      # yellow: her shield is a lamp (the button is held)
+	var shine_t := 0          # frames this shine has lasted
+	var shine_cool := 0       # frames before the shield can shine again
+	var shine_aim := 0        # the direction the beam leaves along, 0 to 7 clockwise from east
 	var buf_jump := 0         # frames a jump press is still remembered
 	var buf_parry := 0
 	var buf_dodge := 0
@@ -352,11 +468,29 @@ class Foe extends Actor:
 	var planted := false      # the bearer has reached its second half
 	var bleed := 0            # health it will still lose to a red parry
 	var bleed_t := 0
+	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
 	var frozen := 0           # frames it is still held in ice by a blue parry
+	var dazzle := 0           # frames it is still blind from a yellow parry (counted once its stagger is over)
+	var stagger_extra := 0    # frames added to its next stagger (an eyeless foe's yellow parry)
 	var poise := 0            # frames in which a cut will not make it flinch again
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
+	var uid := ""             # a name for whatever it fires, so a beam can be told from another
+	var socket := ""          # a cog: the socket whose light wakes it
+	var home_y := INF         # a flier's own height (INF: it stands on the ground)
+	var locked_dir := 0       # a lens-eye: the direction its flare locked
+	var aim := Vector2.ZERO   # a moth: where its dive is going
+	var socket_was_lit := false   # a cog: its socket was lit a frame ago
+	var keep_awake := false   # a cog (or any foe) the level has awake from the start: a death does not put it to sleep
+	var rest_state := "idle"       # what it goes back to after a death (a moth on its beam: feeding)
+	var queue: Array = []          # the Vigil Keeper: the blows of this attack still to come ("slam+halo": the halo)
+	var shots: Array = []          # ... the beams of this attack: {at, dir}; dir -1 is locked toward her when its ring begins
+	var reel_len := 0              # ... how long the reel it is in lasts
+	var partner: Foe = null   # a Standard Guard lieutenant's other half
+	var wave := false         # it came in with a wave on the field
+	var wave_d: Dictionary = {}  # ... as the wave gave it, to come in again
+	var away := 0             # frames it has been left far behind (a wave's foe then comes in again)
 
 
 ## Sable's body while he runs the village with Iris: the same jumps, walls and floors as Iris's.
@@ -409,6 +543,24 @@ var lanterns: Array = []
 var lantern_y: Array = []
 var lit := 0                       # the last lantern she lit; she comes back to it
 var locked := Vector2(-1, -1)      # the stretch she cannot leave while a fight holds her
+# The Red Kingdom's field: held against waves of the garrison, never more than `cap` on their feet at
+# once. A wave ends when all of it is down; after a breather the next comes. When the last is down the
+# field's far palisade opens on the bearer's line.
+var field := Vector2(-1, -1)
+var field_gate := -1          # the block that shuts the field's far end
+var field_on := false         # she is in the field and the waves are coming
+var waves: Array = []         # each a list of foes as the level file gives them
+var wave_i := 0               # the wave she is fighting (or the next)
+var wave_queue: Array = []    # what of this wave has still to come
+var wave_live: Array = []     # what of this wave is on its feet
+var wave_rest := 0            # breather frames before the next wave
+var wave_cool := 0            # frames before the next of a wave may come in
+var wave_side := 1            # the side the next comes from
+var wave_cap := 3
+var wave_breather := 120
+var waves_done := false
+var tow := 0                # frames a landed hook still hauls her toward the hookman
+var tow_dir := 0
 var heal_count := 0
 var has_axe := false
 var owned := {}                    # color id -> true for every color she owns (see colors.gd); grant() adds one
@@ -419,6 +571,21 @@ var has_red: bool:
 var has_blue: bool:               # blue is worn only once granted (`--blue` or `--colors=` grants it)
 	get: return owned.get("blue", false)
 	set(v): owned["blue"] = v
+var has_yellow: bool:             # yellow is worn only once granted (the Vigil Keeper gives it; `--yellow` grants it early)
+	get: return owned.get("yellow", false)
+	set(v): owned["yellow"] = v
+var waters: Array = []             # the blue world: every water there is, {x0, x1, top, bed, deep, dry, ...}
+var basins: Array = []             # the waters whose level moves: {id, x0, x1, bed, top, cap, tide, flow, deep, dry}
+var gates := {}                    # the blue world's sluice gates, by name: open or shut
+var bells: Array = []              # {x, y, gate, rest}: a blow rings one, and it toggles its gate
+var sluices: Array = []            # {a, b, to, rate, gate}: water running to a level, or between two basins
+var falls: Array = []              # {id, x, w, top, bottom, into, rate, gate, block}: water falling into a basin
+var tide := {}                     # the dungeon's tide clock: {low, rise, high, fall, toll}
+var tide_offset := 0
+var ice := {}                      # the one slab of ice there is, or {}: {x, y, t}
+var ice_cool := 0
+var base_platforms: Array[Rect2] = []
+var boat := {}                     # the ferryman's boat: {x, w, from, to, speed, on, moved}
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
 var led := false                   # the game itself is walking her to where she kneels: nothing she presses counts
@@ -453,6 +620,17 @@ var exit_x := 0.0
 
 # the Violet Hospice
 var rooms: Array = []              # the level's `rooms`: {id, x0, x1, solved_when, solved}; a solved room stays solved
+# the Golden Sanctum's boss
+var vigil: Foe                     # the Vigil Keeper (null in every other stage and in the debug room)
+var vigil_on := false              # the fight has begun
+var halo: Dictionary = {}          # the Keeper's halo in flight: {x, vx, t, turned}; empty when there is none
+
+# the Golden Sanctum
+var light: Light = null            # its lamps, mirrors, sockets and beams; only in the yellow stage
+var machines: Machines = null      # ... and the machinery its sockets wake
+var beams_hostile: Array = []      # beams foes fire this frame: {origin, dir, owner, left}; the foes that make them fill it
+var turned_beams: Array = []       # beams she has turned back: {origin, dir, left, hit}
+var answered := {}                 # owner of a hostile beam she has parried -> frames the beam still has to run
 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
@@ -488,6 +666,10 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_parkour(lv)
 	elif stage == "purple":
 		_setup_purple(lv)
+	elif stage == "yellow" or stage == "yellow_room":
+		_setup_yellow(lv)
+	elif stage == "blue":
+		_setup_blue(lv)
 	else:
 		_setup_red(lv)
 	if carry.has("has_axe"):
@@ -496,6 +678,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	for k: String in ["has_red", "has_blue", "has_purple"]:
 		if carry.has(k) and carry[k]:
 			grant(k.substr(4))
+	if carry.has("has_yellow"):
+		has_yellow = carry.has_yellow
 
 
 func _setup_gray(lv: Dictionary) -> void:
@@ -573,11 +757,418 @@ func room_at(x: float) -> Dictionary:
 	return {}
 
 
+## The Golden Sanctum. The light objects live in `light` (see light.gd); everything else is the
+## usual stage. Nobody from the other stages is here, but the two story foes are kept, gone, so
+## that nothing that looks for them finds nothing (as in the parkour course).
+func _setup_yellow(lv: Dictionary) -> void:
+	has_axe = true
+	exit_x = float(lv.get("exit", 0.0))
+	light = Light.new()
+	light.solids = solids
+	light.owns = owns
+	light.load_level(lv)
+	machines = Machines.new(self)
+	machines.load_level(lv)
+	sable = _add_foe("sable", 40.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 40.0, 0.0)
+	keeper.enter("gone")
+	for d: Dictionary in lv.get("foes", []):
+		add_yellow_foe(d)
+	if vigil != null and lv.has("arena"):
+		# the Keeper keeps to its roof deck, a few steps either side of its dais
+		vigil.lo = float(lv.arena[0]) + 16.0
+		vigil.hi = float(lv.arena[1]) - 16.0
+	# the light as it is before the first frame: a moth that begins on its beam already stops it
+	_collect_blockers()
+	light.step()
+	light.events = []
+
+
+## A foe of the tower from a level's entry {kind, x, y?, facing?, socket?, roam?}. A lens-eye or a moth
+## hangs at y (its lowest edge); the rest stand on the floor under x.
+func add_yellow_foe(d: Dictionary) -> Foe:
+	var kind := String(d.kind)
+	var roam := 130.0 if kind == "acolyte" else (90.0 if kind == "cog" else (60.0 if kind == "moth" else 0.0))
+	var f := _add_foe(kind, float(d.x), float(d.get("roam", roam)))
+	f.facing = int(d.get("facing", -1))
+	f.socket = String(d.get("socket", ""))
+	f.awake = bool(d.get("awake", false))
+	f.keep_awake = f.awake
+	if d.has("state"):
+		f.rest_state = String(d.state)    # a moth that begins on its beam, feeding
+		f.enter(f.rest_state)
+	if d.has("y"):
+		f.y = float(d.y)
+		f.home_y = f.y
+	if kind == "vigil":
+		vigil = f
+	return f
+
+
+## The blue world. She comes on the ferryman's boat from the village lake: blue is hers at the
+## jetty, where the boat pushes off, and the crossing teaches the ice. Wing 1 follows on foot.
+func _setup_blue(lv: Dictionary) -> void:
+	has_axe = true
+	has_red = true
+	stripes = 1
+	exit_x = lv.exit
+	# the level file is shared by every game made from it: the pits are copied before the basins join them
+	pits = lv.pits.duplicate(true)
+	for pit: Array in pits:
+		waters.append({"x0": float(pit[0]), "x1": float(pit[1]), "top": ground + WATER_DIP, "bed": INF,
+			"deep": true, "dry": false})
+	for w: Array in lv.get("shallows", []):
+		waters.append({"x0": float(w[0]), "x1": float(w[1]), "top": ground - float(w[2]), "bed": ground,
+			"deep": false, "dry": false})
+	gates = lv.get("gates", {}).duplicate()
+	for d: Dictionary in lv.get("basins", []):
+		var w := {"id": String(d.id), "x0": float(d.x0), "x1": float(d.x1), "bed": float(d.bed), "top": float(d.level),
+			"cap": float(d.get("cap", -INF)), "tide": d.get("tide", {}), "flow": d.get("flow", {}), "deep": false, "dry": false}
+		_basin_flags(w)
+		waters.append(w)
+		basins.append(w)
+		pits.append([w.x0, w.x1])
+	for d: Dictionary in lv.get("bells", []):
+		bells.append({"x": float(d.x), "y": float(d.y), "gate": String(d.gate), "rest": 0})
+	for d: Dictionary in lv.get("sluices", []):
+		sluices.append({"a": basin(String(d.a)), "b": basin(String(d.get("b", ""))), "to": float(d.get("to", 0.0)),
+			"rate": float(d.rate), "gate": String(d.get("gate", ""))})
+	for d: Dictionary in lv.get("falls", []):
+		var x := float(d.x)
+		var top := float(d.top)
+		blocks.append({"rect": Rect2(x, top, float(d.w), 1.0), "kind": "ice", "open": true, "hanging": true})
+		falls.append({"id": String(d.id), "x": x, "w": float(d.w), "top": top, "bottom": float(d.get("bottom", ground)),
+			"into": basin(String(d.get("into", ""))), "rate": float(d.get("rate", 0.0)), "gate": String(d.get("gate", "")),
+			"block": blocks.size() - 1})
+	_stand_blocks()
+	tide = lv.get("tide", {})
+	tide_offset = int(tide.get("offset", 0))
+	base_platforms = platforms.duplicate()
+	var b: Dictionary = lv.boat
+	boat = {"x": float(b.from), "w": float(b.w), "from": float(b.from), "to": float(b.to),
+		"speed": float(b.speed), "on": false, "moved": 0.0}
+	for d: Dictionary in lv.foes:
+		var f := _add_foe(d.kind, d.x, float(d.get("roam", 90.0)))
+		f.facing = int(d.get("facing", -1))
+		f.reform = int(d.get("reform", 0))
+	sable = _add_foe("sable", 0.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 0.0, 0.0)
+	keeper.enter("gone")
+	_set_platforms()
+
+
+## A basin by its name, or {}.
+func basin(id: String) -> Dictionary:
+	for w: Dictionary in basins:
+		if w.id == id:
+			return w
+	return {}
+
+
+## Dry when the water is down to the bed; deep when there is more than DEEP of it.
+func _basin_flags(w: Dictionary) -> void:
+	w.dry = float(w.top) >= float(w.bed) - 0.01
+	w.deep = float(w.bed) - float(w.top) > DEEP
+
+
+## The ledges this frame: the stage's own, the boat's deck, the slab of ice, and the head of any
+## foe held in ice by a blue parry.
+func _set_platforms() -> void:
+	platforms = base_platforms.duplicate()
+	if not boat.is_empty():
+		platforms.append(Rect2(boat.x, ground, boat.w, 4))
+	if ice.get("kind", "") == "slab":
+		platforms.append(Rect2(ice.x - ICE.w * 0.5, ice.y, ICE.w, 4))
+	for f: Foe in foes:
+		if f.frozen > 0 and f.state != "dead" and f.state != "gone":
+			platforms.append(Rect2(f.x - 12.0, f.y - float(f.spec.tall), 24.0, 4.0))
+
+
+## The water at a point, or {}. A dry basin has none.
+func water_at(x: float) -> Dictionary:
+	for w: Dictionary in waters:
+		if x > w.x0 and x < w.x1 and not w.dry:
+			return w
+	return {}
+
+
+## The bed under a point: a basin's floor, or INF over open water with no bottom.
+func _bed_at(x: float) -> float:
+	for w: Dictionary in basins:
+		if x > w.x0 and x < w.x1:
+			return float(w.bed)
+	return INF
+
+
+func pit_at(x: float) -> bool:
+	for pit: Array in pits:
+		if x > pit[0] and x < pit[1]:
+			return true
+	return false
+
+
+## A gate with no name is always open.
+func _open(g: String) -> bool:
+	return g == "" or bool(gates.get(g, false))
+
+
+## She stands on the slab of ice.
+func on_ice() -> bool:
+	var p := iris
+	return ice.get("kind", "") == "slab" and p.on_ground and absf(p.y - ice.y) < 0.5 \
+			and absf(p.x - ice.x) <= ICE.w * 0.5 + 0.5
+
+
+## She stands on the boat's deck.
+func on_boat() -> bool:
+	var p := iris
+	return not boat.is_empty() and p.on_ground and absf(p.y - ground) < 0.5 \
+			and p.x >= boat.x and p.x <= boat.x + boat.w and water_at(p.x).get("deep", false)
+
+
+# ---------------------------------------------------------------- the tide
+func _tide_period() -> int:
+	return int(tide.low) + int(tide.rise) + int(tide.high) + int(tide.fall)
+
+
+func tide_t(lag := 0) -> int:
+	return posmod(frame + tide_offset + lag, _tide_period())
+
+
+## "low", "rise", "high" or "fall".
+func tide_stage(lag := 0) -> String:
+	if tide.is_empty():
+		return "low"
+	var t := tide_t(lag)
+	if t < int(tide.low):
+		return "low"
+	if t < int(tide.low) + int(tide.rise):
+		return "rise"
+	if t < int(tide.low) + int(tide.rise) + int(tide.high):
+		return "high"
+	return "fall"
+
+
+## 0 at low water, 1 at high, in between on the turns.
+func tide_s(lag := 0) -> float:
+	if tide.is_empty():
+		return 0.0
+	var t := tide_t(lag)
+	var lo := int(tide.low)
+	var ri := int(tide.rise)
+	var hi := int(tide.high)
+	if t < lo:
+		return 0.0
+	if t < lo + ri:
+		return float(t - lo) / float(ri)
+	if t < lo + ri + hi:
+		return 1.0
+	return 1.0 - float(t - lo - ri - hi) / float(tide.fall)
+
+
+## Each turn of the tide is tolled a while before it comes, with no words: the same idea as a cue.
+func _tide_events() -> void:
+	if tide.is_empty():
+		return
+	var t := tide_t()
+	var period := _tide_period()
+	var starts := [[0, "low"], [int(tide.low), "rise"], [int(tide.low) + int(tide.rise), "high"],
+		[int(tide.low) + int(tide.rise) + int(tide.high), "fall"]]
+	for st: Array in starts:
+		if t == posmod(int(st[0]) - int(tide.get("toll", 60)), period):
+			events.append({"type": "tide_toll", "next": st[1]})
+		if t == int(st[0]):
+			events.append({"type": "tide_turn", "stage": st[1]})
+
+
+# ---------------------------------------------------------------- how water moves
+func _flow() -> void:
+	for w: Dictionary in basins:
+		var td: Dictionary = w.tide
+		if not td.is_empty() and _open(String(td.get("gate", ""))):
+			w.top = move_toward(float(w.top), lerpf(float(td.low), float(td.high), tide_s(int(td.get("lag", 0)))), TIDE_RATE)
+	for sl: Dictionary in sluices:
+		if not _open(sl.gate):
+			continue
+		var a: Dictionary = sl.a
+		if sl.b.is_empty():
+			a.top = move_toward(float(a.top), clampf(sl.to, float(a.cap), float(a.bed)), sl.rate)
+		else:
+			_pour(a, sl.b, sl.rate)
+	for i in falls.size():
+		var fa: Dictionary = falls[i]
+		if _flowing(i) and not fa.into.is_empty():
+			var w: Dictionary = fa.into
+			w.top = maxf(float(w.top) - fa.rate, float(w.cap))
+	for w: Dictionary in basins:
+		w.top = clampf(float(w.top), float(w.cap), float(w.bed))
+		_basin_flags(w)
+
+
+## Water runs from the higher of two joined basins to the lower, keeping its volume, until they
+## stand level.
+func _pour(a: Dictionary, b: Dictionary, rate: float) -> void:
+	if absf(float(a.top) - float(b.top)) < 0.001:
+		return
+	var hi: Dictionary = a if float(a.top) < float(b.top) else b
+	var lo: Dictionary = b if hi == a else a
+	var wh: float = hi.x1 - hi.x0
+	var wl: float = lo.x1 - lo.x0
+	var even: float = (wh * float(hi.top) + wl * float(lo.top)) / (wh + wl)
+	var dh := minf(rate, minf(even - float(hi.top), float(hi.bed) - float(hi.top)))
+	var dl := minf(dh * wh / wl, float(lo.top) - float(lo.cap))
+	dh = dl * wl / wh
+	hi.top = float(hi.top) + dh
+	lo.top = float(lo.top) - dl
+
+
+## The current along a basin this frame: always, with the tide's ebb or flood, or while a gate is open.
+func _current(w: Dictionary) -> float:
+	var fl: Dictionary = w.get("flow", {})
+	if fl.is_empty():
+		return 0.0
+	var v := float(fl.dir) * float(fl.speed)
+	var st := tide_stage()
+	match String(fl.when):
+		"always":
+			return v
+		"ebb":
+			return v if st == "fall" else (-v if st == "rise" else 0.0)
+		"flood":
+			return v if st == "rise" else (-v if st == "fall" else 0.0)
+		_:
+			return v if _open(String(fl.when)) else 0.0
+
+
+# ---------------------------------------------------------------- falls
+func _fall_bottom(fa: Dictionary) -> float:
+	if fa.into.is_empty():
+		return fa.bottom
+	return float(fa.into.bed) if fa.into.dry else float(fa.into.top)
+
+
+func _flowing(i: int) -> bool:
+	return _open(falls[i].gate) and not (ice.get("kind", "") == "fall" and int(ice.i) == i)
+
+
+# ---------------------------------------------------------------- ice
+## There is only ever one ice: a slab, or a frozen fall. This takes it away.
+func _melt_ice() -> void:
+	if ice.is_empty():
+		return
+	events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y), "kind": ice.kind})
+	if ice.kind == "fall":
+		blocks[falls[ice.i].block].open = true
+		_stand_blocks()
+	ice = {}
+	_set_platforms()
+
+
+## A blue blow near water freezes it: a falling ribbon of water whole, or a slab of a deep surface.
+## Returns whether it made ice.
+func _freeze_water(x: float, y: float) -> bool:
+	if stage != "blue" or ice_cool > 0:
+		return false
+	var p := iris
+	for i in falls.size():
+		var fa: Dictionary = falls[i]
+		var bot := _fall_bottom(fa)
+		if _flowing(i) and x >= fa.x - 8.0 and x <= fa.x + fa.w + 8.0 and y >= fa.top and y <= bot + 60.0:
+			if p.x + HALF > fa.x and p.x - HALF < fa.x + fa.w and p.y > fa.top and p.y - TALL < bot:
+				return false  # she stands in it: it would freeze around her
+			_melt_ice()
+			var b: Dictionary = blocks[fa.block]
+			b.rect = Rect2(fa.x, fa.top, fa.w, bot - fa.top)
+			b.hanging = bot < ground - 0.5
+			b.open = false
+			_stand_blocks()
+			ice = {"kind": "fall", "i": i, "x": fa.x + fa.w * 0.5, "y": fa.top, "t": 0}
+			ice_cool = int(ICE.cooldown)
+			events.append({"type": "ice", "fall": fa.id, "pos": Vector2(fa.x + fa.w * 0.5, y)})
+			return true
+	var w := water_at(x)
+	if w.is_empty() or not w.deep or y > float(w.top) + 4.0 or float(w.top) - y > float(ICE.reach_y):
+		return false
+	_melt_ice()
+	var cx := clampf(x, float(w.x0) + ICE.w * 0.5, float(w.x1) - ICE.w * 0.5)
+	ice = {"kind": "slab", "x": cx, "y": float(w.top), "t": 0, "w": w if w.has("id") else {}}
+	ice_cool = int(ICE.cooldown)
+	events.append({"type": "ice", "pos": Vector2(cx, float(w.top))})
+	_set_platforms()
+	return true
+
+
+## Before her own movement each frame: the tide and the water move, the ice ages, rides its water
+## and melts, and the boat rows on with her on it.
+func _blue_world() -> void:
+	var p := iris
+	_tide_events()
+	_flow()
+	for b: Dictionary in bells:
+		if b.rest > 0:
+			b.rest -= 1
+	if ice_cool > 0:
+		ice_cool -= 1
+	if not ice.is_empty():
+		ice.t += 1
+		if ice.t == int(ICE.life) - int(ICE.crack):
+			events.append({"type": "ice_crack", "pos": Vector2(ice.x, ice.y)})
+		if ice.t >= int(ICE.life):
+			_melt_ice()
+	if ice.get("kind", "") == "slab" and not ice.w.is_empty():
+		var w: Dictionary = ice.w
+		if not w.deep or w.dry:
+			_melt_ice()
+		else:
+			var aboard := on_ice()
+			var nx := clampf(float(ice.x) + _current(w), float(w.x0) + 16.0, float(w.x1) - 16.0)
+			var ny: float = w.top
+			if aboard:
+				if _fits(p.x + nx - float(ice.x), ny, TALL):
+					p.x += nx - float(ice.x)
+					p.y = ny
+				else:
+					nx = ice.x  # pinned under stone: the water goes over her
+					ny = ice.y
+			ice.x = nx
+			ice.y = ny
+	if not boat.is_empty():
+		var aboard := on_boat()
+		if aboard and not boat.on and boat.x < boat.to:
+			boat.on = true
+			if not has_blue:
+				has_blue = true
+				events.append({"type": "blue_granted", "pos": Vector2(p.x, p.y - 40.0)})
+		if boat.on and boat.x < boat.to:
+			var step: float = minf(float(boat.speed), boat.to - boat.x)
+			boat.x += step
+			boat.moved += step
+			if aboard:
+				p.x += step
+			if boat.x >= boat.to:
+				events.append({"type": "boat_stall", "pos": Vector2(boat.x + boat.w, ground)})
+	_set_platforms()
+
+
+## A blow rings a bell it reaches: the bell's gate opens, or shuts again.
+func _ring_bells() -> void:
+	var p := iris
+	for b: Dictionary in bells:
+		var ahead: float = (b.x - p.x) * p.facing
+		if b.rest == 0 and ahead > -12.0 and ahead < SEAL_REACH and absf(b.y - (p.y - 24.0)) < 34.0:
+			gates[b.gate] = not bool(gates.get(b.gate, false))
+			b.rest = BELL_REST
+			events.append({"type": "bell", "pos": Vector2(b.x, b.y), "gate": b.gate, "open": gates[b.gate]})
+
+
+
 func _setup_red(lv: Dictionary) -> void:
 	has_axe = true
 	exit_x = lv.exit
 	for d: Dictionary in lv.foes:
-		var f := _add_foe(d.kind, d.x, 300.0 if d.kind == "beast" else 0.0)
+		var f := _place_foe(d, float(d.x))
 		f.facing = int(d.get("facing", -1))
 		f.wakes = String(d.get("wakes", ""))
 		if d.kind == "bearer":
@@ -587,6 +1178,12 @@ func _setup_red(lv: Dictionary) -> void:
 			f.hi = lv.arena[1] - 16.0
 	for s: Dictionary in lv.seals:
 		seals.append({"id": String(s.id), "x": float(s.x), "block": int(s.solid), "open": false})
+	if lv.has("field"):
+		field = Vector2(float(lv.field[0]), float(lv.field[1]))
+		field_gate = int(lv.field_gate)
+		waves = lv.waves
+		wave_cap = int(lv.get("cap", 3))
+		wave_breather = int(lv.get("breather", 120))
 	for hx: float in lv.herder:
 		herd.append({"x": hx, "y": stand_y(hx), "state": "rest", "t": 0, "shown": not herd.is_empty(), "facing": -1})
 
@@ -599,7 +1196,7 @@ func _stand_blocks() -> void:
 	for b: Dictionary in blocks:
 		if not b.open:
 			solids.append(b.rect)
-			smooth.append(b.kind == "gate")
+			smooth.append(b.kind == "gate" or b.kind == "slick")
 			hanging.append(bool(b.get("hanging", false)))
 
 
@@ -620,6 +1217,112 @@ func stand_y(x: float) -> float:
 	return y
 
 
+## A foe as the level file gives it ({kind, spec?}), put at x: its roam, its spec's numbers, a
+## dropper up on its rope, a lieutenant paired with the one before it that has no partner yet.
+func _place_foe(d: Dictionary, x: float) -> Foe:
+	var kind := String(d.kind)
+	var roam := 300.0 if kind == "beast" else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden"] else 0.0)
+	if kind == "scrambler":
+		roam = 420.0
+	var f := _add_foe(kind, x, roam)
+	if d.has("spec"):
+		# the same kind, run harder: its rules are the kind's, its numbers are the spec's
+		f.spec = FOES[String(d.spec)]
+		f.hp = int(f.spec.hp)
+	if kind == "dropper":
+		f.y = _rest_y(f)
+		f.enter("hang")
+	if kind == "lieutenant":
+		for o: Foe in foes:
+			if o != f and o.kind == "lieutenant" and o.partner == null and o.state != "dead" and o.state != "gone":
+				o.partner = f
+				f.partner = o
+				break
+	return f
+
+
+## One of a wave comes in, just off the screen on one side of her (the other side if the field
+## ends there), facing her and already roused.
+func _spawn_wave_foe(d: Dictionary) -> Foe:
+	var p := iris
+	var lo := field.x + 40.0
+	var hi := field.y - 40.0
+	wave_side = -wave_side
+	var off := 170.0 if String(d.kind) == "hookman" else 200.0  # a hookman comes in within its throw
+	var x := p.x + wave_side * off
+	if x < lo or x > hi:
+		x = p.x - wave_side * off
+	x = clampf(x, lo, hi)
+	var f := _place_foe(d, x)
+	f.lo = maxf(f.lo, field.x + 20.0)
+	f.hi = minf(f.hi, field.y - 20.0)
+	f.wave = true
+	f.wave_d = d
+	f.awake = true
+	f.facing = 1 if p.x >= f.x else -1
+	events.append({"type": "wave_foe", "foe": f.kind, "pos": Vector2(f.x, f.y)})
+	return f
+
+
+func _start_wave() -> void:
+	wave_queue = (waves[wave_i] as Array).duplicate()
+	wave_live.clear()
+	wave_cool = 0
+	events.append({"type": "wave", "index": wave_i, "of": waves.size()})
+
+
+## The field, every frame while she is in it.
+func _run_waves() -> void:
+	var still := []
+	for f: Foe in wave_live:
+		if f.state == "dead" or f.state == "gone":
+			continue
+		# one she has left far behind (an engine, a hookman: they do not follow) falls back, and
+		# comes in again beside her, so a wave is always fought and never walked away from
+		f.away = f.away + 1 if absf(f.x - iris.x) > 360.0 else 0
+		if f.away > 180 and f.state in ["idle", "approach", "hang", "settle"]:
+			f.enter("gone")
+			wave_queue.append(f.wave_d)
+			continue
+		still.append(f)
+	wave_live = still
+	if wave_rest > 0:
+		wave_rest -= 1
+		if wave_rest == 0:
+			_start_wave()
+		return
+	if wave_queue.is_empty() and wave_live.is_empty():
+		wave_i += 1
+		if wave_i >= waves.size():
+			_field_won()
+		else:
+			wave_rest = wave_breather
+		return
+	if wave_cool > 0:
+		wave_cool -= 1
+	elif wave_live.size() < wave_cap and not wave_queue.is_empty() and iris.state != "dead":
+		wave_live.append(_spawn_wave_foe(wave_queue.pop_front()))
+		wave_cool = 30
+
+
+## The last wave is down: the field lets her go, and its far palisade opens on the bearer's line.
+func _field_won() -> void:
+	waves_done = true
+	field_on = false
+	locked = Vector2(-1, -1)
+	if field_gate >= 0:
+		blocks[field_gate].open = true
+		_stand_blocks()
+	events.append({"type": "field_won", "pos": Vector2(field.y, iris.y - 40.0)})
+
+
+## Where a foe waits when nothing is happening: on its floor, or a dropper up on its rope.
+func _rest_y(f: Foe) -> float:
+	if f.home_y != INF:
+		return f.home_y   # a flier's own height
+	return stand_y(f.home) - (float(f.spec.hang) if f.kind == "dropper" else 0.0)
+
+
 func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	var f := Foe.new()
 	f.kind = kind
@@ -631,6 +1334,11 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	f.home = at
 	f.facing = -1
 	f.state = "idle"
+	f.color = String(f.spec.get("color", ""))
+	f.uid = "%s%d" % [kind, foes.size()]
+	if f.spec.get("flies", false) or f.spec.get("fixed", false):
+		f.y -= 40.0          # a flier or a mounted eye hangs in the air: a level says exactly where
+		f.home_y = f.y
 	# it never walks into a pit or through a wall, and it stays on the ground it stands on
 	var room: float = f.spec.get("front", 10.0)
 	f.lo = maxf(at - roam, room)
@@ -667,11 +1375,54 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 ## For trying one part of a stage on its own.
 ##  Gray Hollow: "field", "yard", "ruins", "court", "spark".
 ##  The Red Kingdom: "trench", "siege", "tower", "front", "after".
+## The places a test can start in the Golden Sanctum, in the order she meets them.
+const YELLOW_BEATS := ["forecourt", "reflectory", "works", "lenswalk", "keeper", "afterlight"]
+
+
+##  The blue world: "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern" (each at its lantern).
 func skip_to(beat: String) -> void:
 	# whatever was thrown up comes down where it stands
 	for f: Foe in foes:
-		f.y = stand_y(f.home) if f.state != "dead" else f.y
+		f.y = _rest_y(f) if f.state != "dead" else f.y
 		f.vy = 0.0
+	if stage == "yellow" or stage == "yellow_room":
+		# Each beat of the tower is a lantern (the level's `beats` says which); a level without beats puts
+		# her at the lantern of that number, or at its last. Every tier below the beat is lit: its mark burns
+		# and its lift runs. "afterlight" is after the Keeper: she has yellow.
+		var n := YELLOW_BEATS.find(beat)
+		if n < 0:
+			return
+		var beats: Dictionary = level(stage).get("beats", {})
+		lit = mini(int(beats.get(beat, n)), lanterns.size() - 1)
+		iris.x = float(lanterns[lit]) + 14.0
+		iris.y = lantern_y[lit]
+		var tiers_lit := maxi(0, n - 1)
+		for s: Dictionary in light.sockets.values():
+			if int(s.tier) > 0 and int(s.tier) <= tiers_lit:
+				s.done = true
+				s.lit = true
+		if beat == "afterlight":
+			# the Keeper is down and the yellow is hers: she stands at the lantern beyond the deck's east door
+			if vigil != null:
+				vigil.enter("dead")
+				vigil.t = 999
+				vigil_on = false
+				locked = Vector2(-1, -1)
+			has_yellow = true
+			stripes = maxi(stripes, 1)        # what the real take gives a run that has beaten only this one
+			iris.stance = "yellow"
+		return
+	if stage == "blue":
+		# "landing": over the water, at the Antechamber's lantern; "wing": past the second pool
+		var beats := ["crossing", "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern"]
+		var n := beats.find({"landing": "font", "door": "cistern"}.get(beat, beat))
+		if n <= 0:
+			return
+		lit = mini(n, lanterns.size() - 1)
+		has_blue = true
+		boat.x = boat.to
+		_to_lantern()
+		return
 	if stage == "home":
 		# "court": near the way she came in; "yard": well along, in the yard, with the climb to
 		# the tower and the village still ahead of her
@@ -715,12 +1466,17 @@ func skip_to(beat: String) -> void:
 			spark_live = true
 			iris.x = lv.arena[1] - 30.0
 	else:
-		var m := {"trench": 2, "siege": 3, "tower": 5, "front": 6, "after": 7}
+		var m: Dictionary = level(stage).get("beats", {"trench": 2, "siege": 3, "tower": 5, "front": 6, "after": 7})
 		if not m.has(beat):
 			return
 		lit = int(m[beat])
 		iris.x = float(lanterns[lit]) + 14.0
 		iris.y = lantern_y[lit]
+		if field.x >= 0.0 and iris.x > field.y:
+			# past the field: its waves were all beaten
+			wave_i = waves.size()
+			_field_won()
+			events.clear()
 		for f: Foe in foes:
 			if f.x < iris.x and f.wakes == "":
 				f.enter("dead")
@@ -749,7 +1505,8 @@ static func height(body: Actor) -> float:
 
 ## How fast she runs: RUN_SPEED from a stand, RUN_TOP once she has built her momentum.
 static func run_speed(body: Iris) -> float:
-	return RUN_SPEED + (RUN_TOP - RUN_SPEED) * body.momentum
+	var v := RUN_SPEED + (RUN_TOP - RUN_SPEED) * body.momentum
+	return v * float(SHINE.speed) if body.shining else v
 
 
 ## The slide's speed over running speed on frame t (see SLIDE).
@@ -850,6 +1607,8 @@ func _begin_attack(state: String, weapon: String) -> void:
 	var p := iris
 	p.weapon = weapon
 	p.enter(state)
+	if p.stance == "blue" and weapon == "sword":
+		_freeze_water(p.x + p.facing * float(ICE.reach_x), p.y - 14.0)
 	p.struck = []
 	p.landed_hit = false
 	p.queued = false
@@ -857,6 +1616,23 @@ func _begin_attack(state: String, weapon: String) -> void:
 	p.queued_end = false
 	p.hung = false
 	p.target = null
+	if light != null:
+		_cut_turns_mirror(state, weapon)
+
+
+## A swing turns the nearest mirror its tip reaches: one step for the sword, two for the axe (see
+## Light.cut_turns_mirror). The tip is a reach ahead of her chest, above her head for a rising cut
+## and below her feet for the plunge and the chop.
+func _cut_turns_mirror(state: String, weapon: String) -> void:
+	var p := iris
+	var reach := 50.0 if weapon == "axe" else 36.0
+	var chest := Vector2(p.x, p.y - TALL * 0.5)
+	var tip := chest + Vector2(p.facing * reach, 0.0)
+	if state == "rising":
+		tip = chest + Vector2(0.0, -reach)
+	elif state == "plunge" or state == "chop" or state == "chop_fall":
+		tip = chest + Vector2(0.0, reach)
+	light.cut_turns_mirror(tip, 2 if weapon == "axe" else 1)
 
 
 func _start_light(index: int) -> void:
@@ -1154,6 +1930,9 @@ func _follow_lead() -> void:
 	if stage == "gray":
 		p.facing = axe_dir if absf(axe_x - p.x) < 1.0 else (1 if axe_x > p.x else -1)
 		p.enter("pickup")
+	elif stage == "yellow":
+		p.facing = 1 if vigil.x > p.x else -1       # to the fallen Keeper, her head bowed to its crown
+		p.enter("take")
 	else:
 		var pole := pole_x()
 		p.facing = -bearer.facing if absf(pole - p.x) < 1.0 else (1 if pole > p.x else -1)
@@ -1178,16 +1957,6 @@ func _control(input: Dictionary) -> void:
 	p.aim = aimed if aimed is Vector2i else Vector2i.ZERO
 	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "take" or p.state == "sit" or p.state == "sob":
 		return
-	if input.get("jump", false):
-		p.buf_jump = JUMP_BUFFER
-	if input.get("parry", false):
-		p.buf_parry = PARRY_BUFFER
-	if input.get("dodge", false):
-		p.buf_dodge = DODGE_BUFFER
-	if input.get("light", false):
-		p.buf_light = ATTACK_BUFFER
-	if input.get("heavy", false) and has_axe:
-		p.buf_heavy = ATTACK_BUFFER
 	var toggled := ""
 	for c: String in Colors.ids():
 		if input.get(c, false):  # a toggle, by color id: the old keys' way
@@ -1199,6 +1968,20 @@ func _control(input: Dictionary) -> void:
 		_swap_stance(toggled)
 	elif input.get("gray", false) and p.stance != "":
 		_swap_stance(p.stance)
+	_shine_step(input)   # after the color: a shield no longer yellow is no longer lit
+	if input.get("jump", false):
+		p.buf_jump = JUMP_BUFFER
+	if p.shining:
+		pass  # a lit shield cannot parry, cut, slide or dash
+	else:
+		if input.get("parry", false):
+			p.buf_parry = PARRY_BUFFER
+		if input.get("dodge", false):
+			p.buf_dodge = DODGE_BUFFER
+		if input.get("light", false):
+			p.buf_light = ATTACK_BUFFER
+		if input.get("heavy", false) and has_axe:
+			p.buf_heavy = ATTACK_BUFFER
 	match p.state:
 		"free":
 			_act_free(dir)
@@ -1292,7 +2075,8 @@ func _steer(dir: int) -> void:
 		p.carry = 0.0
 	if dir != 0:
 		p.facing = dir
-	p.vx = dir * (run_speed(p) + p.carry)
+	var want_vx := dir * (run_speed(p) + p.carry)
+	p.vx = lerpf(p.vx, want_vx, ICE_GRIP) if on_ice() else want_vx
 
 
 ## J, free. In the riposte window it is the lunge, whatever else is held. Returns false when J
@@ -1599,17 +2383,20 @@ func _advance() -> void:
 			if p.t >= SOB_FRAMES:
 				p.enter("free")
 		"take":
-			# kneeling at the fallen banner: the red leaves the cloth and comes to her
-			if p.t == TAKE_KNEEL:
-				absorb_t = 0
-				events.append({"type": "absorb", "pos": Vector2(bearer.x, bearer.y - 110.0)})
-			if p.t == TAKE_KNEEL + ABSORB_FRAMES:
-				has_red = true
-				stripes = 1
-				p.stance = "red"
-				events.append({"type": "red_returns", "pos": Vector2(bearer.x, bearer.y)})
-			if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
-				p.enter("free")
+			if stage == "yellow":
+				_take_yellow()
+			else:
+				# kneeling at the fallen banner: the red leaves the cloth and comes to her
+				if p.t == TAKE_KNEEL:
+					absorb_t = 0
+					events.append({"type": "absorb", "pos": Vector2(bearer.x, bearer.y - 110.0)})
+				if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+					has_red = true
+					stripes = 1
+					p.stance = "red"
+					events.append({"type": "red_returns", "pos": Vector2(bearer.x, bearer.y)})
+				if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+					p.enter("free")
 		"dead":
 			if p.t >= DEAD_FRAMES:
 				_respawn()
@@ -1630,13 +2417,14 @@ func floor_at(x: float, before: float) -> float:
 	var floor_y := ground
 	for p: Array in pits:
 		if x > p[0] and x < p[1]:
-			floor_y = INF
+			floor_y = _bed_at(x) if stage == "blue" else INF
 	for s in solids:
 		if x > s.position.x - HALF + 0.5 and x < s.end.x + HALF - 0.5 \
 				and before <= s.position.y + 0.01 and s.position.y < floor_y:
 			floor_y = s.position.y
 	for f in platforms:
-		if x >= f.position.x and x <= f.end.x and before <= f.position.y and f.position.y < floor_y:
+		# +0.01: a Rect2 keeps 32-bit floats, so a deck that rises must not slip out from under her
+		if x >= f.position.x and x <= f.end.x and before <= f.position.y + 0.01 and f.position.y < floor_y:
 			floor_y = f.position.y
 	return floor_y
 
@@ -1677,7 +2465,9 @@ func _physics() -> void:
 		p.hang = 0
 	var grav := GRAVITY
 	var cap := MAX_FALL
-	var over_pit := floor_at(p.x, p.y) == INF
+	var over_pit := pit_at(p.x) if stage == "blue" else floor_at(p.x, p.y) == INF
+	var wet := water_at(p.x) if stage == "blue" else {}
+	var sunk: bool = not wet.is_empty() and wet.deep and p.y > float(wet.top)
 	match p.state:
 		"free":
 			pass
@@ -1685,6 +2475,10 @@ func _physics() -> void:
 			p.vx = p.dodge_dir * float(DODGE.speed if p.dodge_dir == p.facing else DODGE.back_speed)
 		"hurt", "dead", "shove":
 			p.vx *= 0.88
+			if tow > 0 and p.state == "hurt":
+				# a hook's line: it hauls her in at a steady pace, whatever the knock would do
+				tow -= 1
+				p.vx = tow_dir * float(FOES.hookman.drag)
 		"pickup", "end", "take", "sit", "sob":
 			p.vx = 0.0
 		"slide":
@@ -1756,6 +2550,19 @@ func _physics() -> void:
 		p.vx = 0.0
 		p.vy = 0.0
 		grav = 0.0
+	if sunk:
+		# under the surface: she sinks, and nothing she does takes her back up. Whatever she was
+		# doing (a chop, a plunge, a cut) ends in the water.
+		if p.state != "free" and p.state != "hurt" and p.state != "dead" and p.state != "shove":
+			p.enter("free")
+			p.drive = false
+		grav = SINK_GRAVITY
+		cap = SINK_TOP
+		p.vy = clampf(p.vy, 0.0, SINK_TOP)
+		p.jumps = 0
+		p.coyote = 0
+		p.dash_ready = false
+		p.cling = 0
 	p.vy = minf(p.vy + grav, cap)
 	if p.state == "plunge" and p.forced:
 		if p.t < int(PLUNGE.startup):
@@ -1775,7 +2582,8 @@ func _physics() -> void:
 	var before := p.y
 
 	# sideways, stopping at walls: every block on the way is tested, so nothing fast goes through one
-	var nx := p.x + p.vx
+	var wading: bool = not wet.is_empty() and not wet.deep and p.y > float(wet.top)
+	var nx := p.x + p.vx * (WADE if wading or sunk else 1.0)
 	p.wall = 0
 	var wall_i := -1
 	var no_hold := false
@@ -2149,6 +2957,8 @@ func _iris_hits() -> void:
 				hits = _in_reach(p, f, reach, f.spec.get("girth", 0.0))
 		if hits:
 			_strike(f, int(spec.damage), heavy, move)
+	if stage == "blue" and (SWORD_CUTS.has(p.state) or AXE_MOVES.has(p.state)):
+		_ring_bells()
 	# the red she took from the banner: the slash opens what is sealed
 	if is_slash():
 		for s: Dictionary in seals:
@@ -2246,10 +3056,21 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant":
 		return f.state != "stagger"
+	if f.kind == "cog":
+		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
+		return not f.awake or (f.state != "stagger" and (iris.x - f.x) * f.facing > 0.0)
+	if f.spec.get("shield", false):
+		# the shield is on its front: from behind, or from above, or while it reels, the blade bites
+		var behind := (iris.x - f.x) * f.facing < 0.0
+		var above := iris.y < f.y - 30.0 or iris.state == "plunge" or iris.state == "chop_fall"
+		return f.state != "stagger" and not behind and not above
 	if f.kind == "bearer":
 		return f.state != "stagger" and f.state != "plant" and f.state != "thrust_recover" and f.state != "sweep_recover"
+	if f.kind == "vigil":
+		# its plates are polished to mirrors: open only while it reels, and for a moment after a slam
+		return not (f.state == "stagger" or f.state == "reel" or (f.state == "slam_recover" and f.t <= int(f.spec.open)))
 	return false
 
 
@@ -2260,7 +3081,7 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 			# training: nothing she does can hurt Sable, but the axe would still stagger them
 			if heavy and f.state != "stagger":
 				f.enter("stagger")
-		"husk":
+		"husk", "acolyte":
 			f.hp -= amount
 			f.awake = true
 			if f.hp <= 0:
@@ -2288,14 +3109,24 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 					f.enter("hit")
 					f.poise = int(f.spec.poise)
 					f.x = clampf(f.x + iris.facing * 5.0, f.lo, f.hi)
-		"keeper":
-			# only reached while it reels from a parry: the bell turns everything else aside
+		"vigil":
+			# only reached while its plates are open (see _turned_aside), or by a halo or a beam it was given back
+			var phase_was := vigil_phase(f)
+			f.hp -= amount
+			if f.hp <= 0:
+				_kill(f)
+				return
+			if vigil_phase(f) != phase_was:
+				events.append({"type": "vigil_phase", "phase": vigil_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
+		"keeper", "cog":
+			# only reached while it reels from a parry (or, for a cog, while it turns its back): the
+			# bell, or the front plates, turn everything else aside
 			var before := f.hp
 			f.hp -= amount
 			if f.hp <= 0:
 				_kill(f)
 				return
-			if before * 2 > int(f.spec.hp) and f.hp * 2 <= int(f.spec.hp):
+			if f.kind == "keeper" and before * 2 > int(f.spec.hp) and f.hp * 2 <= int(f.spec.hp):
 				# half gone: from here its bell comes down twice
 				events.append({"type": "keeper_half", "pos": Vector2(f.x, f.y - f.spec.tall)})
 		"beast":
@@ -2315,6 +3146,7 @@ func _kill(f: Foe) -> void:
 	f.hp = 0
 	f.bleed = 0
 	f.frozen = 0
+	f.dazzle = 0
 	f.enter("dead")
 	events.append({"type": "kill", "foe": f.kind, "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
 	if f.kind == "keeper":
@@ -2322,11 +3154,18 @@ func _kill(f: Foe) -> void:
 		locked = Vector2(-1, -1)
 		spark_live = true
 		events.append({"type": "keeper_down", "pos": Vector2(f.x, f.y)})
+	elif f.kind == "warden":
+		events.append({"type": "warden_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "bearer":
 		front_on = false
 		locked = Vector2(-1, -1)
 		events.append({"type": "bearer_down", "pos": Vector2(f.x, f.y)})
-	elif f.kind == "beast" and f.wakes == "red":
+	elif f.kind == "vigil":
+		vigil_on = false
+		locked = Vector2(-1, -1)
+		halo = {}
+		events.append({"type": "vigil_down", "pos": Vector2(f.x, f.y)})
+	elif f.kind == "beast" and f.wakes == "red" and f.spec == FOES.beast:
 		# the last of them, and the one who raised it is watching
 		events.append({"type": "herd_last", "pos": Vector2(float(herd[-1].x), float(herd[-1].y) - 60.0)})
 
@@ -2335,12 +3174,23 @@ func _awake(f: Foe) -> bool:
 	if f.wakes == "red" and not has_red:
 		return false
 	match f.kind:
+		"cog":
+			# it wakes when its socket is lit, and not by anything else
+			if f.socket != "" and light != null:
+				var lit_now := light.is_lit(f.socket)
+				if lit_now and not f.socket_was_lit and not f.awake and absf(iris.x - f.x) <= COG_WAKE_RANGE:
+					f.awake = true
+					events.append({"type": "cog_wake", "pos": Vector2(f.x, f.y - float(f.spec.tall) * 0.5)})
+				f.socket_was_lit = lit_now
+			return f.awake
 		"sable":
 			return training == "on" or training == "quiet"
 		"keeper":
 			return court_on
 		"bearer":
 			return front_on
+		"vigil":
+			return vigil_on
 		"thrower":
 			# it only ever looked one way
 			var ahead := (iris.x - f.x) * f.facing
@@ -2351,7 +3201,8 @@ func _awake(f: Foe) -> bool:
 	if f.awake:
 		f.awake = dx < f.spec.sight + 100.0
 	else:
-		f.awake = dx < f.spec.sight and absf(iris.y - f.y) < 60.0
+		# a scrambler sees down and up the steps it runs
+		f.awake = dx < f.spec.sight and absf(iris.y - f.y) < (200.0 if f.spec.get("scrambles", false) else 60.0)
 	return f.awake
 
 
@@ -2365,6 +3216,8 @@ func _foe_think(f: Foe) -> void:
 	if f.poise > 0:
 		f.poise -= 1
 	if f.state == "dead":
+		if f.spec.get("fixed", false):
+			return    # an eye stays in its mount
 		# one killed in the air comes down where it was
 		var fl := stand_y(f.x)
 		if f.y < fl - 0.01 or f.vy < 0.0:
@@ -2373,6 +3226,14 @@ func _foe_think(f: Foe) -> void:
 			if f.y >= fl:
 				f.y = fl
 				f.vy = 0.0
+		if f.reform > 0 and f.t >= int(f.spec.die) + f.reform:
+			# a puzzle husk rises again where it stood, so a room never needs one that is gone
+			f.hp = int(f.spec.hp)
+			f.x = f.home
+			f.y = stand_y(f.home)
+			f.frozen = 0
+			f.enter("idle")
+			events.append({"type": "reform", "pos": Vector2(f.x, f.y)})
 		return
 	if f.frozen > 0:
 		# held in ice: its clock and its bleeding stand still until it thaws
@@ -2393,8 +3254,28 @@ func _foe_think(f: Foe) -> void:
 			if f.hp <= 0:
 				_kill(f)
 				return
-	# after the red comes back, what is left out here strikes in red
-	if f.kind == "beast":
+	if f.kind == "lenseye":
+		_think_eye(f)
+		return
+	if f.kind == "moth":
+		_think_moth(f)
+		return
+	if f.dazzle > 0 and not ["stagger", "hit", "launched", "downed"].has(f.state):
+		# blind: it begins no blow, never turns toward her, and walks on the way it faces
+		f.dazzle -= 1
+		if f.state != "approach":
+			f.enter("approach")
+		_walk_blind(f)
+		if f.dazzle == 0:
+			events.append({"type": "dazzle_end", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+		return
+	if f.kind == "vigil":
+		_think_vigil(f)
+		return
+	# after the red comes back, what is left out here strikes in red: the beasts, and the run out's
+	# garrison past the gate, which wakes with it. The field's waves come before the red is hers,
+	# so their blows stay plain and the gray shield answers them.
+	if f.kind == "beast" or f.wakes == "red":
 		f.color = "red" if has_red else ""
 	if _beside_her(f):
 		_think_mate(f)
@@ -2406,8 +3287,40 @@ func _foe_think(f: Foe) -> void:
 			_think_thrower(f)
 		"bearer":
 			_think_bearer(f)
+		"hookman":
+			_think_hookman(f)
+		"dropper":
+			if f.state in ["hang", "drop_tell", "fall", "crush"]:
+				_think_dropper(f)
+			else:
+				_think_melee(f)
 		_:
 			_think_melee(f)
+
+
+## A blinded foe: straight ahead at half its speed, turning back at the end of its ground, at a wall
+## or at a lip. A foe with nowhere to go (its ground has no length) stands.
+func _walk_blind(f: Foe) -> void:
+	f.moving = false
+	if f.hi - f.lo < 1.0:
+		return
+	var step: float = float(f.spec.speed) * DAZZLE_SPEED * f.facing
+	var nx := f.x + step
+	var girth: float = maxf(float(f.spec.get("girth", 8.0)), 4.0)
+	var body := Rect2(nx - girth, f.y - float(f.spec.tall), girth * 2.0, float(f.spec.tall)).grow(-0.5)
+	var turn := nx <= f.lo or nx >= f.hi
+	if not turn:
+		for r: Rect2 in solids:
+			if body.intersects(r):
+				turn = true
+		var ahead := floor_at(nx + f.facing * girth, f.y - 1.0)
+		if ahead == INF or ahead > f.y + 12.0:
+			turn = true
+	if turn:
+		f.facing = -f.facing
+	else:
+		f.x = nx
+		f.moving = true
 
 
 ## Sable, the husks, the bell keeper: walk up, wind up, strike, recover.
@@ -2449,15 +3362,22 @@ func _think_melee(f: Foe) -> void:
 				var nx := clampf(f.x + f.facing * s.speed, f.lo, f.hi)
 				f.moving = absf(nx - f.x) > 0.01
 				f.x = nx
-			elif f.t > s.rest and absf(iris.y - f.y) < 34.0:
+				if s.get("scrambles", false):
+					f.y = stand_y(f.x)  # up a step or down one, as it runs
+			elif f.t > s.rest and absf(iris.y - f.y) < 34.0 and _pair_ready(f):
 				f.enter("windup")
 				f.hit_done = false
 				f.tolled = false
 				f.echo = false
-				# worn down, the keeper swings twice
-				f.second = f.kind == "keeper" and f.hp * 2 <= int(s.hp)
+				# worn down, the keeper swings twice; a pike always thrusts twice
+				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
 		"windup":
 			_toll(f, int(s.windup))
+			if s.has("creep") and absf(dx) > float(s.range) * 0.5:
+				# it walks in on her as it winds up
+				var cx := clampf(f.x + f.facing * float(s.creep), f.lo, f.hi)
+				f.moving = absf(cx - f.x) > 0.01
+				f.x = cx
 			if f.t >= s.windup:
 				f.enter("strike")
 				f.hit_done = false
@@ -2469,7 +3389,7 @@ func _think_melee(f: Foe) -> void:
 				f.echo = true
 		"strike":
 			if not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach):
-				_resolve_strike(f)
+				_resolve_strike(f, false, float(s.get("push", 3.4)))
 			if f.state == "strike" and f.t >= s.active:
 				if f.second:
 					f.second = false
@@ -2482,7 +3402,8 @@ func _think_melee(f: Foe) -> void:
 			if f.t >= s.recovery:
 				f.enter("approach")
 		"stagger":
-			if f.t >= (int(s.owed) if f.second else int(s.stagger)):
+			if f.t >= (int(s.owed) if f.second else int(s.stagger)) + f.stagger_extra:
+				f.stagger_extra = 0
 				_owed_blow(f, dx)
 		"hit":
 			if f.t >= s.hit_stun:
@@ -2535,6 +3456,105 @@ func _toll(f: Foe, length: int) -> void:
 		events.append({"type": "glint", "who": f, "pos": at})
 
 
+## A Standard Guard lieutenant begins its thrust only when its other half's began `gap` frames ago
+## (or `tight`, once either is hurt), so their blows land in turn and each can be parried.
+func _pair_ready(f: Foe) -> bool:
+	var o := f.partner
+	if o == null or o.state == "dead" or o.state == "gone" or o.state != "windup":
+		return true
+	var hurt := f.hp < int(f.spec.hp) or o.hp < int(o.spec.hp)
+	return o.t >= int(f.spec.tight if hurt else f.spec.gap)
+
+
+## Whether a hookman on its ledge has a line to her: along the slope and below it (or level).
+func _hook_line(f: Foe) -> bool:
+	var dx := iris.x - f.x
+	var below := iris.y - f.y
+	return absf(dx) < float(f.spec.reach_x) and below > -10.0 and below < float(f.spec.reach_up) \
+		and not _wall_between(f.x, iris.x, minf(f.y, iris.y))
+
+
+func _think_hookman(f: Foe) -> void:
+	var s := f.spec
+	var dx := iris.x - f.x
+	match f.state:
+		"idle", "approach":
+			if iris.state == "dead" or not _hook_line(f):
+				if f.state == "approach" and iris.state == "dead":
+					f.enter("idle")
+				return
+			f.facing = 1 if dx >= 0 else -1
+			if f.state == "idle":
+				f.enter("approach")
+				f.t = int(s.rest) - 30  # it has been watching the slope: its first throw comes soon
+			elif f.t > s.rest:
+				f.enter("windup")
+				f.hit_done = false
+				f.tolled = false
+				f.echo = false
+		"windup":
+			if f.t < int(s.windup) - 6:
+				f.facing = 1 if dx >= 0 else -1
+			_toll(f, int(s.windup))
+			if f.t >= s.windup:
+				f.enter("strike")
+				f.hit_done = false
+				events.append({"type": "hook", "pos": Vector2(f.x + f.facing * 10.0, f.y - 30.0), "to": Vector2(iris.x, iris.y - 24.0)})
+		"strike":
+			if not f.hit_done and f.t >= int(s.lands) and _hook_line(f) and dx * f.facing > -8.0:
+				# landed, the line hauls her toward it for `tow` frames; parried, it is cut
+				var before := taken
+				_resolve_strike(f, false, -float(s.drag))
+				if taken > before:
+					tow = int(s.tow)
+					tow_dir = -f.facing
+			if f.state == "strike" and f.t >= s.active:
+				f.enter("recover")
+		"recover":
+			if f.t >= s.recovery:
+				f.enter("approach")
+		"stagger":
+			if f.t >= s.stagger:
+				f.enter("approach")
+
+
+func _think_dropper(f: Foe) -> void:
+	var s := f.spec
+	var dx := iris.x - f.x
+	match f.state:
+		"hang":
+			if f.wave and iris.state != "dead":
+				# on the field it runs along its rope's rail over her
+				f.x = clampf(f.x + clampf(dx, -1.2, 1.2), f.lo, f.hi)
+				f.moving = absf(dx) > 0.5
+			if iris.state != "dead" and absf(dx) < float(s.trigger) and iris.y > f.y + 20.0 and iris.y < f.y + float(s.hang) + 40.0:
+				f.enter("drop_tell")
+				# the rope glints: it lands CUE frames from now
+				events.append({"type": "glint", "who": f, "pos": Vector2(f.x, f.y - f.spec.tall - 10.0)})
+		"drop_tell":
+			if f.t >= int(s.tell):
+				f.enter("fall")
+		"fall":
+			var floor_y := stand_y(f.x)
+			f.y = minf(floor_y, f.y + float(s.hang) / float(s.fall))
+			if f.t >= int(s.fall):
+				f.y = floor_y
+				f.facing = 1 if dx >= 0 else -1
+				f.enter("crush")
+				f.hit_done = false
+				events.append({"type": "crush", "pos": Vector2(f.x, f.y)})
+				_dropper_crush(f)
+		"crush":
+			_dropper_crush(f)
+			if f.state == "crush" and f.t >= int(s.crush_active):
+				f.enter("stagger")  # it lies reeling where it fell
+
+
+func _dropper_crush(f: Foe) -> void:
+	if not f.hit_done and absf(iris.x - f.x) <= float(f.spec.crush) and absf(iris.y - f.y) < 34.0:
+		_resolve_strike(f)
+
+
 ## A war beast. Far off it rakes the ground and charges; close, it hooks upward with its horns.
 func _think_beast(f: Foe) -> void:
 	var s := f.spec
@@ -2554,6 +3574,9 @@ func _think_beast(f: Foe) -> void:
 			# could be cut down from above at no risk. So it does not rake or toss; if she is
 			# near it turns and trots off, and it comes back when she comes down.
 			var above: bool = floor_at(p.x, p.y) < f.y - 8.0
+			# Over ground more than 8 px below its own (a step down from it): its horns
+			# would only find the step's edge, so it keeps its charge until she comes up to it.
+			var under: bool = floor_at(p.x, p.y) > f.y + 8.0 and floor_at(p.x, p.y) != INF
 			if above and absf(dx) < 110.0:
 				f.facing = -f.facing
 				var off := clampf(f.x + f.facing * s.speed * 3.0, f.lo, f.hi)
@@ -2563,7 +3586,7 @@ func _think_beast(f: Foe) -> void:
 				var nx := clampf(f.x + f.facing * s.speed, f.lo, f.hi)
 				f.moving = absf(nx - f.x) > 0.01
 				f.x = nx
-			elif not above and f.t > s.rest and absf(p.y - f.y) < 34.0:
+			elif not above and not under and f.t > s.rest and absf(p.y - f.y) < 34.0:
 				f.hit_done = false
 				if absf(dx) < s.toss_range:
 					f.enter("toss_tell")
@@ -2582,8 +3605,9 @@ func _think_beast(f: Foe) -> void:
 				f.facing = -f.facing
 				f.t = int(s.tell) - 20
 				events.append({"type": "rake", "pos": Vector2(f.x + f.facing * 20.0, f.y)})
-			elif f.t >= s.tell and dx * f.facing < 10.0 and absf(p.y - f.y) < 34.0:
-				# she is under its head, too close for the charge to catch her: it tosses instead
+			elif f.t >= s.tell and dx * f.facing < float(s.get("under", 10.0)) and absf(p.y - f.y) < 34.0:
+				# she is under its head, too close for the charge to catch her: it tosses instead (a
+				# hound's short rake lets her walk further in while it rakes: it looks further in)
 				f.enter("toss_tell")
 				f.hit_done = false
 				events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 58.0, f.y - 42.0)})
@@ -2659,15 +3683,16 @@ func _think_thrower(f: Foe) -> void:
 		"wind":
 			if f.t >= s.wind:
 				f.enter("loose")
-				var b := Bolt.new()
-				b.x = f.x + f.facing * 28.0
-				b.y = f.y - 26.0
-				b.vx = f.facing * s.bolt_speed
-				b.from_x = b.x
-				bolts.append(b)
-				events.append({"type": "loose", "pos": Vector2(b.x, b.y)})
+				f.count = 1
+				_loose_bolt(f)
 		"loose":
-			if f.t >= s.loose:
+			# a repeater looses again `volley_gap` frames after the first
+			var volley := int(s.get("volley", 1))
+			var gap := int(s.get("volley_gap", 0))
+			if f.count < volley and f.t >= gap * f.count:
+				f.count += 1
+				_loose_bolt(f)
+			if f.t >= s.loose and f.count >= volley:
 				f.enter("settle")
 		"settle":
 			if f.t >= s.settle:
@@ -2675,6 +3700,420 @@ func _think_thrower(f: Foe) -> void:
 		"stagger":
 			if f.t >= s.stagger:
 				f.enter("idle")
+
+
+const MOTH_CLOSE := 20.0        # a flaring moth drifts in to this far from her chest
+const MOTH_HOLD := 8.0          # a feeding moth stays while the beam is within this of it
+
+
+## A lens-eye: rest, then a flare that locks its aim on her, then a beam along the locked line, then
+## rest. The flare is the cue and is CUE frames long, so the beam's first frame is the blow. It sees her
+## from `sight` away and does nothing until it does.
+func _think_eye(f: Foe) -> void:
+	var s := f.spec
+	var at := eye_pos(f)
+	var chest := Vector2(iris.x, iris.y - 20.0)
+	if f.state == "idle" and f.t > int(s.rest) and iris.state != "dead" and at.distance_to(chest) <= float(s.sight) \
+			and not _eye_blocked(at, chest):
+		f.locked_dir = _dir_of((chest - at).normalized())
+		f.enter("flare")
+		events.append({"type": "beam_flare", "pos": at, "dir": f.locked_dir, "foe": f.kind})
+	elif f.state == "flare" and f.t >= CUE:
+		f.enter("beam")
+	if f.state == "beam":
+		if f.t >= int(s.beam):
+			f.enter("idle")
+		else:
+			beams_hostile.append({"origin": at, "dir": f.locked_dir, "owner": f.uid, "left": int(s.beam) - f.t})
+
+
+## Where a lens-eye's lens is (its middle; f.y is its lowest edge).
+func eye_pos(f: Foe) -> Vector2:
+	return Vector2(f.x, f.y - float(f.spec.tall) * 0.5)
+
+
+## Whether a wall stands between the lens and where she is.
+func _eye_blocked(a: Vector2, b: Vector2) -> bool:
+	for r: Rect2 in solids:
+		if Light.segment_enters(a, b, r) >= 0.0 and not r.has_point(a):
+			return true
+	return false
+
+
+## The nearest point of any puzzle beam within `within` of c (null if none).
+func _nearest_beam_point(c: Vector2, within: float) -> Variant:
+	var best := within
+	var found: Variant = null
+	for b: Light.Beam in light.free_beams:
+		if b.hostile:
+			continue
+		for i in b.points.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(c, b.points[i], b.points[i + 1])
+			var d := c.distance_to(q)
+			if d < best:
+				best = d
+				found = q
+	return found
+
+
+## Put a flying foe's middle at c (never into the ground, never off the stage).
+func _moth_put(f: Foe, c: Vector2) -> void:
+	var tall: float = f.spec.tall
+	f.x = clampf(c.x, 2.0, width - 2.0)
+	f.y = minf(c.y + tall * 0.5, stand_y(f.x))
+
+
+## A sun-moth. Idle at its place; a puzzle beam within sight draws it, and on the beam it feeds (the
+## beam stops there: the light collects the moth into `blockers`); within `near` of her it leaves the
+## beam, flares CUE frames before its dive and dives at where she was. A blind one flutters along,
+## feeding on nothing.
+func _think_moth(f: Foe) -> void:
+	var s := f.spec
+	var p := iris
+	var c := Vector2(f.x, f.y - float(s.tall) * 0.5)
+	var chest := Vector2(p.x, p.y - 20.0)
+	match f.state:
+		"stagger":
+			if f.t >= int(s.stagger):
+				f.enter("idle")
+			return
+		"flare":
+			f.facing = 1 if chest.x >= c.x else -1
+			_toll(f, int(s.windup))
+			var to := chest - c
+			if to.length() > MOTH_CLOSE:
+				_moth_put(f, c + to.normalized() * minf(float(s.speed), to.length() - MOTH_CLOSE))
+			if f.t >= int(s.windup):
+				f.enter("strike")
+				f.hit_done = false
+				f.aim = chest
+			return
+		"strike":
+			var to := f.aim - c
+			if to.length() > 0.5:
+				_moth_put(f, c + to.normalized() * minf(float(s.speed) * 2.5, to.length()))
+			c = Vector2(f.x, f.y - float(s.tall) * 0.5)
+			if not f.hit_done and f.t >= int(s.lands) and c.distance_to(chest) <= float(s.reach) \
+					and not _wall_between(f.x, p.x, minf(f.y, p.y)):
+				_resolve_strike(f)
+			if f.t >= int(s.active):
+				f.enter("recover")
+			return
+		"recover":
+			if f.t >= int(s.recovery):
+				f.enter("idle")
+			return
+	if f.dazzle > 0:
+		# blind: it flutters along the way it faces at half speed, and turns at the end of its ground
+		f.dazzle -= 1
+		var nx: float = f.x + f.facing * float(s.speed) * DAZZLE_SPEED
+		if nx <= f.lo or nx >= f.hi:
+			f.facing = -f.facing
+		else:
+			f.x = nx
+		if f.dazzle == 0:
+			events.append({"type": "dazzle_end", "pos": c, "foe": f.kind})
+		if f.state == "feed":
+			f.enter("idle")
+		return
+	if p.state != "dead" and c.distance_to(chest) <= float(s.near) and not _wall_between(f.x, p.x, minf(f.y, p.y)):
+		f.enter("flare")
+		f.hit_done = false
+		f.tolled = false
+		return
+	var q: Variant = _nearest_beam_point(c, MOTH_HOLD if f.state == "feed" else float(s.sight))
+	if q == null:
+		if f.state == "feed" or f.state == "seek":
+			f.enter("idle")
+		# nothing to feed on: back to its place
+		var home := Vector2(f.home, f.home_y - float(s.tall) * 0.5)
+		var back := home - c
+		if back.length() > 0.5:
+			_moth_put(f, c + back.normalized() * minf(float(s.speed) * 0.5, back.length()))
+		return
+	var qv: Vector2 = q
+	if f.state == "feed":
+		return        # sitting on the beam
+	if c.distance_to(qv) <= 2.0:
+		f.enter("feed")
+		events.append({"type": "moth_feed", "pos": qv})
+		return
+	if f.state != "seek":
+		f.enter("seek")
+	var go := qv - c
+	_moth_put(f, c + go.normalized() * minf(float(s.speed), go.length()))
+
+
+# ---------------------------------------------------------------- the Vigil Keeper
+
+# The attacks of each phase, in the order it makes them (a "+" chains two on the same breath). Vigil
+# (above 60% health): the slam and the halo, so the first parry teaches the rhythm and no beam appears.
+# Noon (to 25%): the beam begins, and the slam is followed by the halo. Dusk (below 25%): the double
+# beam, and no waiting between attacks.
+const VIGIL_SEQ := [
+	["slam", "halo"],
+	["slam+halo", "beam"],
+	["double", "slam+halo", "beam"],
+]
+const VIGIL_REST := [60, 44, 0]  # frames it waits between attacks, by phase
+const VIGIL_FAST := 0.8          # Dusk: the slam's wind-up and recovery run in this share of their time
+const VIGIL_CHEST := 28.0        # the chest lens, above its feet: a beam from it is at her chest, a slide passes under
+const VIGIL_CROWN := 56.0        # the crown lens, above its feet: above her head, where a standing beam would miss her
+const VIGIL_STEP := 36.0         # how far from its dais it steps toward her between attacks
+const HALO_R := 8.0              # the halo is a disc this big, rolling on the floor
+const HALO_WALL := 36.0          # the deck's wall stands this far past the Keeper's range, so a whole roll (162 px) fits
+
+
+## 0 Vigil, 1 Noon, 2 Dusk: by what is left of its health.
+func vigil_phase(f: Foe) -> int:
+	if f.hp * 4 < int(f.spec.hp):
+		return 2
+	if f.hp * 5 <= int(f.spec.hp) * 3:
+		return 1
+	return 0
+
+
+func vigil_chest(f: Foe) -> Vector2:
+	return Vector2(f.x, f.y - VIGIL_CHEST)
+
+
+func vigil_crown(f: Foe) -> Vector2:
+	return Vector2(f.x, f.y - VIGIL_CROWN)
+
+
+## A length of its slam, which comes 20% faster in Dusk (the glint still comes CUE frames before the blow).
+func _vigil_len(f: Foe, key: String) -> int:
+	var n := float(f.spec[key])
+	return roundi(n * VIGIL_FAST) if vigil_phase(f) == 2 else int(n)
+
+
+## The shot a beam attack is making: {dir, eta, i}, where eta is how many frames remain until its beam's first
+## frame (zero or less once it fires). Empty when it is not in one.
+func vigil_shot(f: Foe) -> Dictionary:
+	if f.state != "fire":
+		return {}
+	for i in f.shots.size():
+		var sh: Dictionary = f.shots[i]
+		var from := int(sh.at) + CUE
+		if f.t < from + int(f.spec.beam) and int(sh.dir) >= 0:
+			return {"dir": int(sh.dir), "eta": from - f.t, "i": i}
+	return {}
+
+
+func _vigil_step(f: Foe, to: float, speed: float) -> void:
+	var d := to - f.x
+	if absf(d) > 0.5:
+		f.x = clampf(f.x + clampf(d, -speed, speed), f.lo, f.hi)
+		f.moving = true
+
+
+func _think_vigil(f: Foe) -> void:
+	var s := f.spec
+	var p := iris
+	var dx := p.x - f.x
+	match f.state:
+		"idle":
+			if vigil_on and p.state != "dead":
+				f.enter("rest")
+		"rest":
+			# between attacks it steps a few paces toward her
+			f.facing = 1 if dx >= 0.0 else -1
+			_vigil_step(f, clampf(p.x, f.home - VIGIL_STEP, f.home + VIGIL_STEP), float(s.speed))
+			if f.t >= int(VIGIL_REST[vigil_phase(f)]) and p.state != "dead":
+				_vigil_begin(f)
+		"slam_windup":
+			var w := _vigil_len(f, "slam_windup")
+			_bearer_turns(f, dx, w)
+			if f.t == w + 1 - CUE:
+				# the staff's head glints: the slam lands on the first frame after the wind-up, CUE frames from now
+				events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 30.0, f.y - f.spec.tall - 6.0)})
+			if f.t >= w:
+				f.enter("slam")
+				f.hit_done = false
+				events.append({"type": "slam", "pos": Vector2(f.x + f.facing * float(s.slam_reach), f.y)})
+		"slam":
+			if not f.hit_done and _in_reach(f, p, float(s.slam_reach)):
+				_resolve_strike(f)
+			if f.state == "slam" and f.t >= int(s.slam):
+				f.enter("slam_recover")
+		"slam_recover":
+			# back toward its dais; its plates stand open for the first `open` frames (see _turned_aside)
+			_vigil_step(f, f.home, 0.6)
+			if f.t >= _vigil_len(f, "slam_recover"):
+				_vigil_next(f)
+		"halo_windup":
+			var w := int(s.halo_windup)
+			_bearer_turns(f, dx, w)
+			if f.t == w - CUE:
+				# the halo glints in its hand: it is thrown, and (at arm's length) lands, CUE frames from now
+				events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 20.0, f.y - 44.0)})
+			if f.t >= w:
+				_throw_halo(f)
+				f.enter("halo_recover")
+		"halo_recover":
+			if f.t >= int(s.halo_recover):
+				_vigil_next(f)
+		"fire":
+			_vigil_fire(f)
+		"beam_recover":
+			if f.t >= int(s.beam_recover):
+				_vigil_next(f)
+		"stagger":
+			# a clean parry of the slam: its counter lands in this window, and the blow that was to follow is gone
+			if f.t >= int(s.stagger):
+				f.queue.clear()
+				f.enter("rest")
+		"reel":
+			if f.t >= f.reel_len:
+				f.queue.clear()
+				f.enter("rest")
+
+
+## The next attack of its phase begins (a chain's first blow).
+func _vigil_begin(f: Foe) -> void:
+	var seq: Array = VIGIL_SEQ[vigil_phase(f)]
+	var token := String(seq[f.count % seq.size()])
+	f.count += 1
+	f.queue.clear()
+	for part: String in token.split("+"):
+		f.queue.append(part)
+	_vigil_next(f)
+
+
+## The next blow of the attack it is in, or rest when there is none.
+func _vigil_next(f: Foe) -> void:
+	if f.queue.is_empty():
+		f.enter("rest")
+		return
+	var token := String(f.queue.pop_front())
+	f.facing = 1 if iris.x >= f.x else -1
+	match token:
+		"slam":
+			f.enter("slam_windup")
+		"halo":
+			f.enter("halo_windup")
+		"beam":
+			f.shots = [{"at": 0, "dir": -1}]
+			f.enter("fire")
+			_vigil_ring(f, 0)
+		"double":
+			# from the left, and then from the right: each line is locked as its ring begins
+			f.shots = [{"at": 0, "dir": 4}, {"at": int(f.spec.gap), "dir": 0}]
+			f.enter("fire")
+			_vigil_ring(f, 0)
+
+
+## A shot's ring flares round the chest lens and its line locks (toward her, when it was not fixed).
+func _vigil_ring(f: Foe, i: int) -> void:
+	var sh: Dictionary = f.shots[i]
+	if int(sh.dir) < 0:
+		sh.dir = 0 if iris.x >= f.x else 4
+	f.locked_dir = int(sh.dir)
+	f.facing = 1 if int(sh.dir) == 0 else -1
+	events.append({"type": "beam_flare", "pos": vigil_chest(f), "dir": int(sh.dir), "foe": f.kind})
+
+
+## The ring is CUE frames long, so the beam's first frame is the blow. A shot after the first begins at
+## its `at`; the first began as the state was entered.
+func _vigil_fire(f: Foe) -> void:
+	var s := f.spec
+	var last := 0
+	for i in f.shots.size():
+		var sh: Dictionary = f.shots[i]
+		var at := int(sh.at)
+		if at > 0 and f.t == at:
+			_vigil_ring(f, i)
+		var from := at + CUE
+		var to := from + int(s.beam)
+		if f.t >= from and f.t < to:
+			beams_hostile.append({"origin": vigil_chest(f), "dir": int(sh.dir), "owner": "%s_%d" % [f.uid, i], "left": to - f.t})
+		last = maxi(last, to)
+	if f.state == "fire" and f.t >= last:
+		f.enter("beam_recover")
+
+
+## It reels, and loses `damage`: a halo given back, a beam that has found its crown.
+func _reel(f: Foe, frames: int, damage: int, by: String) -> void:
+	if f.state == "dead" or f.state == "gone":
+		return
+	f.enter("reel")
+	f.reel_len = frames
+	f.queue.clear()
+	f.flash = 8
+	landed += 1
+	events.append({"type": "hit", "heavy": true, "foe": f.kind, "pos": vigil_crown(f)})
+	events.append({"type": "vigil_reel", "by": by, "frames": frames, "pos": vigil_crown(f)})
+	_damage(f, damage, true, by)
+
+
+func _throw_halo(f: Foe) -> void:
+	halo = {"x": f.x + f.facing * 24.0, "vx": f.facing * float(f.spec.halo_speed), "t": 0, "turned": false}
+	events.append({"type": "halo_throw", "pos": Vector2(float(halo.x), f.y - HALO_R)})
+
+
+## The halo rolls out along the floor, turns round after `halo_out` frames and comes home (twice as long again).
+## A parry sends it back at the Keeper, who takes its damage and reels; unturned, it costs her a hit unless
+## she jumps it, slides through it or has a parry up.
+func _halo_fly() -> void:
+	if halo.is_empty() or vigil == null:
+		return
+	var v := vigil
+	var p := iris
+	halo.t = int(halo.t) + 1
+	if int(halo.t) == int(v.spec.halo_out) and not bool(halo.turned):
+		halo.vx = -float(halo.vx)
+	halo.x = float(halo.x) + float(halo.vx)
+	var broke := float(halo.x) < v.lo - HALO_WALL or float(halo.x) > v.hi + HALO_WALL      # the walls of the deck
+	for r: Rect2 in solids:
+		if r.has_point(Vector2(float(halo.x), v.y - HALO_R)):
+			broke = true
+	if broke:
+		events.append({"type": "bolt_break", "pos": Vector2(float(halo.x), v.y - HALO_R)})
+		halo = {}
+		return
+	if bool(halo.turned):
+		if v.state != "dead" and absf(float(halo.x) - v.x) <= float(v.spec.girth) + HALO_R:
+			halo = {}
+			_reel(v, int(v.spec.halo_reel), int(v.spec.halo_damage), "halo")
+		return
+	if int(halo.t) >= 2 * int(v.spec.halo_out):
+		halo = {}
+		return
+	if absf(float(halo.x) - p.x) >= HALO_R + HALF or p.y <= v.y - 2.0 * HALO_R:
+		return          # it is not at her, or she is over it
+	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "sob":
+		return
+	if _dodging() or p.safe > 0:
+		return
+	var coming := float(halo.vx) * p.facing < 0.0
+	if p.state == "parry" and p.t < PARRY.active and coming:
+		if not Colors.blow_matches(p.stance, v.color):
+			events.append({"type": "block", "pos": Vector2(float(halo.x), p.y - 12.0)})
+			_lose_hold()
+			p.enter("shove")
+			p.vx = signf(float(halo.vx)) * 4.2
+			p.vy = -1.4
+			p.safe = 20
+			return
+		halo.turned = true
+		halo.vx = signf(v.x - float(halo.x)) * absf(float(halo.vx)) * 1.25
+		parries += 1
+		events.append({"type": "parry", "foe": "halo", "color": p.stance, "pos": Vector2(float(halo.x), p.y - 12.0)})
+		_parried(null)
+		p.safe = 8
+		_count_parry(null)
+		return
+	_hurt(1, signf(float(halo.vx)) * 2.6, Vector2(float(halo.x), p.y - 12.0), "halo")
+
+
+func _loose_bolt(f: Foe) -> void:
+	var b := Bolt.new()
+	b.x = f.x + f.facing * 28.0
+	b.y = f.y - 26.0
+	b.vx = f.facing * float(f.spec.bolt_speed)
+	b.from_x = b.x
+	bolts.append(b)
+	events.append({"type": "loose", "pos": Vector2(b.x, b.y)})
 
 
 func _bolts_fly() -> void:
@@ -2877,7 +4316,7 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 	var p := iris
 	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "sob":
 		return
-	if not cloth and f.spec.get("high_thrust", false) and f.state == "thrust" and height(p) < 20.0:
+	if not cloth and f.spec.get("high_thrust", false) and (f.state == "thrust" or f.state == "strike") and height(p) < 20.0:
 		# the pole goes over her as she slides; if she stands up while it is still out, it catches her
 		if not f.ducked:
 			f.ducked = true
@@ -2918,6 +4357,15 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			# a blue parry holds the attacker in ice, whatever color its blow was
 			f.frozen = FREEZE_TICKS
 			events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+			_freeze_water((p.x + f.x) * 0.5, p.y - 14.0)
+		if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer"].has(f.kind):
+			# a yellow parry blinds the attacker for a while, after its stagger (an eyeless one
+			# staggers longer instead, and a boss is not blinded by any parry)
+			if f.spec.get("eyeless", false):
+				f.stagger_extra = COG_EXTRA_STAGGER
+			elif not f.spec.get("boss", false):
+				f.dazzle = DAZZLE_FRAMES
+				events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
@@ -2950,6 +4398,7 @@ func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 	taken += 1
 	events.append({"type": "hurt", "pos": at, "by": by})
 	led = false  # a blow ends a lead; if she is still near enough when she is up, it begins again
+	_end_shine(false)
 	_lose_hold()
 	p.weapon = "sword"
 	p.enter("hurt")
@@ -2984,6 +4433,9 @@ func _count_parry(f: Foe) -> void:
 
 func _to_lantern() -> void:
 	var p := iris
+	_end_shine(false)
+	turned_beams.clear()
+	answered.clear()
 	p.x = float(lanterns[lit]) + 14.0
 	p.y = lantern_y[lit]
 	p.vx = 0.0
@@ -3008,34 +4460,61 @@ func _to_lantern() -> void:
 	p.free = 0
 	led = false
 	p.enter("free")
+	if stage == "blue":
+		# out of the water at the jetty, or the lantern: the ice is gone, and from the jetty the
+		# boat comes back for her
+		_melt_ice()
+		if lit == 0 and not boat.is_empty():
+			boat.x = boat.from
+			boat.on = false
+			boat.moved = 0.0
+		_set_platforms()
 
 
 ## Back to the last lantern she lit, whole again, with nothing lost: the parries she has counted
 ## toward her next mend are kept too.
 func _respawn() -> void:
+	# the wave she fell in comes again from its start; those of it still standing are gone
+	for f: Foe in wave_live:
+		f.enter("gone")
+	wave_live.clear()
+	if field_on and not waves_done:
+		wave_queue = (waves[wave_i] as Array).duplicate()
+	field_on = false
+	wave_rest = 0
 	_to_lantern()
 	iris.hp = MAX_HP
 	bolts.clear()
+	tow = 0
 	for f: Foe in foes:
 		if f.state == "dead" or f.state == "gone":
 			continue
 		f.x = f.home
-		f.y = stand_y(f.home)  # one thrown up stands on its floor again
+		f.y = _rest_y(f)  # one thrown up stands on its floor again; a dropper is back on its rope
 		f.vy = 0.0
 		f.drift = 0
-		f.awake = false
+		f.awake = f.keep_awake
 		f.second = false
 		f.echo = false
 		f.bleed = 0
 		f.frozen = 0
-		f.enter("idle")
-		if f.kind == "keeper" or f.kind == "bearer":
+		f.dazzle = 0
+		f.stagger_extra = 0
+		f.enter("hang" if f.kind == "dropper" else f.rest_state)
+		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog" or f.kind == "vigil":
 			f.hp = int(f.spec.hp)
 			f.planted = false
 			f.count = 0
+			f.queue.clear()
+			f.shots.clear()
 	court_on = false
 	front_on = false
+	vigil_on = false
+	halo = {}
 	locked = Vector2(-1, -1)
+	if light != null:
+		light.reset_small()   # the small sockets go dark and the mirrors go back; a main lamp stays lit
+		machines.reset()
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
 	events.append({"type": "respawn"})
@@ -3053,12 +4532,23 @@ func _story_common(from_x: float) -> void:
 			events.append({"type": "lantern", "index": i})
 	# a pit: one hit, and back to the lantern
 	if p.y > ground + 70.0 and p.state != "dead":
-		p.hp -= PIT_COST
-		events.append({"type": "fell"})
-		if p.hp <= 0:
-			_respawn()
-		else:
-			_to_lantern()
+		_fell()
+	elif stage == "blue" and p.state != "dead" and p.on_ground:
+		# under deep water and standing on something: the bed, or a slab the water rose over
+		var w := water_at(p.x)
+		if not w.is_empty() and w.deep and p.y > float(w.top) + 0.5:
+			events.append({"type": "drowned", "pos": Vector2(p.x, float(w.top))})
+			_fell()
+
+
+func _fell() -> void:
+	var p := iris
+	p.hp -= PIT_COST
+	events.append({"type": "fell"})
+	if p.hp <= 0:
+		_respawn()
+	else:
+		_to_lantern()
 
 
 ## What she can be doing when the red flash comes and still throw up her shield at it: anything but
@@ -3618,6 +5108,16 @@ func _story_red() -> void:
 				if h.t >= 150:
 					h.state = "rest"
 					h.t = 0
+	# the field: in it, she is held there until the last wave is down
+	if field.x >= 0.0 and not waves_done:
+		if not field_on and p.x > field.x + 40.0 and p.x < field.y and p.on_ground and p.state != "dead":
+			field_on = true
+			locked = Vector2(field.x + 8.0, field.y - 8.0)
+			if wave_queue.is_empty() and wave_live.is_empty() and wave_rest == 0:
+				_start_wave()
+			events.append({"type": "field", "pos": Vector2(p.x, p.y - 60.0)})
+		if field_on:
+			_run_waves()
 	# the front
 	if not front_on and bearer.state == "idle" and p.x > lv.arena[0] + 34.0 and p.on_ground and p.state != "dead":
 		front_on = true
@@ -3641,10 +5141,22 @@ func _story_red() -> void:
 
 ## Every beast that woke with the red is dead (there is one). Until then the way out stays shut.
 func last_beast_down() -> bool:
+	# the last of them is the one at the foot, by the way out (the Drop's hound wakes with the red too)
+	var last: Foe = null
 	for f: Foe in foes:
-		if f.kind == "beast" and f.wakes == "red" and f.state != "dead":
-			return false
-	return true
+		if f.kind == "beast" and f.wakes == "red" and (last == null or f.home > last.home):
+			last = f
+	return last == null or last.state == "dead"
+
+
+## The blue world's way on: past the last of Wing 1, at its far door.
+func _story_blue() -> void:
+	var p := iris
+	if not done and p.x >= exit_x and p.on_ground and p.state == "free":
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "exit"})
 
 
 ## The walk home has one beat: she walks left to the cloth and stops beside it. Nothing else.
@@ -3658,6 +5170,271 @@ func _story_home() -> void:
 		p.vx = 0.0
 		p.enter("end")
 		events.append({"type": "home"})
+
+
+## The light, once a frame, after Iris and the foes have moved. What it did goes out as events:
+## mirror_turn, socket_lit, socket_fade.
+func _light_step() -> void:
+	# beams that are not a lamp's: her shine, the ones she has turned back, the ones foes fire
+	var extra: Array = []
+	var from: Array = []
+	if iris.shining:
+		extra.append({"origin": shield_pos(), "dir": iris.shine_aim, "hostile": false, "owner": "iris"})
+		from.append({})
+	for t: Dictionary in turned_beams:
+		extra.append({"origin": t.origin, "dir": int(t.dir), "hostile": false, "owner": "turned", "hurts_foes": TURNED_DAMAGE})
+		from.append(t)
+	for h: Dictionary in beams_hostile:
+		extra.append({"origin": h.origin, "dir": int(h.dir), "hostile": true, "owner": String(h.owner)})
+		from.append(h)
+	for l: Dictionary in light.lamps:
+		# the lamplighter's flash: a lamp that comes on as she comes by
+		if l.has("wake") and not bool(l.on) and iris.x >= float(l.wake):
+			l.on = true
+			events.append({"type": "flash", "pos": Vector2(float(l.x), float(l.y))})
+	_collect_blockers()
+	light.step(extra)
+	for e: Dictionary in light.events:
+		if e.type == "socket_lit" and int(light.sockets[e.id].tier) > 0:
+			events.append({"type": "mark", "id": e.id, "tier": int(light.sockets[e.id].tier)})
+	events.append_array(light.events)
+	light.events = []
+	var first := light.beams.size() - extra.size()
+	for i in extra.size():
+		var b: Light.Beam = light.beams[first + i]
+		if b.hostile:
+			_hostile_beam_hits(b, from[i])
+			if b.end_kind == "crown" and vigil != null and vigil.state == "fire" and String(from[i].owner).begins_with(vigil.uid) \
+					and not from[i].has("crossed"):
+				_reel(vigil, int(vigil.spec.beam_reel), int(vigil.spec.beam_damage), "beam")
+		elif b.hurts_foes > 0:
+			_turned_beam_hits(b, from[i])
+	beams_hostile.clear()
+	for t: Dictionary in turned_beams:
+		t.left -= 1
+	turned_beams = turned_beams.filter(func(t: Dictionary) -> bool: return int(t.left) > 0)
+	for owner: String in answered.keys():
+		answered[owner] -= 1
+		if int(answered[owner]) <= 0:
+			answered.erase(owner)
+
+
+## The tower's story: the Oculus seal opens when the three marks burn, and beyond it the Vigil Keeper keeps
+## the roof. The fight begins as she steps onto the deck and holds her there; when the Keeper falls the
+## yellow is hers (slice 8 gives that its scene: for now it ends the level).
+func _story_yellow() -> void:
+	var p := iris
+	var lv := level(stage)
+	if done or not lv.has("arena"):
+		return
+	var arena: Array = lv.arena
+	if vigil != null:
+		if not vigil_on and vigil.state == "idle" and p.x > float(arena[0]) + 34.0 and p.on_ground and p.state != "dead":
+			vigil_on = true
+			locked = Vector2(float(arena[0]) + 8.0, float(arena[1]) - 8.0)
+			events.append({"type": "vigil"})
+		# the Keeper is down: she is walked to its feet and kneels, and the yellow comes to her
+		if vigil.state == "dead" and vigil.t > 90 and not owns("yellow") and not led and p.state == "free" and p.on_ground:
+			_begin_lead(take_spot())
+	# the way out: past the lamplighter's place, with the yellow, the level is over
+	if owns("yellow") and p.x >= exit_x and p.on_ground and p.state == "free" and (vigil == null or vigil.state == "dead"):
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "flash", "pos": Vector2(exit_x + 70.0, p.y - 36.0), "last": true})
+		events.append({"type": "exit"})
+
+
+## Where she kneels to the fallen Keeper: a little west of its body, inside the deck.
+func take_spot() -> float:
+	var arena: Array = level(stage).arena
+	return clampf(vigil.x - TAKE_STAND, float(arena[0]) + 8.0, float(arena[1]) - 8.0)
+
+
+## The yellow leaves the cracked crown lens as drops of gold and crosses to her eye; then the roof opens.
+func _take_yellow() -> void:
+	var p := iris
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": vigil_crown(vigil)})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		grant("yellow")
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = "yellow"
+		events.append({"type": "yellow_returns", "pos": vigil_crown(vigil)})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
+		events.append({"type": "daylight", "pos": Vector2(p.x, p.y - 200.0)})     # the roof opens; the tower's machines all start
+
+
+## The floor under the way out's end (where the lamplighter stands and the door is drawn).
+func ground_of_exit() -> float:
+	return stand_y(exit_x)
+
+
+## Green's half-gate: a sealed door of two lenses beside the way out. It opens only when both burn, and the blue one
+## belongs to blue's world (`needs` blue): no beam of hers lights it until she owns blue, so here it stays shut.
+func green_open() -> bool:
+	if light == null or not light.sockets.has("s_gy") or not light.sockets.has("s_gb"):
+		return false
+	return light.is_lit("s_gy") and light.is_lit("s_gb")
+
+
+## How many of the shaft's marks burn: the tiers' main lamps that are lit (a tier is a socket with tier > 0).
+func marks_lit() -> int:
+	var n := 0
+	if light != null:
+		for s: Dictionary in light.sockets.values():
+			if int(s.tier) > 0 and bool(s.lit):
+				n += 1
+	return n
+
+
+## The moths that sit on a beam stop it: the light is told where they are.
+func _collect_blockers() -> void:
+	light.blockers.clear()
+	for f: Foe in foes:
+		if f.kind == "moth" and f.state == "feed":
+			light.blockers.append({"id": f.uid, "rect": Rect2(f.x - 4.0, f.y - 8.0, 8.0, 8.0)})
+		elif f.kind == "vigil" and f.state != "dead" and f.state != "gone":
+			# the crown lens: a beam that reaches it is the Keeper's undoing
+			var at := vigil_crown(f)
+			light.blockers.append({"id": "crown", "kind": "crown", "rect": Rect2(at.x - 8.0, at.y - 8.0, 16.0, 16.0)})
+
+
+## Where her shield is, and so where her beam leaves from.
+func shield_pos() -> Vector2:
+	return Vector2(iris.x + iris.facing * 10.0, iris.y - 24.0)
+
+
+## The beam's direction from what she holds: up and down at 45 degrees when she also holds a
+## direction, straight up or down when she holds none. The pad's stick says it outright. -1 if she
+## aims nothing at all (the shine goes straight ahead; a turned beam goes back the way it came).
+func _aim_dir(p: Iris) -> int:
+	if p.aim != Vector2i.ZERO:
+		var table := {Vector2i(1, 0): 0, Vector2i(1, 1): 1, Vector2i(0, 1): 2, Vector2i(-1, 1): 3,
+			Vector2i(-1, 0): 4, Vector2i(-1, -1): 5, Vector2i(0, -1): 6, Vector2i(1, -1): 7}
+		return int(table.get(Vector2i(signi(p.aim.x), signi(p.aim.y)), -1))
+	var up := p.held_up and not p.held_down
+	var down := p.held_down and not p.held_up
+	if not up and not down:
+		return -1
+	if p.want == 0:
+		return 6 if up else 2
+	if p.want > 0:
+		return 7 if up else 1
+	return 5 if up else 3
+
+
+## The shine: held, at most SHINE.max frames, then the shield cools. While she shines she can jump
+## and aim; a blow that hurts her ends it (see _hurt).
+func _shine_step(input: Dictionary) -> void:
+	var p := iris
+	if p.shine_cool > 0:
+		p.shine_cool -= 1
+	var want: bool = bool(input.get("shine", false)) and p.stance == "yellow" and owns("yellow") \
+			and light != null and p.shine_cool == 0 and p.state == "free"
+	if want and p.shine_t < int(SHINE.max):
+		if not p.shining:
+			events.append({"type": "shine_on"})
+			p.buf_parry = 0   # whatever was pressed a moment ago must not come out when she lets go
+			p.buf_dodge = 0
+			p.buf_light = 0
+			p.buf_heavy = 0
+		p.shining = true
+		p.shine_t += 1
+		var aim := _aim_dir(p)
+		var face: int = p.want if p.want != 0 else p.facing
+		p.shine_aim = aim if aim >= 0 else (0 if face > 0 else 4)
+	else:
+		_end_shine(p.shining and p.shine_t >= int(SHINE.max))
+
+
+func _end_shine(cool: bool) -> void:
+	var p := iris
+	if p.shining:
+		events.append({"type": "shine_off"})
+	if cool:
+		p.shine_cool = int(SHINE.cool)
+	p.shining = false
+	p.shine_t = 0
+
+
+## A hostile beam that meets her. A shield raised in time turns it: white ends the beam at the shield,
+## yellow throws it back out along her aim (or back along itself if she aims nothing). Otherwise it
+## costs a hit, once: she is safe for a while after, and the beam does not last longer than that.
+func _hostile_beam_hits(b: Light.Beam, src: Dictionary) -> void:
+	var p := iris
+	var body := Rect2(p.x - HALF, p.y - height(p), HALF * 2.0, height(p))
+	for i in b.points.size() - 1:
+		var a: Vector2 = b.points[i]
+		var z: Vector2 = b.points[i + 1]
+		var t := Light.segment_enters(a, z, body)
+		if t < 0.0:
+			continue
+		var at := a.lerp(z, t)
+		var heading := (z - a).normalized()
+		var owner := String(src.owner)
+		if answered.has(owner):
+			b.points.resize(i + 1)
+			b.points.append(at)       # already turned aside: it ends where her shield is
+			b.end_kind = "iris"
+			return
+		if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "sob" or _dodging() or p.safe > 0:
+			src["crossed"] = true     # it goes through her, and a beam that has to go through her is not the Keeper's undoing
+			return
+		var coming := heading.x * p.facing < -0.5     # it comes at the front of her
+		if p.state == "parry" and p.t < PARRY.active and coming:
+			b.points.resize(i + 1)
+			b.points.append(at)
+			b.end_kind = "iris"
+			answered[owner] = int(src.left)
+			parries += 1
+			if p.stance == "yellow":
+				var aim := _aim_dir(p)
+				var dir := aim if aim >= 0 else posmod(_dir_of(heading) + 4, 8)
+				# thrown back along its own line it leaves from the very point it met her, so it goes
+				# home to whatever fired it; aimed, it leaves from her shield
+				turned_beams.append({"origin": at if aim < 0 else shield_pos(), "dir": dir, "left": int(src.left), "hit": {}})
+			else:
+				events.append({"type": "block", "pos": at})   # white deflects: the beam ends here
+			events.append({"type": "parry", "foe": "beam", "color": p.stance, "pos": at})
+			_parried(null)
+			p.safe = 8
+			_count_parry(null)
+			return
+		b.end_kind = "iris"
+		_hurt(1, signf(heading.x) * 2.6, at, "beam")
+		return
+
+
+## The direction (0 to 7) a unit vector points along.
+func _dir_of(v: Vector2) -> int:
+	var best := 0
+	var best_dot := -2.0
+	for i in 8:
+		var d: float = v.dot(Light.DIRS[i])
+		if d > best_dot:
+			best_dot = d
+			best = i
+	return best
+
+
+## A beam she turned back hurts each foe it meets once, whatever it was meant to do to her.
+func _turned_beam_hits(b: Light.Beam, src: Dictionary) -> void:
+	for f: Foe in foes:
+		if f.state == "dead" or f.state == "gone" or src.hit.has(f):
+			continue
+		var girth: float = maxf(float(f.spec.get("girth", 10.0)), 6.0)
+		var tall: float = float(f.spec.get("tall", 36.0))
+		var body := Rect2(f.x - girth, f.y - tall, girth * 2.0, tall)
+		for i in b.points.size() - 1:
+			if Light.segment_enters(b.points[i], b.points[i + 1], body) >= 0.0:
+				src.hit[f] = true
+				f.flash = 8
+				landed += 1
+				events.append({"type": "hit", "heavy": true, "foe": f.kind, "pos": Vector2(f.x, f.y - 20.0)})
+				_damage(f, TURNED_DAMAGE, true, "beam")
+				break
 
 
 func step(input: Dictionary = {}) -> void:
@@ -3693,12 +5470,18 @@ func step(input: Dictionary = {}) -> void:
 		p.buf_light -= 1
 	if p.buf_heavy > 0 and not waiting:
 		p.buf_heavy -= 1
+	if stage == "blue":
+		_blue_world()
 	_control(input)
 	_physics()
 	_iris_hits()
 	for f: Foe in foes:
 		_foe_think(f)
 	_bolts_fly()
+	_halo_fly()
+	if light != null:
+		_light_step()
+		machines.step()
 	_advance()
 	_story_common(from_x)
 	if stage == "gray":
@@ -3709,5 +5492,9 @@ func step(input: Dictionary = {}) -> void:
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
 	elif stage == "purple":
 		pass  # slice 0: nothing to tell yet; later slices put the flow and the rooms' solved checks here
+	elif stage == "yellow" or stage == "yellow_room":
+		_story_yellow()
+	elif stage == "blue":
+		_story_blue()
 	else:
 		_story_red()
