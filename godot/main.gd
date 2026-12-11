@@ -1701,6 +1701,10 @@ func _loop(clip: String, offset := 0) -> Array:
 	return [clip, (tick + offset) % int(atlas.clips[clip].n)]
 
 
+const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "husk_", "dropper": "husk_",
+	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_"}
+
+
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
@@ -1738,6 +1742,16 @@ func _foe_pose(f: Sim.Foe) -> Array:
 					return _hold("bearerg_die" if (absorb >= 0 or game.has_red) else "bearer_die", f.t)
 			return _loop("bearer_walk") if f.moving else _loop("bearer_rest")
 	var k := f.kind + "_"
+	if not atlas.clips.has(k + "rest"):
+		# the red's new foes have no pictures of their own yet: a pike stands in a husk's, a
+		# bulwark in the keeper's (placeholders until their sheets are drawn)
+		k = PLACEHOLDER_CLIPS.get(f.kind, "husk_")
+		if (f.state == "again" or f.state == "drop_tell") and not atlas.clips.has(k + "again"):
+			return [k + "windup", f.t]
+		if f.state == "fall":
+			return _pick(k + "launched", tick % 16, k + "stagger", 8)
+		if f.state == "crush":
+			return [k + "strike", f.t]
 	if f.kind == "keeper" and f.hp * 2 <= int(f.spec.hp) and atlas.clips.has("keeperc_rest"):
 		# half down, its bell is split from the rim to the crown: the same pictures with that bell.
 		# (By its health, not by _cracked(): it falls with the split bell too.)
@@ -1927,21 +1941,48 @@ func _layer_at(c: CanvasItem, d: Dictionary) -> void:
 	c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)))
 
 
+## A sealed way the climb added before its art: a shut door in the wall, and once the slash has
+## cut it, the dark room behind with what it keeps (the shed: a cold brazier and a cairn; the
+## council tower: a torn bill on the wall). Placeholder shapes until the pictures are drawn.
+func _paint_seal_placeholder(c: CanvasItem, s: Dictionary) -> void:
+	var base := game.stand_y(float(s.x))
+	var at := _screen(float(s.x) - 12.0, base - 40.0)
+	var ink := Color(0.12, 0.02, 0.03)
+	var rose := Color(0.93, 0.72, 0.7)
+	if not s.open:
+		c.draw_rect(Rect2(at, Vector2(24, 40)), Color(0.36, 0.08, 0.1))
+		c.draw_rect(Rect2(at, Vector2(24, 40)), ink, false, 1.0)
+		for i in 3:
+			c.draw_rect(Rect2(at + Vector2(2, 8 + i * 12), Vector2(20, 1)), ink)
+		return
+	c.draw_rect(Rect2(at, Vector2(24, 40)), ink)
+	c.draw_rect(Rect2(at, Vector2(24, 40)), rose, false, 1.0)
+	if s.id == "shed":
+		c.draw_rect(Rect2(at + Vector2(4, 30), Vector2(8, 10)), Color(0.55, 0.2, 0.12))   # the brazier, cold
+		c.draw_rect(Rect2(at + Vector2(15, 26), Vector2(6, 14)), Color(0.5, 0.42, 0.42))  # the cairn
+	elif s.id == "playbill":
+		c.draw_rect(Rect2(at + Vector2(5, 8), Vector2(14, 18)), rose)
+		c.draw_rect(Rect2(at + Vector2(12, 8), Vector2(7, 9)), ink)  # torn
+
+
 func _paint_back(c: CanvasItem) -> void:
-	var sky: Dictionary = art.sky
-	c.draw_texture(_texture(sky.file),
-		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)))
-	_paint_far_council(c, true)
-	_layer_at(c, art.far)
-	_paint_far_banner(c)
-	_paint_far_council(c, false)
-	_layer_at(c, art.mid)
-	if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
-		# once the red is back, the middle distance is stained too, coming in as the old blood spreads
-		var d: Dictionary = art.mid_old
-		var slide := float(d.slide)
-		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)),
-			Color(1, 1, 1, clampf((blood_reach - 20.0) / 200.0, 0.0, 1.0)))
+	if level.get("tall", false):
+		_paint_back_tall(c)
+	else:
+		var sky: Dictionary = art.sky
+		c.draw_texture(_texture(sky.file),
+			Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)))
+		_paint_far_council(c, true)
+		_layer_at(c, art.far)
+		_paint_far_banner(c)
+		_paint_far_council(c, false)
+		_layer_at(c, art.mid)
+		if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
+			# once the red is back, the middle distance is stained too, coming in as the old blood spreads
+			var d: Dictionary = art.mid_old
+			var slide := float(d.slide)
+			c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)),
+				Color(1, 1, 1, clampf((blood_reach - 20.0) / 200.0, 0.0, 1.0)))
 	if world == "gray":
 		# pale motes adrift in the moonlight, behind everything she touches
 		for i in 16:
@@ -1950,11 +1991,17 @@ func _paint_back(c: CanvasItem) -> void:
 			var mx := fposmod(hx * 360.0 + tick * (0.05 + hy * 0.08) - eye_cam.x * 0.3, 340.0) - 10.0
 			var my := 24.0 + hy * 112.0 + sin(tick / 47.0 + i) * 4.0 - eye_cam.y * 0.3
 			c.draw_rect(Rect2(roundf(mx), roundf(my), 1, 1), Color(bone, 0.25 + 0.3 * hx))
-	c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
+	if level.get("tall", false):
+		_paint_level_tall(c)
+	else:
+		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
 	if stage == "home":
 		_paint_home(c)
 	# the ways that are shut, or have been cut open
 	for s: Dictionary in game.seals:
+		if not art.has(s.id):
+			_paint_seal_placeholder(c, s)
+			continue
 		var d: Dictionary = art[s.id]
 		var base := game.stand_y(float(s.x))
 		var at := _screen(float(s.x) - 6.0, base - float(d.h)) if s.id == "gate" else _screen(float(s.x), base)
@@ -2057,6 +2104,70 @@ func _paint_home(c: CanvasItem) -> void:
 						c.draw_rect(Rect2(q.x + rdir * (1 + i), roundf(q.y + r + sw), 1, 1), Color("e5453a") if r == 0 else Color("a8281f"))
 
 
+## PLACEHOLDER art for the battlefield: the Red Kingdom is 10,140 px wide, too large to bake as one
+## picture, so the sky and the ground are drawn here with rectangles, in the same ramp of reds, until
+## there is baked art for it, and two far ridges of blocky teeth slide behind it.
+const TALL_SKY := [Color("2a0a0e"), Color("5b1a20"), Color("8c3a3e"), Color("b8666a")]
+
+
+func _paint_back_tall(c: CanvasItem) -> void:
+	var span := maxf(1.0, -float(level.top))
+	var alt := clampf(-eye_cam.y / span, 0.0, 1.0)
+	for band in 18:
+		var t0 := clampf(alt + (band - 9.0) * 0.012, 0.0, 1.0) * (TALL_SKY.size() - 1.0)
+		var i0 := mini(int(t0), TALL_SKY.size() - 2)
+		var col: Color = (TALL_SKY[i0] as Color).lerp(TALL_SKY[i0 + 1], t0 - i0)
+		c.draw_rect(Rect2(0, band * 10, 320, 10), col)
+	# a pale disc of a sun, high and far
+	c.draw_circle(Vector2(250, 40 + alt * 20.0), 14.0, Color("e8b4b0"))
+	c.draw_circle(Vector2(250, 40 + alt * 20.0), 10.0, Color("ffd9d3"))
+	for layer in 2:
+		var slide := 0.12 + layer * 0.2
+		var base := 150.0 - layer * 22.0 + clampf(-eye_cam.y * slide * 0.1, 0.0, 400.0)
+		var col2: Color = Color("3a0f14") if layer == 0 else Color("1c0306")
+		var off := -roundf(eye_cam.x * slide)
+		var step := 28
+		var x := int(-fposmod(off, float(step))) - step
+		while x < 340:
+			var k := int(floorf((x - off) / float(step)))
+			var h := 10.0 + fposmod(sin(k * 12.9898 + layer * 7.0) * 43758.5453, 1.0) * 26.0
+			c.draw_rect(Rect2(x, base - h * 0.5, step, 400), col2)
+			c.draw_rect(Rect2(x + step * 0.25, base - h, step * 0.5, h * 0.5 + 2), col2)
+			x += step
+
+
+## The ridge's ground and walls as plain shapes: dark blood, a pale rose lip, an ink rim.
+func _paint_level_tall(c: CanvasItem) -> void:
+	for b: Dictionary in game.blocks:
+		if b.open:
+			continue
+		var r: Rect2 = b.rect
+		var tl := _screen(r.position.x, r.position.y)
+		var sz := Vector2(r.size.x, r.size.y)
+		if tl.x > 330.0 or tl.x + sz.x < -10.0 or tl.y > 190.0 or tl.y + sz.y < -10.0:
+			continue
+		var kind := String(b.kind)
+		var fill := Color("35090d")
+		if kind == "palisade":
+			fill = Color("4a1218")
+		elif kind == "gate":
+			fill = Color("6a2228")
+		elif kind == "tower" or kind == "cart":
+			fill = Color("2a0709")
+		c.draw_rect(Rect2(tl, sz), fill)
+		c.draw_rect(Rect2(tl.x, tl.y, 1, sz.y), INK_RED)
+		c.draw_rect(Rect2(tl.x + sz.x - 1, tl.y, 1, sz.y), INK_RED)
+		c.draw_rect(Rect2(tl.x, tl.y, sz.x, 2), PALE_RED)
+		c.draw_rect(Rect2(tl.x, tl.y + 2, sz.x, 1), INK_RED)
+	# the ground itself, below the first tier
+	var g0 := _screen(0.0, game.ground)
+	c.draw_rect(Rect2(0, g0.y, 330, 400), Color("35090d"))
+	c.draw_rect(Rect2(0, g0.y, 330, 2), PALE_RED)
+	for p: Array in game.pits:
+		var a := _screen(float(p[0]), game.ground)
+		c.draw_rect(Rect2(a.x, a.y, float(p[1]) - float(p[0]), 400), Color("0a0102"))
+
+
 ## The banner, seen far off: a thin dark pole and a red pennant standing on the far layer's
 ## skyline, among the gray ones. It is the banner she will fight under, the only color in the
 ## kingdom: it first shows from the top of the watch tower, it fades from sight as she comes down
@@ -2146,6 +2257,8 @@ func _said_at() -> Vector2i:
 ## How strongly the far banner shows now: 0 before she has been on the tower, away from it, or once
 ## the fight under it has begun.
 func _far_alpha() -> float:
+	if level.get("tall", false):
+		return 0.0  # the far banner and its council are drawn on the baked far layer, which the battlefield does not use yet
 	if stage != "red" or far_seen < 0 or front_begun or game.has_red or game.bearer.state == "dead":
 		return 0.0
 	return clampf(far_seen / 40.0, 0.0, 1.0) \
@@ -2169,7 +2282,7 @@ func _far_skyline(x: int) -> float:
 
 ## The old blood, over the ground she fought across.
 func _paint_blood(c: CanvasItem) -> void:
-	if stage == "red" and blood_reach >= 0.0:
+	if stage == "red" and blood_reach >= 0.0 and not level.get("tall", false):
 		c.draw_texture(_texture(art.blood.file), _screen(0.0, float(art.blood.top)))
 
 
@@ -2404,7 +2517,7 @@ func _paint_flat(c: CanvasItem) -> void:
 ## What stands in front of her: dark stones and grass along the bottom edge, sliding by faster
 ## than the ground she walks on, and in Gray Hollow a few pale motes adrift close to the eye.
 func _paint_front(c: CanvasItem) -> void:
-	if art.has("fore"):
+	if art.has("fore") and not level.get("tall", false):
 		var d: Dictionary = art.fore
 		var slide := float(d.slide)
 		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), float(d.top) - roundf(eye_cam.y * slide)))
