@@ -1,0 +1,19 @@
+{
+  "note": "The Golden Sanctum. Same conventions as level.json and red.json, plus the light objects (lamps, mirrors, sockets, machines, shutters). For now this is only the debug room that stands in for the tiers: a lamp, a mirror that starts transparent to the beam (step 0 runs along it), and a floor socket. One cut turns the mirror a step, so the beam drops south onto the socket, which opens the gate that was stopping the lamp's beam. Directions run 0 to 7 clockwise from east; see section 11 of the design doc.",
+  "name": "THE GOLDEN SANCTUM",
+  "width": 640,
+  "ground": 150,
+  "top": -200,
+  "light": -1,
+  "solids": [],
+  "platforms": [],
+  "pits": [],
+  "lanterns": [40, 400],
+  "lamps": [{"id": "l1", "x": 60, "y": 124, "dir": 0, "on": true}],
+  "mirrors": [{"id": "m1", "x": 200, "y": 124, "step": 0}],
+  "sockets": [{"id": "s1", "x": 200, "y": 144, "face": 6, "kind": "spark"}],
+  "machines": [{"id": "g1", "kind": "gate", "x": 300, "y": 60, "w": 12, "h": 90, "socket": "s1"}],
+  "shutters": [],
+  "foes": [],
+  "exit": 600
+}
