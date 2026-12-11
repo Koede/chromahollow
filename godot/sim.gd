@@ -2559,8 +2559,10 @@ func _foe_think(f: Foe) -> void:
 			if f.hp <= 0:
 				_kill(f)
 				return
-	# after the red comes back, what is left out here strikes in red
-	if f.kind == "beast":
+	# after the red comes back, what is left out here strikes in red: the beasts, and the run out's
+	# garrison past the gate, which wakes with it. The field's waves come before the red is hers,
+	# so their blows stay plain and the gray shield answers them.
+	if f.kind == "beast" or f.wakes == "red":
 		f.color = "red" if has_red else ""
 	if _beside_her(f):
 		_think_mate(f)
