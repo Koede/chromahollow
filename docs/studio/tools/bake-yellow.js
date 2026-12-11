@@ -192,10 +192,13 @@ function massTile(lit){
   for(let r=0;r<4;r++){
     const y=r*16;
     for(let b=0;b<2;b++){
-      const x=b*32+(r%2)*16,tone=hash(r*2+b,5)>.5?T.hi:T.lo;
-      P.rect(x+1,y+1,30,14,gray(tone*.5+T.base*.5));
-      P.line(x,y,x+31,y,gray(T.joint));P.line(x,y,x,y+15,gray(T.joint));
-      for(let k=0;k<3;k++)P.dot(x+4+hash(r*8+b*3+k,6)*22,y+4+hash(r*8+b*3+k,7)*8,gray(T.hi));
+      const x0=b*32+(r%2)*16,tone=hash(r*2+b,5)>.5?T.hi:T.lo;
+      // a block that runs past the right edge comes back in at the left, so the tile has no seam when laid side by side
+      for(const x of x0+32>64?[x0,x0-64]:[x0]){
+        P.rect(x+1,y+1,30,14,gray(tone*.5+T.base*.5));
+        P.line(x,y,x+31,y,gray(T.joint));P.line(x,y,x,y+15,gray(T.joint));
+        for(let k=0;k<3;k++)P.dot(x+4+hash(r*8+b*3+k,6)*22,y+4+hash(r*8+b*3+k,7)*8,gray(T.hi));
+      }
     }
   }
   repaint(fb.d,fb.w,colors);yellowen(fb.d);

@@ -392,6 +392,7 @@ var shade_slots: Array = []   # those windows: {clip: Control, paint: Layer}
 var shadows: Array = []       # this frame's: [clip, frame, x, floor y, facing, light side, left end, right end]
 var actors: Layer
 var tower_foes: Layer         # the Golden Sanctum's foes, which are drawn in colors of their own: the sheen shader would flatten them to pale
+var tower_front: Layer        # ... and those of them that threaten her, in front of her
 var fading: Layer
 var trail_far: Layer          # her afterimages: six steps ago, thinner,
 var trail_near: Layer         # ... and three steps ago
@@ -430,6 +431,7 @@ func _ready() -> void:
 	trail_near = _layer(_paint_after.bind(3), TRAIL_SHADER)
 	# she has a layer of her own, over the banner the red is leaving: nothing of that is drawn on her
 	hero = _layer(_paint_hero, SHEEN_SHADER)
+	tower_front = _layer(_paint_tower_front, "")
 	flat = _layer(_paint_flat, FLAT_SHADER)
 	front = _layer(_paint_front, "")
 	over = _layer(_paint_over, "")
@@ -812,7 +814,7 @@ func _physics_process(_delta: float) -> void:
 	# before anything that returns early: a flick made while the picture is held on a hit is kept,
 	# as a key pressed then is
 	_read_colors()
-	for s in [tune, wind, field]:
+	for s in [tune, wind, field, hum, gears, chimes]:
 		if s != null:
 			s.stream_paused = paused
 	if paused:
@@ -1415,7 +1417,7 @@ func _react() -> void:
 				wind_want = 0.0
 			# ---- the Golden Sanctum
 			"socket_lit":
-				_play("chime", 0.7 if String(game.light.sockets[e.id].kind) == "main" else 1.0, -2.0)
+				_play("chime", 0.667 if String(game.light.sockets[e.id].kind) == "main" else 1.0, -2.0)
 			"socket_fade":
 				_play("chime_dull", 1.0, -6.0)
 			"mirror_turn":
@@ -1778,7 +1780,7 @@ func _redraw() -> void:
 	for l: Layer in [actors, hero]:
 		(l.material as ShaderMaterial).set_shader_parameter("amount", 1.0 if _sheened() else 0.0)
 		(l.material as ShaderMaterial).set_shader_parameter("sheen", _sheen())
-	for l: Layer in [back, blood, actors, tower_foes, fading, trail_far, trail_near, hero, flat, front, over]:
+	for l: Layer in [back, blood, actors, tower_foes, fading, trail_far, trail_near, hero, tower_front, flat, front, over]:
 		l.queue_redraw()
 
 
@@ -2392,6 +2394,8 @@ func _paint_back(c: CanvasItem) -> void:
 			var hy := fposmod(sin(i * 78.233) * 12345.6789, 1.0)
 			var mx := fposmod(hx * 360.0 + tick * (0.05 + hy * 0.08) - eye_cam.x * 0.3, 340.0) - 10.0
 			var my := 24.0 + hy * 112.0 + sin(tick / 47.0 + i) * 4.0 - eye_cam.y * 0.3
+			if stage == "yellow":
+				my = fposmod(my, 220.0) - 2.0  # the camera climbs the tower: the motes wrap, so some are always in view
 			c.draw_rect(Rect2(roundf(mx), roundf(my), 1, 1), Color(bone, 0.25 + 0.3 * hx))
 	if stage == "yellow":
 		_paint_tower(c)
@@ -3091,7 +3095,7 @@ func _paint_vigil(c: CanvasItem, f: Sim.Foe, at: Vector2) -> void:
 	var raised: bool = f.state == "slam_windup" or f.state == "slam"
 	var top := at + Vector2(f.facing * (half + 6.0), -tall - (8.0 if raised else -10.0))
 	c.draw_line(at + Vector2(f.facing * (half + 6.0), -4.0), top, Color(0.8, 0.62, 0.2), 2.0)
-	if raised and f.t % 6 < 3:
+	if raised:
 		c.draw_circle(top, 3.0, Color(1.0, 0.97, 0.7))
 	if f.state == "halo_windup":
 		c.draw_arc(at + Vector2(f.facing * 20.0, -44.0), 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.5), 2.0)
@@ -3121,14 +3125,28 @@ func _paint_actors(c: CanvasItem) -> void:
 			_paint_foe(c, f)
 
 
-## The Sanctum's foes and the Keeper's halo, over the other figures and under her.
+## The Sanctum's foes, over the other figures and under her; those readying a blow, and the halo,
+## are in front of her (`_paint_tower_front`) so that nothing she has to read is hidden behind her.
 func _paint_tower_foes(c: CanvasItem) -> void:
-	if stage != "yellow":
+	if not _in_sanctum():
 		return
 	for f: Sim.Foe in game.foes:
-		if YELLOW_FOES.has(f.kind):
+		if YELLOW_FOES.has(f.kind) and not _threatens(f):
+			_paint_yellow_foe(c, f)
+
+
+func _paint_tower_front(c: CanvasItem) -> void:
+	if not _in_sanctum():
+		return
+	for f: Sim.Foe in game.foes:
+		if YELLOW_FOES.has(f.kind) and _threatens(f):
 			_paint_yellow_foe(c, f)
 	_paint_halo(c)
+
+
+## The Golden Sanctum, or the small room that tests it.
+func _in_sanctum() -> bool:
+	return stage == "yellow" or stage == "yellow_room"
 
 
 ## Iris, and in front of her whatever is readying a blow at her or delivering one.
@@ -3297,7 +3315,7 @@ func _paint_light(c: CanvasItem) -> void:
 
 
 ## The machines of the Golden Sanctum, drawn plainly: a shut gate a wall, a lift or a turntable's pad a
-## bar, a conveyor a strip with arrows, a piston's warning a blink and its head a block.
+## bar, a conveyor a strip with arrows, a piston's warning a bar and its head a block.
 func _paint_machines(c: CanvasItem) -> void:
 	var ms = game.machines
 	for m: Dictionary in ms.list:
@@ -3309,9 +3327,12 @@ func _paint_machines(c: CanvasItem) -> void:
 					var r: Rect2 = b.rect
 					var at := _screen(r.position.x, r.position.y)
 					var area := Rect2(at, r.size).intersection(Rect2(Vector2.ZERO, VIEW))
-					_tile(c, _texture(art.mass.dead.file), area, at)
-					if m.on:
-						_tile(c, _texture(art.mass.lit.file), area, at, Color(1, 1, 1, 0.8))
+					if art.has("mass"):
+						_tile(c, _texture(art.mass.dead.file), area, at)
+						if m.on:
+							_tile(c, _texture(art.mass.lit.file), area, at, Color(1, 1, 1, 0.8))
+					else:
+						c.draw_rect(area, INK_YELLOW)  # the debug room has no stone of its own
 					c.draw_rect(Rect2(at, Vector2(1.0, r.size.y)), col)
 					c.draw_rect(Rect2(at + Vector2(r.size.x - 1.0, 0.0), Vector2(1.0, r.size.y)), col)
 					c.draw_rect(Rect2(at, Vector2(r.size.x, 2.0)), col)
@@ -3327,7 +3348,7 @@ func _paint_machines(c: CanvasItem) -> void:
 					var px := from.x + x + (game.frame / 4 * step) % 8
 					c.draw_rect(Rect2(px, from.y - 1, 2, 1), col)
 			"piston":
-				if ms.piston_warning(m) and (game.frame / 3) % 2 == 0:
+				if ms.piston_warning(m):
 					c.draw_rect(Rect2(_screen(m.x, m.y), Vector2(4 * int(m.dir), m.h)), PALE_YELLOW)
 				var head: Rect2 = ms.piston_head(m)
 				if head.size.x > 0.0:

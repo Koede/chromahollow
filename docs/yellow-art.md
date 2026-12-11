@@ -33,14 +33,16 @@ Until then the checker shadows are off (the Sanctum is lit from several sides); 
 
 - **Foes.** Ink silhouettes with a pale rim and one pale eye, drawn with shapes in `_paint_yellow_foe`, on a layer of
   their own (`tower_foes`): the actors' sheen shader ignores a shape's own color and paints it pale, which is why these were cream
-  blocks before. No baked sheets yet; the husks' rig does not have a model for them.
+  blocks before. A foe readying or delivering a blow, and the Keeper's halo, are on a second layer in front of her
+  (`tower_front`), so nothing she has to read is hidden behind her figure. No baked sheets yet; the husks' rig does not have a
+  model for them.
 - **The Keeper.** Gold outlines on its dais (`_paint_vigil`), the crown lens bright while it can be cut.
 - **Machines, mirrors, lamps.** Plain shapes; gates are tiled stone with a brass rim.
 
 ## The light, drawn as patterns
 
 A puzzle beam is a 1 px line with single dots either side of it, alternating, every other pixel (`_dither_line`); a hostile beam
-is a 6 px bar with an umber core, so the two differ by shape; a lit socket has a dotted ring turning slowly. Nothing blinks.
+is a 6 px bar with an umber core, so the two differ by shape; a lit socket has a dotted ring turning slowly. Nothing blinks: a piston's warning is a steady bar, and the Keeper's staff glint is steady while it winds up.
 The cues keep the rule the Red Kingdom set: a pale core in a double rim of the darkest umber (the censer, the Cog's steam
 ring, the lens-eye's ring). The lens-eye's ring closes in steadily over the 23 frames; the moth's wings spread and stay
 spread. No effect flickers faster than three times a second, and none lights the whole screen.
