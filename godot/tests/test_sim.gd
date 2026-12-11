@@ -5109,6 +5109,17 @@ func drop_tests() -> void:
 			last_x = f.x
 	check("the run out: %d foes past the gate asleep until the red, the last beast past them (%.0f), the way out beyond (%.0f)" % [on_run, last_x, float(lv.exit)],
 		on_run == 3 and last_x > float(drop[1]) and float(lv.exit) > last_x and absf(g.stand_y(float(lv.exit)) - g.stand_y(float(drop[0]))) < 0.5)
+	# 1b. their blows carry the red once it is hers (the shield must be red to turn them); a wave's stay plain
+	var rg := Sim.new("red")
+	rg.grant("red")
+	var plain: Sim.Foe = rg._place_foe({"kind": "pike"}, float(rg.field.x) + 900.0)
+	run(rg, 2)
+	var run_out_red := true
+	for f: Sim.Foe in rg.foes:
+		if f.wakes == "red":
+			run_out_red = run_out_red and f.color == "red"
+	check("once the red is hers the run out's foes strike in red (%s), and a wave's pike stays plain (%s)" % [run_out_red, plain.color],
+		run_out_red and plain.color == "")
 	# 2. the return rooms: shut until the slash, and each opened by it from in front of its door
 	var rooms := {"shed": 2, "playbill": 3}
 	for id: String in rooms:
