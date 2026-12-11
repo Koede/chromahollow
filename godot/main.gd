@@ -10,6 +10,8 @@ extends Node2D
 ##                     the Red Kingdom: trench, siege, tower, front, after; the walk home: court, yard)
 ##                     the blue world: crossing, font, twins, well, culvert, step, stair, weep, cistern)
 ##   --x=1100          and stand her there; --open=font,twins opens the blue world's sluice gates
+##   --stage=orange    the Amber Hearth (an empty road so far); --at=steps, kilns, market, table, hearth
+##   --orange          wear orange from the start (red and yellow within 6 frames, U and P)
 ##   --bot             let it play itself
 ##
 ## Esc (Start on a controller) pauses and lists the controls. R held for a second (Back on a
@@ -90,6 +92,7 @@ const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
 	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
 	"blue": ["THE DROWNED CATHEDRAL", ""],
+	"orange": ["THE AMBER HEARTH", ""],
 	"purple": ["THE VIOLET HOSPICE", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
@@ -440,6 +443,8 @@ func _ready() -> void:
 			start_stage = "purple"
 		elif a == "--yellow":
 			start_colors.append("yellow")
+		elif a == "--orange":
+			start_colors.append_array(["red", "yellow", "orange"])  # red and yellow open the way, the Hearthwarden gives the rest
 		elif a.begins_with("--colors="):
 			for c: String in a.substr(9).split(",", false):
 				start_colors.append(c)

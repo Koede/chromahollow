@@ -6,11 +6,14 @@ extends RefCounted
 
 const Light := preload("res://light.gd")   # the Golden Sanctum's beams, mirrors and sockets
 const Colors := preload("res://colors.gd")
+const Flame := preload("res://flame.gd")                      # the Amber Hearth: wicks and fires
+const HearthMachines := preload("res://hearth_machines.gd")  # ... and what the flame works: gates, heat grates, tinder
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
 	"blue": "res://blue.json", "parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
+	"orange": "res://orange.json",    # the Amber Hearth
 	"yellow": "res://yellow.json",    # the Golden Sanctum
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
 	"purple": "res://purple.json"}   # the Violet Hospice, opened only once red and blue are both taken
@@ -670,6 +673,8 @@ var halo: Dictionary = {}          # the Keeper's halo in flight: {x, vx, t, tur
 
 # the Golden Sanctum
 var light: Light = null            # its lamps, mirrors, sockets and beams; only in the yellow stage
+var flame: Flame = null            # the Amber Hearth's wicks and fires (orange only)
+var hearth: HearthMachines = null   # the gates, grates and tinder the flame works (orange only)
 var machines: Machines = null      # ... and the machinery its sockets wake
 var beams_hostile: Array = []      # beams foes fire this frame: {origin, dir, owner, left}; the foes that make them fill it
 var turned_beams: Array = []       # beams she has turned back: {origin, dir, left, hit}
@@ -709,6 +714,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_parkour(lv)
 	elif stage == "purple":
 		_setup_purple(lv)
+	elif stage == "orange":
+		_setup_orange(lv)
 	elif stage == "yellow" or stage == "yellow_room":
 		_setup_yellow(lv)
 	elif stage == "blue":
@@ -1207,6 +1214,64 @@ func _ring_bells() -> void:
 
 
 
+## The Amber Hearth: an empty road for now (no foes, no art of its own: it borrows Gray Hollow's
+## picture as a backdrop, as the parkour course does). Everything it will hold is built in slices
+## on top of this one (docs: the orange world design document, section 12). The way in needs red
+## and yellow (`route_open("orange")`); orange itself is the Hearthwarden's gift (`grant("orange")`),
+## worn through the shared color input (docs/colors.md): a mix, so offensive, and no parry.
+func _setup_orange(lv: Dictionary) -> void:
+	flame = Flame.new(lv.get("wicks", {}))
+	hearth = HearthMachines.new(lv.get("machines", []))
+	_sync_hearth(hearth.all_solids())
+	has_axe = true
+	has_red = true
+	grant("yellow")
+	sable = _add_foe("sable", 40.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 40.0, 0.0)
+	keeper.enter("gone")
+
+
+## The Amber Hearth's own rules, a frame at a time. (So far: the flame. Slices add the machines,
+## the foes and the boss here.)
+func _story_orange() -> void:
+	flame.step()
+	for e: Dictionary in flame.events:
+		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
+	var changed := hearth.step(func(id: String) -> bool: return flame.nodes.has(id) and flame.is_lit(id), _hearth_someone_in)
+	for e: Dictionary in hearth.events:
+		events.append(e)
+	_sync_hearth(changed)
+	var p := iris
+	if p.state != "dead" and p.safe <= 0 and not _dodging() and p.on_ground:
+		# the head of a front hurts what stands on the wick as it passes; a flaring grate hurts too
+		if flame.hot(Vector2(p.x, p.y - 2.0), 5.0):
+			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "flame")
+		elif hearth.scorches(p.x):
+			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "heat")
+
+
+## Stands or lowers the walls of the gates and tinder whose state changed.
+func _sync_hearth(changed: Array) -> void:
+	if changed.is_empty():
+		return
+	for i: int in changed:
+		var g: HearthMachines.Gate = hearth.gate_for(i)
+		blocks[i].open = (not g.wall_stands()) if g != null else hearth.tinder_gone(i)
+	_stand_blocks()
+
+
+## Whether Iris or a foe is in the way of a gate (solid `i`): it will not shut on them.
+func _hearth_someone_in(i: int) -> bool:
+	var r: Rect2 = (blocks[i].rect as Rect2).grow(6.0)
+	if r.has_point(Vector2(iris.x, iris.y - 10.0)):
+		return true
+	for f: Foe in foes:
+		if f.state != "dead" and f.state != "gone" and r.has_point(Vector2(f.x, f.y - 10.0)):
+			return true
+	return false
+
+
 func _setup_red(lv: Dictionary) -> void:
 	has_axe = true
 	exit_x = lv.exit
@@ -1429,6 +1494,15 @@ func skip_to(beat: String) -> void:
 	for f: Foe in foes:
 		f.y = _rest_y(f) if f.state != "dead" else f.y
 		f.vy = 0.0
+	if stage == "orange":
+		# the head of each station, at its lantern: steps, kilns, market, table, hearth (the boss hall)
+		var n := ["steps", "kilns", "market", "table", "hearth"].find(beat)
+		if n > 0:
+			var at: Array = [0, 1, 3, 5, 7]
+			lit = int(at[n])
+			iris.x = float(lanterns[lit]) + 14.0
+			iris.y = stand_y(iris.x)
+		return
 	if stage == "yellow" or stage == "yellow_room":
 		# Each beat of the tower is a lantern (the level's `beats` says which); a level without beats puts
 		# her at the lantern of that number, or at its last. Every tier below the beat is lit: its mark burns
@@ -4636,6 +4710,9 @@ func _to_lantern() -> void:
 ## Back to the last lantern she lit, whole again, with nothing lost: the parries she has counted
 ## toward her next mend are kept too.
 func _respawn() -> void:
+	if flame != null:
+		flame.reset()  # a room that is not solved is as it was; what is latched stays lit
+		_sync_hearth(hearth.reset())
 	# the wave she fell in comes again from its start; those of it still standing are gone
 	for f: Foe in wave_live:
 		f.enter("gone")
@@ -5663,6 +5740,8 @@ func step(input: Dictionary = {}) -> void:
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
 	elif stage == "purple":
 		pass  # slice 0: nothing to tell yet; later slices put the flow and the rooms' solved checks here
+	elif stage == "orange":
+		_story_orange()
 	elif stage == "yellow" or stage == "yellow_room":
 		_story_yellow()
 	elif stage == "blue":
