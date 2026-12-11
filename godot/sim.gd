@@ -233,6 +233,28 @@ const FOES := {
 		"thrust_windup": 40, "thrust": 6, "thrust_recover": 36, "thrust_reach": 108.0,
 		"sweep_windup": 46, "sweep": 16, "sweep_recover": 40, "sweep_reach": 118.0, "again": 26,
 		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true, "high_thrust": true},
+	# --- the climb's garrison (the Red Kingdom's ridge). A level foe takes one of these with "spec". ---
+	# a hound: the war beast as the climb's packs run it. Shorter rake, faster and longer charge,
+	# less rest, a little less health. The toss and its cue are the beast's own.
+	"hound": {"speed": 0.6, "hp": 10, "damage": 1, "sight": 240.0, "rest": 26, "tall": 46.0, "girth": 30.0,
+		"tell": 34, "charge_speed": 5.4, "charge_dist": 280.0, "front": 42.0, "skid": 30, "under": 34.0,
+		"toss_range": 58.0, "toss_tell": 22, "toss": 7, "toss_recover": 26, "toss_reach": 62.0,
+		"stagger": 72, "hit_stun": 18, "die": 70, "corpse": true},
+	# a repeater: the bolt thrower, wound faster, and it looses two bolts `volley_gap` frames apart
+	"repeater": {"hp": 6, "damage": 1, "sight": 250.0, "rest": 64, "tall": 30.0, "girth": 22.0,
+		"wind": 38, "loose": 5, "settle": 26, "bolt_speed": 6.0, "reflect_damage": 3,
+		"stagger": 40, "die": 40, "corpse": true, "volley": 2, "volley_gap": 20},
+	# a pike: two thrusts, 28 frames apart if the first is not parried (cue 21 + lands 2 = CUE). It
+	# creeps in while it winds up. The thrust is high: a slide passes under it. Parried, it reels
+	# only `owed` frames before the second thrust's wind-up, so the second lands 31 after the first.
+	"pike": {"speed": 1.1, "windup": 30, "active": 5, "recovery": 24, "stagger": 60, "owed": 6, "reach": 54.0,
+		"range": 46.0, "rest": 24, "hp": 7, "damage": 1, "sight": 200.0, "hit_stun": 0, "tall": 46.0, "die": 40,
+		"cue": 21, "lands": 2, "again": 23, "string": true, "creep": 0.6, "high_thrust": true, "corpse": true},
+	# a bulwark: a shield-bearer. Blades glance off its front unless it reels from a parry; from
+	# behind, or from above (a plunge, an air cut, the chop), they bite. Its bash throws her back.
+	"bulwark": {"speed": 0.9, "windup": 36, "active": 6, "recovery": 30, "stagger": 60, "reach": 40.0,
+		"range": 30.0, "rest": 24, "hp": 14, "damage": 1, "sight": 200.0, "hit_stun": 0, "tall": 44.0, "die": 40,
+		"cue": 21, "lands": 2, "push": 6.0, "shield": true, "corpse": true},
 }
 
 static var _levels: Dictionary = {}
@@ -536,7 +558,12 @@ func _setup_red(lv: Dictionary) -> void:
 	has_axe = true
 	exit_x = lv.exit
 	for d: Dictionary in lv.foes:
-		var f := _add_foe(d.kind, d.x, 300.0 if d.kind == "beast" else 0.0)
+		var roam := 300.0 if d.kind == "beast" else (120.0 if d.kind == "pike" or d.kind == "bulwark" else 0.0)
+		var f := _add_foe(d.kind, d.x, roam)
+		if d.has("spec"):
+			# the same kind, run harder: its rules are the kind's, its numbers are the spec's
+			f.spec = FOES[String(d.spec)]
+			f.hp = int(f.spec.hp)
 		f.facing = int(d.get("facing", -1))
 		f.wakes = String(d.get("wakes", ""))
 		if d.kind == "bearer":
@@ -2163,6 +2190,11 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		return true
 	if f.kind == "keeper":
 		return f.state != "stagger"
+	if f.spec.get("shield", false):
+		# the shield is on its front: from behind, or from above, or while it reels, the blade bites
+		var behind := (iris.x - f.x) * f.facing < 0.0
+		var above := iris.y < f.y - 30.0 or iris.state == "plunge" or iris.state == "chop_fall"
+		return f.state != "stagger" and not behind and not above
 	if f.kind == "bearer":
 		return f.state != "stagger" and f.state != "plant" and f.state != "thrust_recover" and f.state != "sweep_recover"
 	return false
@@ -2369,10 +2401,15 @@ func _think_melee(f: Foe) -> void:
 				f.hit_done = false
 				f.tolled = false
 				f.echo = false
-				# worn down, the keeper swings twice
-				f.second = f.kind == "keeper" and f.hp * 2 <= int(s.hp)
+				# worn down, the keeper swings twice; a pike always thrusts twice
+				f.second = (f.kind == "keeper" and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
 		"windup":
 			_toll(f, int(s.windup))
+			if s.has("creep") and absf(dx) > float(s.range) * 0.5:
+				# it walks in on her as it winds up
+				var cx := clampf(f.x + f.facing * float(s.creep), f.lo, f.hi)
+				f.moving = absf(cx - f.x) > 0.01
+				f.x = cx
 			if f.t >= s.windup:
 				f.enter("strike")
 				f.hit_done = false
@@ -2384,7 +2421,7 @@ func _think_melee(f: Foe) -> void:
 				f.echo = true
 		"strike":
 			if not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach):
-				_resolve_strike(f)
+				_resolve_strike(f, false, float(s.get("push", 3.4)))
 			if f.state == "strike" and f.t >= s.active:
 				if f.second:
 					f.second = false
@@ -2469,6 +2506,9 @@ func _think_beast(f: Foe) -> void:
 			# could be cut down from above at no risk. So it does not rake or toss; if she is
 			# near it turns and trots off, and it comes back when she comes down.
 			var above: bool = floor_at(p.x, p.y) < f.y - 8.0
+			# Over ground more than 8 px below its own (the tier under it, on the climb): its horns
+			# would only find the step's edge, so it keeps its charge until she comes up to it.
+			var under: bool = floor_at(p.x, p.y) > f.y + 8.0 and floor_at(p.x, p.y) != INF
 			if above and absf(dx) < 110.0:
 				f.facing = -f.facing
 				var off := clampf(f.x + f.facing * s.speed * 3.0, f.lo, f.hi)
@@ -2478,7 +2518,7 @@ func _think_beast(f: Foe) -> void:
 				var nx := clampf(f.x + f.facing * s.speed, f.lo, f.hi)
 				f.moving = absf(nx - f.x) > 0.01
 				f.x = nx
-			elif not above and f.t > s.rest and absf(p.y - f.y) < 34.0:
+			elif not above and not under and f.t > s.rest and absf(p.y - f.y) < 34.0:
 				f.hit_done = false
 				if absf(dx) < s.toss_range:
 					f.enter("toss_tell")
@@ -2497,8 +2537,9 @@ func _think_beast(f: Foe) -> void:
 				f.facing = -f.facing
 				f.t = int(s.tell) - 20
 				events.append({"type": "rake", "pos": Vector2(f.x + f.facing * 20.0, f.y)})
-			elif f.t >= s.tell and dx * f.facing < 10.0 and absf(p.y - f.y) < 34.0:
-				# she is under its head, too close for the charge to catch her: it tosses instead
+			elif f.t >= s.tell and dx * f.facing < float(s.get("under", 10.0)) and absf(p.y - f.y) < 34.0:
+				# she is under its head, too close for the charge to catch her: it tosses instead (a
+				# hound's short rake lets her walk further in while it rakes: it looks further in)
 				f.enter("toss_tell")
 				f.hit_done = false
 				events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 58.0, f.y - 42.0)})
@@ -2574,15 +2615,16 @@ func _think_thrower(f: Foe) -> void:
 		"wind":
 			if f.t >= s.wind:
 				f.enter("loose")
-				var b := Bolt.new()
-				b.x = f.x + f.facing * 28.0
-				b.y = f.y - 26.0
-				b.vx = f.facing * s.bolt_speed
-				b.from_x = b.x
-				bolts.append(b)
-				events.append({"type": "loose", "pos": Vector2(b.x, b.y)})
+				f.count = 1
+				_loose_bolt(f)
 		"loose":
-			if f.t >= s.loose:
+			# a repeater looses again `volley_gap` frames after the first
+			var volley := int(s.get("volley", 1))
+			var gap := int(s.get("volley_gap", 0))
+			if f.count < volley and f.t >= gap * f.count:
+				f.count += 1
+				_loose_bolt(f)
+			if f.t >= s.loose and f.count >= volley:
 				f.enter("settle")
 		"settle":
 			if f.t >= s.settle:
@@ -2590,6 +2632,16 @@ func _think_thrower(f: Foe) -> void:
 		"stagger":
 			if f.t >= s.stagger:
 				f.enter("idle")
+
+
+func _loose_bolt(f: Foe) -> void:
+	var b := Bolt.new()
+	b.x = f.x + f.facing * 28.0
+	b.y = f.y - 26.0
+	b.vx = f.facing * float(f.spec.bolt_speed)
+	b.from_x = b.x
+	bolts.append(b)
+	events.append({"type": "loose", "pos": Vector2(b.x, b.y)})
 
 
 func _bolts_fly() -> void:
@@ -2792,7 +2844,7 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 	var p := iris
 	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "sob":
 		return
-	if not cloth and f.spec.get("high_thrust", false) and f.state == "thrust" and height(p) < 20.0:
+	if not cloth and f.spec.get("high_thrust", false) and (f.state == "thrust" or f.state == "strike") and height(p) < 20.0:
 		# the pole goes over her as she slides; if she stands up while it is still out, it catches her
 		if not f.ducked:
 			f.ducked = true
