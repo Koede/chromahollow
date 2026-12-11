@@ -6,7 +6,8 @@ extends CanvasLayer
 ## It reuses the keyboard rather than adding a way in beside it: each control presses and releases
 ## the very key it stands for (Input.parse_input_event), so the game and its rules read it exactly
 ## as they read a keyboard, and nothing in the rules or the tests knows touch exists. The view is
-## 320x180, so everything here is laid out in those units.
+## 320x180 art frame; the buttons are laid out in those units and the ones on the right and bottom
+## edges are moved out by however much the view is bigger (384x216), so they sit at the edges.
 ##
 ## It stays hidden until it is needed: on a touch device (a phone's browser, or any screen that
 ## reports touch) it shows, and on a desktop it shows on the first finger that touches the screen.
@@ -42,6 +43,7 @@ var stick_now := Vector2.ZERO
 var finger := {}                  # touch index -> id of the button it holds
 var held := {}                    # key -> true while pressed by this node
 var paint: Control
+var off := Vector2.ZERO           # how much bigger the view is than 320x180
 
 
 ## `force` shows it at once (tests, and a ?touch address on a desktop).
@@ -51,6 +53,7 @@ func _init(force := false) -> void:
 
 
 func _ready() -> void:
+	off = (get_viewport().get_visible_rect().size - Vector2(320, 180)).max(Vector2.ZERO)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	paint = Control.new()
 	paint.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -154,12 +157,18 @@ func _aim_keys() -> void:
 	_set_key(KEY_S, v.y > STICK_DEAD_V)
 
 
+## where a button is drawn and pressed: right-edge ones move right, bottom-edge ones move down
+func _center(id: String) -> Vector2:
+	var c: Vector2 = BUTTONS[id][0]
+	return c + Vector2(off.x if c.x > 160.0 else 0.0, off.y if c.y > 90.0 else 0.0)
+
+
 func _button_at(pos: Vector2) -> String:
 	var best := ""
 	var best_d := INF
 	for id: String in BUTTONS:
 		var b: Array = BUTTONS[id]
-		var d := pos.distance_to(b[0])
+		var d := pos.distance_to(_center(id))
 		if d <= float(b[1]) + 5.0 and d < best_d:   # a thumb is wider than the picture
 			best = id
 			best_d = d
@@ -200,13 +209,14 @@ func _paint() -> void:
 		var b: Array = BUTTONS[id]
 		var on := finger.values().has(id)
 		var c: Color = b[3]
-		paint.draw_circle(b[0], b[1], Color(c.r, c.g, c.b, 0.55 if on else 0.22))
-		paint.draw_arc(b[0], b[1], 0.0, TAU, 24, Color(c.r, c.g, c.b, 0.8), 1.0)
+		var ctr := _center(id)
+		paint.draw_circle(ctr, b[1], Color(c.r, c.g, c.b, 0.55 if on else 0.22))
+		paint.draw_arc(ctr, b[1], 0.0, TAU, 24, Color(c.r, c.g, c.b, 0.8), 1.0)
 		if LABELS.has(id):
-			paint.draw_string(font, b[0] + Vector2(-b[1], 3.0), LABELS[id], HORIZONTAL_ALIGNMENT_CENTER,
+			paint.draw_string(font, ctr + Vector2(-b[1], 3.0), LABELS[id], HORIZONTAL_ALIGNMENT_CENTER,
 				b[1] * 2.0, 8, Color(1, 1, 1, 0.8))
 	# the stick: its ring where the thumb landed (or a faint one where it will), and the knob
-	var base := stick_origin if stick_touch >= 0 else Vector2(44, 138)
+	var base := stick_origin if stick_touch >= 0 else Vector2(44, 138 + off.y)
 	paint.draw_arc(base, STICK_RADIUS, 0.0, TAU, 32, Color(1, 1, 1, 0.3 if stick_touch >= 0 else 0.15), 1.0)
 	var knob := base + stick_vector() * STICK_RADIUS
 	paint.draw_circle(knob, 9.0, Color(1, 1, 1, 0.4 if stick_touch >= 0 else 0.15))
