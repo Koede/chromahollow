@@ -2494,7 +2494,7 @@ func mash() -> void:
 	var broken := ""
 	var runs := 0
 	var starts := [["gray", "rooftops"], ["gray", "field"], ["gray", "yard"], ["gray", "ruins"], ["gray", "court"], ["gray", "spark"],
-		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"]]
+		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"], ["purple", ""]]
 	for start: Array in starts:
 		for n in 5:
 			seed(1000 + runs)

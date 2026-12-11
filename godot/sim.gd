@@ -6,7 +6,8 @@ extends RefCounted
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
-	"parkour": "res://parkour.json"}  # debug only: a movement gauntlet, never reached from play
+	"parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
+	"purple": "res://purple.json"}   # the Violet Hospice, opened only once red and blue are both taken
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -410,6 +411,7 @@ var heal_count := 0
 var has_axe := false
 var has_red := false
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
+var has_purple := false            # purple is worn only once granted (the Matron's fall; `--purple` grants it)
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
 var led := false                   # the game itself is walking her to where she kneels: nothing she presses counts
@@ -441,6 +443,9 @@ var absorb_t := -1                 # frames since the red began to leave the ban
 var seals: Array = []              # sealed ways: {id, x, block, open}
 var herd: Array = []               # the beast keeper, at the start and at the end: {x, y, state, t, shown, facing}
 var exit_x := 0.0
+
+# the Violet Hospice
+var rooms: Array = []              # the level's `rooms`: {id, x0, x1, solved_when, solved}; a solved room stays solved
 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
@@ -474,10 +479,16 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_home(lv)
 	elif stage == "parkour":
 		_setup_parkour(lv)
+	elif stage == "purple":
+		_setup_purple(lv)
 	else:
 		_setup_red(lv)
 	if carry.has("has_axe"):
 		has_axe = carry.has_axe
+	# the colors she has taken travel with her, in the same dictionary as the axe
+	for k: String in ["has_red", "has_blue", "has_purple"]:
+		if carry.has(k) and carry[k]:
+			set(k, true)
 
 
 func _setup_gray(lv: Dictionary) -> void:
@@ -530,6 +541,29 @@ func _setup_parkour(lv: Dictionary) -> void:
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
 	keeper.enter("gone")
+
+
+## The Violet Hospice. It opens only once red and blue are both taken, so she comes in wearing
+## neither as a gift: the two flags are set here because the way in demands them. Purple itself
+## (`has_purple`) is not hers until the Matron has fallen. Slice 0 is plumbing only: an empty
+## level, its rooms read from the level file, and no foes yet.
+func _setup_purple(lv: Dictionary) -> void:
+	has_axe = true
+	has_red = true
+	has_blue = true
+	stripes = 2
+	exit_x = float(lv.exit)
+	for r: Dictionary in lv.rooms:
+		rooms.append({"id": String(r.id), "x0": float(r.x0), "x1": float(r.x1),
+			"solved_when": String(r.solved_when), "solved": false})
+
+
+## The room she stands in, as its dictionary in `rooms`, or an empty one outside every room.
+func room_at(x: float) -> Dictionary:
+	for r: Dictionary in rooms:
+		if x >= float(r.x0) and x < float(r.x1):
+			return r
+	return {}
 
 
 func _setup_red(lv: Dictionary) -> void:
@@ -3622,5 +3656,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_home()
 	elif stage == "parkour":
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
+	elif stage == "purple":
+		pass  # slice 0: nothing to tell yet; later slices put the flow and the rooms' solved checks here
 	else:
 		_story_red()
