@@ -274,7 +274,7 @@ save("jump",whoosh(.1,400,1500,1),.3);
    past the end comes back in at the start). It is quiet in the dead halls and swells in the lit ones (main.gd turns it up and down). */
 {
   const len=14,a=buf(len);
-  for(let i=0;i<a.length;i++)a[i]=Math.sin(TAU*73.5*i/RATE)*.22+Math.sin(TAU*110.25*i/RATE)*.1;      // D, and its fifth: whole cycles in fourteen seconds
+  for(let i=0;i<a.length;i++)a[i]=Math.sin(TAU*(1029/len)*i/RATE)*.22+Math.sin(TAU*(1543/len)*i/RATE)*.1;      // a low D, and its fifth: both a whole number of cycles in fourteen seconds
   const notes=[[0,587],[1.9,880],[3.6,698],[6.1,784],[7.4,1175],[9.3,698],[10.8,880],[12.2,587]];    // D F G A C, high up, in no hurry
   for(const [at,hz] of notes){
     const ch=buf(3.4);

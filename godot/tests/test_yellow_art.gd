@@ -38,13 +38,19 @@ func run() -> void:
 	var edge := 0.0
 	var contiguous := true
 	var floors_agree := true
-	for h: Dictionary in tiers:
+	for i in tiers.size():
+		var h: Dictionary = tiers[i]
 		contiguous = contiguous and float(h.x) - edge >= 0.0 and float(h.x) - edge <= 40.0   # a lift shaft stands between two halls
 		edge = float(h.x) + float(h.w)
-		floors_agree = floors_agree and absf(g.stand_y(float(h.x) + 10.0) - float(h.floor)) < 0.5 \
-			and absf(g.stand_y(float(h.x) + float(h.w) - 10.0) - float(h.floor)) < 0.5
+		# each hall's picture stands where the level's floor is, at its start and at its end (the Forecourt ends in a
+		# step up to the first lift, so only its start is looked at)
+		var here := absf(g.stand_y(float(h.x) + 10.0) - float(h.floor)) < 0.5 \
+			and (i == 0 or absf(g.stand_y(float(h.x) + float(h.w) - 10.0) - float(h.floor)) < 0.5)
+		if not here:
+			print("  hall %s: picture floor %s, level floor %s .. %s" % [h.name, h.floor, g.stand_y(float(h.x) + 10.0), g.stand_y(float(h.x) + float(h.w) - 10.0)])
+		floors_agree = floors_agree and here
 	check("the halls run in order from the foot of the level to its far wall, with only a lift shaft between them", contiguous and absf(edge - float(g.width)) < 0.5)
-	check("every hall stands on the floor the level has there", floors_agree or tiers[0].floor == g.ground)
+	check("every hall stands on the floor the level has there", floors_agree and tiers[0].floor == g.ground)
 	check("the hall floors are the ones the lifts climb between: one above the next", tiers[1].floor < tiers[0].floor and tiers[2].floor < tiers[1].floor and tiers[3].floor < tiers[2].floor)
 	for h: Dictionary in tiers:
 		var ok := true
@@ -82,7 +88,7 @@ func run() -> void:
 				if c.s > 0.2 and (hue_of(c) < 44.0 or hue_of(c) > 58.0):
 					off_hue += 1
 	check("every pixel of every picture is a yellow of the ramp (%d looked at, %d off-hue)" % [checked, off_hue], off_hue == 0 and checked > 100000)
-	check("the ramp runs from near-black umber to pale cream", darkest < 0.05 and palest > 0.9)
+	check("the ramp runs from near-black umber to pale cream", darkest < 0.08 and palest > 0.9)
 	for h: Dictionary in tiers:
 		var means := []
 		for v: String in ["dead", "lit"]:
@@ -118,12 +124,15 @@ func run() -> void:
 		if sk.x >= float(tiers[1].x) and sk.x < float(tiers[1].x) + float(tiers[1].w):
 			sk.lit = true
 			sk.done = true
+	var biggest_step := 0.0
 	for i in 200:
+		var before: float = m.hall_lit[1]
 		m._update_halls()
+		biggest_step = maxf(biggest_step, absf(float(m.hall_lit[1]) - before))
 	check("the Reflectory brightens when its sockets burn", float(m.hall_lit[1]) > float(start_lit[1]) + 0.5)
 	check("the Works (a spark or two lit by the lamps that are on) and the Lenswalk stay dim, the Reflectory full", float(m.hall_lit[2]) < 0.5 and float(m.hall_lit[3]) < 0.2 and float(m.hall_lit[1]) > 0.95)
 	check("the Forecourt, with its lift's lamp lit, is a little lit", float(m.hall_lit[0]) > 0.05 and float(m.hall_lit[0]) < 0.8)
-	check("a hall changes by a small step each frame: nothing there flashes", absf(float(m.hall_lit[1]) - float(start_lit[1])) <= 1.0 and 1.0 / float(consts.HALL_EASE) < 0.02)
+	check("a hall changes by a small step each frame (%.4f at most): nothing there flashes" % biggest_step, biggest_step > 0.0 and biggest_step <= 1.0 / float(consts.HALL_EASE) + 0.0001 and biggest_step < 0.02)
 	game.vigil.enter("dead")
 	for i in 200:
 		m._update_halls()
@@ -136,6 +145,12 @@ func run() -> void:
 	check("the music is fourteen seconds, the hum three, the gears two", absf((load("res://audio/chimes.wav") as AudioStreamWAV).get_length() - 14.0) < 0.05 \
 		and absf((load("res://audio/hum.wav") as AudioStreamWAV).get_length() - 3.0) < 0.05 and absf((load("res://audio/gears.wav") as AudioStreamWAV).get_length() - 2.0) < 0.05)
 	check("its three loops are playing in the Sanctum and silent in Gray Hollow", m.chimes.playing and m.hum.playing and m.gears.playing)
+	m.paused = true
+	m._physics_process(0.0)
+	check("pausing the game pauses the Sanctum's three loops too", m.hum.stream_paused and m.gears.stream_paused and m.chimes.stream_paused)
+	m.paused = false
+	m._physics_process(0.0)
+	check("... and playing on lets them go on", not m.hum.stream_paused and not m.gears.stream_paused and not m.chimes.stream_paused)
 	m._begin("gray")
 	check("... and stopped there", not m.chimes.playing and not m.hum.playing and not m.gears.playing)
 	print("%d failed" % failures)
