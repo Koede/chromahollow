@@ -708,6 +708,40 @@ func red_tests() -> void:
 		else:
 			check("a white parry only deflects", g.parries == 1 and beast.hp == hp1 and beast.bleed == 0)
 
+	# blue: locked until granted; a blue parry freezes the attacker in place, then it thaws
+	pair = facing("beast", 150.0)
+	g = pair[0]
+	g.step({"blue": true})
+	check("blue stays locked until it is granted", g.iris.stance == "" and saw(g, "locked"))
+	for stance: String in ["blue", ""]:
+		pair = facing("beast", 150.0)
+		g = pair[0]
+		beast = pair[1]
+		g.has_blue = true
+		g.step({"blue": stance == "blue"})
+		check("the blue key puts blue on", g.iris.stance == stance)
+		beast.facing = -1
+		beast.enter("charge")
+		var met3 := false
+		for i in 60:
+			var ahead2 := (g.iris.x - beast.x) * beast.facing
+			var now2: bool = ahead2 < float(beast.spec.front) + 8.0 + 5.0 * float(beast.spec.charge_speed)
+			g.step({"parry": now2 and not met3})
+			met3 = met3 or now2
+		if stance == "blue":
+			check("a blue parry freezes the attacker", g.parries == 1 and beast.frozen > 0)
+			var x0 := beast.x
+			var state0 := beast.state
+			run(g, 40)
+			check("a frozen attacker neither moves nor changes what it is doing", beast.x == x0 and beast.state == state0)
+			var thawed := false
+			for i in Sim.FREEZE_TICKS:
+				g.step({})
+				thawed = thawed or saw(g, "thaw")
+			check("it thaws after %d frames" % Sim.FREEZE_TICKS, beast.frozen == 0 and thawed)
+		else:
+			check("a white parry freezes nothing", g.parries == 1 and beast.frozen == 0)
+
 	# the wrong color: the shield holds, she is thrown back, and nothing mends
 	pair = facing("bearer", 80.0)
 	g = pair[0]
