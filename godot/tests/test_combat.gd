@@ -1,0 +1,183 @@
+extends SceneTree
+## The wearing guard, the late dodge, armor and (later) the rhythm and the weakness.
+## Run: godot --headless --path godot -s tests/test_combat.gd
+
+const Sim := preload("res://sim.gd")
+
+var failures := 0
+
+
+func check(name: String, ok: bool) -> void:
+	print(("PASS  " if ok else "FAIL  ") + name)
+	if not ok:
+		failures += 1
+
+
+func run(g: Sim, frames: int, input: Dictionary = {}) -> void:
+	for i in frames:
+		g.step(input)
+
+
+func saw(g: Sim, kind: String) -> bool:
+	for e: Dictionary in g.events:
+		if e.type == kind:
+			return true
+	return false
+
+
+# Run `frames` steps and say whether an event of this kind came up in any of them.
+func saw_within(g: Sim, kind: String, frames: int, input: Dictionary = {}) -> bool:
+	var seen := false
+	for i in frames:
+		g.step(input)
+		seen = seen or saw(g, kind)
+	return seen
+
+
+func blow_in(f: Sim.Foe, steps: int) -> void:
+	var lands := int(f.spec.get("lands", 0))
+	f.hit_done = false
+	if steps <= lands - 1:
+		f.enter("strike")
+		f.t = lands - 1 - steps
+	else:
+		f.enter("windup")
+		f.t = int(f.spec.windup) - 1 + lands - steps
+		f.tolled = true
+
+
+# Training has begun; Sable's blow lands after `steps` more steps. Iris is in range and facing them.
+func yard(steps: int) -> Sim:
+	var g := Sim.new()
+	g.training = "on"
+	g.iris.x = 1710.0
+	g.sable.x = 1750.0
+	blow_in(g.sable, steps)
+	return g
+
+
+# A guard is up (key held) and Sable is about to swing; returns how many blows it took to break.
+func blows_to_break() -> Array:
+	var g := yard(1)
+	g.sable.enter("recover")
+	g.step({"parry": true, "parry_held": true})
+	run(g, int(Sim.PARRY.active) + 2, {"parry_held": true})
+	var blows := 0
+	var broke := false
+	for i in 8:
+		if g.iris.state != "guard":
+			break
+		blow_in(g.sable, 1)
+		for k in 14:
+			g.step({"parry_held": true})
+			if saw(g, "guard_block"):
+				blows += 1
+			if saw(g, "guard_break"):
+				broke = true
+				blows += 1
+		if broke:
+			break
+	return [broke, blows, g]
+
+
+func guard_tests() -> void:
+	var r := blows_to_break()
+	check("a held guard wears down: ordinary blows eventually break it", r[0])
+	check("... after exactly three blows at the default weight", r[1] == 3)
+	var g: Sim = r[2]
+	check("a broken guard staggers her open (shove, no safe frames, nothing hurt yet)",
+		g.iris.state == "shove" and g.iris.broken and g.iris.safe == 0 and g.taken == 0)
+	check("... and refills the bar to half", absf(g.iris.guard_bar - Sim.GUARD_BAR.max * Sim.GUARD_BAR.after) < 0.5)
+	run(g, int(Sim.SHOVE_FRAMES) + 2)
+	check("... the stagger outlasts an ordinary shove", g.iris.state == "shove")
+	run(g, int(Sim.GUARD_BAR.stagger))
+	check("... then she is free again", g.iris.state == "free")
+
+	# open in the stagger: the next blow hurts
+	g = yard(1)
+	g.sable.enter("recover")
+	g.iris.guard_bar = 5.0
+	g.step({"parry": true, "parry_held": true})
+	run(g, int(Sim.PARRY.active) + 2, {"parry_held": true})
+	blow_in(g.sable, 1)
+	run(g, 4, {"parry_held": true})
+	check("a blow into a broken guard cannot be blocked: stagger", g.iris.state == "shove" and g.iris.broken)
+	g.iris.safe = 0
+	blow_in(g.sable, 1)
+	run(g, 5)
+	check("(training: Sable's blow only knocks her down, but it lands where a guard no longer is)", g.iris.state == "hurt")
+
+	# a parry never drains the bar
+	g = yard(8)
+	g.step({"parry": true})
+	run(g, 12)
+	check("a clean parry costs nothing from the guard", g.parries == 1 and g.iris.guard_bar == Sim.GUARD_BAR.max)
+
+	# the bar mends only with the guard down, after a delay
+	g = Sim.new()
+	g.iris.x = 1520.0
+	g.iris.guard_bar = 30.0
+	run(g, int(Sim.GUARD_BAR.delay) - 2)
+	check("the bar waits before it mends", g.iris.guard_bar == 30.0)
+	run(g, 200)
+	check("... then mends while the guard is down", g.iris.guard_bar > 30.0 + 20.0 and g.iris.guard_bar <= Sim.GUARD_BAR.max)
+	g.iris.guard_bar = 30.0
+	g.iris.guard_idle = 100
+	g.step({"parry": true, "parry_held": true})
+	run(g, 60, {"parry_held": true})
+	check("... and does not mend while the guard is up", g.iris.state == "guard" and g.iris.guard_bar < 31.0)
+
+
+func late_dodge_tests() -> void:
+	# the blow lands on the first frames of the hop: a late dodge
+	var g := yard(3)
+	g.iris.guard_bar = 20.0
+	g.step({"dodge": true})
+	var got := saw_within(g, "late_dodge", 8)
+	check("a hop made at the last moment is a late dodge", got and g.taken == 0)
+	check("... it gives back part of the guard", g.iris.guard_bar >= 20.0 + Sim.GUARD_BAR.late_dodge - 0.1)
+	check("... and opens a sword window (J lunges, the axe has no answer)", g.iris.free > 0 and g.iris.free_sword)
+
+	# a hop that is early (the blow lands late in it) is only a dodge
+	g = yard(11)
+	g.iris.guard_bar = 20.0
+	g.step({"dodge": true})
+	got = saw_within(g, "late_dodge", 16)
+	check("an early hop dodges the blow but gives nothing back", not got and g.taken == 0 and g.iris.guard_bar < 21.0)
+
+
+func armor_tests() -> void:
+	var g := Sim.new()
+	g.iris.x = 1710.0
+	g.lit = 1
+	var f := g._add_foe("husk", 1740.0, 10.0)
+	f.armor = 2
+	f.awake = true
+	var hp0 := f.hp
+	g.iris.facing = 1
+	var seen_glance := false
+	for i in 40:
+		g.step({"light": i == 0})
+		seen_glance = seen_glance or saw(g, "glance")
+	check("the sword glances off armor and does it no harm", seen_glance and f.hp == hp0 and f.armor == 2)
+	g = Sim.new()
+	g.iris.x = 1710.0
+	g.lit = 1
+	g.has_axe = true
+	f = g._add_foe("husk", 1740.0, 10.0)
+	f.armor = 1
+	f.awake = true
+	g.iris.facing = 1
+	var broke := false
+	for i in 80:
+		g.step({"heavy": i == 0})
+		broke = broke or saw(g, "armor_break")
+	check("the axe breaks armor, and the foe reels", broke and f.armor == 0)
+
+
+func _init() -> void:
+	guard_tests()
+	late_dodge_tests()
+	armor_tests()
+	print("%d failed" % failures)
+	quit(1 if failures > 0 else 0)

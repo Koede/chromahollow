@@ -57,6 +57,17 @@ const PARRY := {"active": 14, "recovery": 14}
 # Held past the window the shield becomes a guard: ordinary (uncolored, not cloth) blows are blocked with
 # a small shove and no counter, she walks slowly, and it ends when the key is let go.
 const GUARD := {"speed": 0.7, "shove": 1.8, "safe": 10, "min": 4}
+# The guard wears down. Each blocked blow drains the bar by its weight (a foe's spec may set
+# "guard_cost"; the default is `cost`, so three ordinary blows empty it). Empty, the guard breaks and
+# she staggers for `stagger` frames with nothing in front of her; she comes out of it with half a bar.
+# The bar only mends while the guard is down, after `delay` quiet frames. A parry never drains it:
+# the parry stays the one free answer.
+const GUARD_BAR := {"max": 90.0, "cost": 30.0, "delay": 40, "regen": 0.35, "stagger": 52, "after": 0.5,
+	"late_dodge": 24.0}
+# A hop that is only just in time (the blow lands in its first LATE_DODGE frames) is a late dodge:
+# it gives back a slice of the guard bar and opens a short window in which J lunges at the attacker.
+const LATE_DODGE := 8
+const LATE_DODGE_WINDOW := 26
 # The hop: a short safe step back, or (beside a wall, or out of a cut) a longer one the way she holds.
 const DODGE := {"frames": 18, "speed": 4.4, "back_speed": 2.6, "safe_from": 2, "safe_to": 14, "cooldown": 12}
 # In red, the third cut of the chain is the slash: the line that took Sable, hers now.
@@ -278,6 +289,9 @@ class Iris extends Actor:
 	var held_down := false
 	var held_parry := false   # the shield key is still down (a parry held on becomes a guard)
 	var guard_push := 0.0     # the shove of a blocked blow, running out
+	var guard_bar := float(GUARD_BAR.max)   # what is left of the guard
+	var guard_idle := 0       # frames since the guard last took a blow or was up
+	var broken := false       # this shove is a broken guard: she stays down for GUARD_BAR.stagger
 	var aim := Vector2i.ZERO  # the pad's eight-way aim this frame, for the dash (zero: read the keys)
 	var wall := 0             # a wall she is pressed against: -1 on her left, 1 on her right
 	var cling := 0            # the wall she is holding on to
@@ -304,6 +318,8 @@ class Iris extends Actor:
 	var hang := 0             # frames left of being held in place by a landed air cut
 	var hung := false         # this air cut has held her already
 	var riposte_foe: Foe = null   # the foe the last clean parry turned (null for a bolt)
+	var late_frame := -1000   # the frame of the last late dodge: one blow gives it once
+	var free_sword := false   # the riposte window is a late dodge's: J lunges, the axe has no answer
 	var target: Foe = null    # what this lunge or crush is going for
 	var lunge_from := 0.0
 	var lunge_step := 0.0
@@ -318,6 +334,7 @@ class Iris extends Actor:
 	# that plants her: the shield, the hop, the answers to a parry, an attack on the ground, a blow.
 	func enter(next: String) -> void:
 		super.enter(next)
+		broken = false
 		match next:
 			"parry", "guard", "dodge", "riposte", "crush", "chop_land", "hurt", "shove", "dead", "pickup", "take":
 				momentum = 0.0
@@ -354,6 +371,7 @@ class Foe extends Actor:
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
+	var armor := 0            # axe blows it can take before its armor breaks (spec "armor")
 
 
 ## Sable's body while he runs the village with Iris: the same jumps, walls and floors as Iris's.
@@ -584,6 +602,7 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	f.kind = kind
 	f.spec = FOES[kind]
 	f.hp = f.spec.hp
+	f.armor = int(f.spec.get("armor", 0))
 	f.x = at
 	f.y = stand_y(at)
 	f.vy = 0.0
@@ -1251,10 +1270,11 @@ func _press_light() -> bool:
 func _press_heavy() -> void:
 	var p := iris
 	p.buf_heavy = 0
-	if p.free > 0 and p.on_ground:
+	var answer: bool = p.free > 0 and not p.free_sword
+	if answer and p.on_ground:
 		_start_crush()
 	elif not p.on_ground:
-		_start_chop(p.free > 0 or p.link > 0)
+		_start_chop(answer or p.link > 0)
 	else:
 		_start_heavy(p.link > 0)
 
@@ -1490,7 +1510,7 @@ func _advance() -> void:
 			if p.t >= HURT_FRAMES:
 				p.enter("free")
 		"shove":
-			if p.t >= SHOVE_FRAMES:
+			if p.t >= (int(GUARD_BAR.stagger) if p.broken else SHOVE_FRAMES):
 				p.enter("free")
 		"pickup":
 			# kneeling, the quiet moment with it, the sling and her composure are all this one state:
@@ -2155,6 +2175,19 @@ func _plunge_hits() -> void:
 ##  pole into the ground, or drawing back after a thrust or a sweep. So each needs what it teaches:
 ##  the keeper a parry, the bearer a parry of the pole or a way past the blow.
 func _turned_aside(f: Foe, heavy: bool) -> bool:
+	if f.armor > 0:
+		# armor and shields: the sword glances off, and only the axe breaks them
+		if not heavy:
+			return true
+		f.armor -= 1
+		f.flash = 10
+		if f.armor == 0:
+			events.append({"type": "armor_break", "foe": f.kind, "pos": Vector2(f.x, f.y - _foe_tall(f) * 0.6)})
+			if f.state != "dead" and f.state != "stagger":
+				f.enter("stagger")
+		else:
+			events.append({"type": "armor_crack", "foe": f.kind, "left": f.armor, "pos": Vector2(f.x, f.y - _foe_tall(f) * 0.6)})
+		return true
 	if f.kind == "sable" and not heavy and (f.state == "approach" or f.state == "idle" or f.state == "recover" or f.state == "guard"):
 		f.facing = 1 if iris.x >= f.x else -1
 		# guarding does not buy her time: Sable's next swing comes when it was going to
@@ -2678,6 +2711,7 @@ func _parried(f: Foe) -> void:
 	var p := iris
 	p.enter("free")
 	p.free = FREE_WINDOW
+	p.free_sword = false
 	p.riposte_foe = f
 	p.buf_parry = 0  # a second press made before the blow must not raise a second shield now
 	if not p.on_ground and not p.dash_ready:
@@ -2798,12 +2832,14 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			f.ducked = true
 			events.append({"type": "under", "pos": Vector2(p.x, p.y - 30.0), "by": "thrust"})
 		return
+	if _dodging() and p.state == "dodge" and p.t <= LATE_DODGE and frame - p.late_frame > LATE_DODGE_WINDOW:
+		_late_dodge(f)
 	if _dodging() or p.safe > 0:
 		return
 	var facing_it := (f.x - p.x) * p.facing >= -8.0  # and whatever she is standing in
 	f.hit_done = true
 	if not cloth and p.state == "guard" and facing_it and f.color == "":
-		_guard_blocks(f.facing, Vector2((p.x + f.x) / 2.0, p.y - 24.0))
+		_guard_blocks(f.facing, Vector2((p.x + f.x) / 2.0, p.y - 24.0), float(f.spec.get("guard_cost", -1.0)))
 		return
 	if not cloth and p.state == "parry" and p.t < PARRY.active and facing_it:
 		if p.stance != "" and f.color != "" and f.color != p.stance:
@@ -2839,12 +2875,37 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 	_hurt(maxi(0, int(f.spec.damage) - (1 if f.echo else 0)), f.facing * push, Vector2(p.x, p.y - 22.0), f.kind)
 
 
+## A hop made at the last moment: the blow lands in the first frames of it. It mends part of the
+## guard and, for a short while, J lunges at what swung.
+func _late_dodge(f: Foe) -> void:
+	var p := iris
+	p.late_frame = frame
+	p.guard_bar = minf(float(GUARD_BAR.max), p.guard_bar + float(GUARD_BAR.late_dodge))
+	p.free = LATE_DODGE_WINDOW
+	p.free_sword = true
+	p.riposte_foe = f
+	events.append({"type": "late_dodge", "foe": f.kind, "pos": Vector2(p.x, p.y - 24.0), "bar": p.guard_bar / float(GUARD_BAR.max)})
+
+
 ## The guard takes an ordinary blow: a small shove away from it, a moment of safety, no counter.
-func _guard_blocks(from_dir: int, at: Vector2) -> void:
+func _guard_blocks(from_dir: int, at: Vector2, cost := -1.0) -> void:
 	var p := iris
 	p.guard_push = from_dir * float(GUARD.shove)
 	p.safe = int(GUARD.safe)
-	events.append({"type": "guard_block", "pos": at})
+	p.guard_idle = 0
+	p.guard_bar -= float(GUARD_BAR.cost) if cost < 0.0 else cost
+	if p.guard_bar <= 0.0:
+		# worn through: the blow is turned, but she is thrown open and has nothing up for a while
+		p.guard_bar = float(GUARD_BAR.max) * float(GUARD_BAR.after)
+		events.append({"type": "guard_break", "pos": at})
+		_lose_hold()
+		p.enter("shove")
+		p.broken = true
+		p.vx = from_dir * 3.0
+		p.vy = -1.0
+		p.safe = 0
+		return
+	events.append({"type": "guard_block", "pos": at, "bar": p.guard_bar / float(GUARD_BAR.max)})
 
 
 ## A blow, or a block in the wrong color, ends whatever held her up and the answer to a parry.
@@ -3584,6 +3645,13 @@ func step(input: Dictionary = {}) -> void:
 		p.dodge_cooldown -= 1
 	if p.safe > 0:
 		p.safe -= 1
+	# the guard mends only while it is down, after a quiet moment
+	if p.state == "guard" or p.state == "parry":
+		p.guard_idle = 0
+	else:
+		p.guard_idle += 1
+		if p.guard_idle > int(GUARD_BAR.delay) and p.guard_bar < float(GUARD_BAR.max) and p.state != "shove":
+			p.guard_bar = minf(float(GUARD_BAR.max), p.guard_bar + float(GUARD_BAR.regen))
 	if p.free > 0:
 		p.free -= 1
 		if p.free == 0:
