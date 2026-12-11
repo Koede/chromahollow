@@ -1,0 +1,53 @@
+{
+ "note": "The Violet Hospice. Slice 0 is an empty level: flat ground, the four wings' spans as rooms, nothing in them yet.",
+ "name": "The Violet Hospice",
+ "width": 2400,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [],
+ "pits": [],
+ "lanterns": [
+  60
+ ],
+ "exit": 2340,
+ "foes": [],
+ "rooms": [
+  {
+   "id": "receiving",
+   "x0": 0,
+   "x1": 400,
+   "solved_when": "always"
+  },
+  {
+   "id": "rotunda",
+   "x0": 400,
+   "x1": 800,
+   "solved_when": "never"
+  },
+  {
+   "id": "fever",
+   "x0": 800,
+   "x1": 1200,
+   "solved_when": "never"
+  },
+  {
+   "id": "cold",
+   "x0": 1200,
+   "x1": 1600,
+   "solved_when": "never"
+  },
+  {
+   "id": "dispensary",
+   "x0": 1600,
+   "x1": 2000,
+   "solved_when": "never"
+  },
+  {
+   "id": "long_ward",
+   "x0": 2000,
+   "x1": 2400,
+   "solved_when": "never"
+  }
+ ]
+}
