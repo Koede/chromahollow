@@ -29,6 +29,7 @@ const GRAY_EYE := Color("b4b4b4")
 const RED_MOD := Color(1.0, 0.5, 0.46)    # what a gray picture is multiplied by in the Red Kingdom (the lantern, the hit effects)
 const PALE_RED := Color("ffd9d3")
 const INK_RED := Color("1c0306")
+const TouchScript := preload("res://touch.gd")
 const PRESS_KEYS := {
 	KEY_SPACE: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge", KEY_SEMICOLON: "dodge",
@@ -354,6 +355,7 @@ var over: Layer
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	add_child(TouchScript.new(OS.has_feature("web") and _url_has_touch()))
 	atlas = JSON.parse_string(FileAccess.get_file_as_string("res://art/atlas.json"))
 	bone = Color(String(atlas.colors.bone))
 	ink = Color(String(atlas.colors.ink))
@@ -539,6 +541,12 @@ func _notification(what: int) -> void:
 	# tabbed out: the game waits (not on the last card, where there is nothing to wait for)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game != null and not _last_card():
 		paused = true
+
+
+## `?touch` on the web address shows the touch controls on a desktop (to try them with a mouse-less
+## touch emulation).
+func _url_has_touch() -> bool:
+	return bool(JavaScriptBridge.eval("new URLSearchParams(location.search).has('touch')", true))
 
 
 func _unhandled_input(event: InputEvent) -> void:
