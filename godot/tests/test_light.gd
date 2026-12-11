@@ -307,25 +307,25 @@ func mirror_turn_tests() -> void:
 
 
 func stage_tests() -> void:
-	var g := Sim.new("yellow")
-	check("the yellow stage loads and a test can step it", g.light != null and g.stage == "yellow")
+	var g := Sim.new("yellow_room")
+	check("the yellow stage loads and a test can step it", g.light != null and g.stage == "yellow_room")
 	run(g, 60)
 	check("... with nobody in it to fight and nothing to tell", g.foes.size() == 2 and not g.done)
 	check("yellow is not hers until it is given", not g.has_yellow)
 	g.step({"yellow": true})
 	check("so wearing it is refused", g.iris.stance == "" and saw(g, "locked"))
-	g = Sim.new("yellow", {"has_yellow": true})
+	g = Sim.new("yellow_room", {"has_yellow": true})
 	check("a carried has_yellow is kept", g.has_yellow)
 	g.step({"yellow": true})
 	check("and then the yellow key puts yellow on", g.iris.stance == "yellow")
 	for beat: String in Sim.YELLOW_BEATS:
-		g = Sim.new("yellow")
+		g = Sim.new("yellow_room")
 		g.skip_to(beat)
 		run(g, 10)
 		check("skip_to(%s) starts in the middle and steps (has yellow: %s)" % [beat, g.has_yellow],
 			g.iris.on_ground and g.has_yellow == (beat == "afterlight"))
 	# the first beam of the debug room: a lamp, a transparent mirror, a floor socket
-	g = Sim.new("yellow")
+	g = Sim.new("yellow_room")
 	run(g, 5)
 	check("the debug room's lamp runs into its wall and lights nothing", not g.light.is_lit("s1"))
 	g.iris.x = 180.0
@@ -345,7 +345,7 @@ func stage_tests() -> void:
 	run(g, 40)
 	check("... and the socket opens the gate that was stopping the lamp's beam", float(g.machines.list[0].open) == 1.0)
 	# the axe turns it two: a vertical mirror, which sends the beam back
-	g = Sim.new("yellow")
+	g = Sim.new("yellow_room")
 	g.iris.x = 170.0      # the axe reaches farther than the sword, so she stands farther back
 	g.iris.y = 150.0
 	g.iris.facing = 1
@@ -354,8 +354,8 @@ func stage_tests() -> void:
 	run(g, 80)
 	check("an axe swing beside the mirror turns it two steps", int(g.light.mirrors.m1.step) == 2)
 	# the same inputs give the same state
-	var a := Sim.new("yellow")
-	var b := Sim.new("yellow")
+	var a := Sim.new("yellow_room")
+	var b := Sim.new("yellow_room")
 	var seq := [{"light": true}, {}, {}, {"heavy": true}, {"dir": 1}, {}, {"light": true}]
 	for i in 600:
 		var inp: Dictionary = seq[i % seq.size()]
@@ -370,7 +370,7 @@ func mash_tests() -> void:
 	var broken := ""
 	for n in 8:
 		seed(2000 + n)
-		var g := Sim.new("yellow", {"has_yellow": true})
+		var g := Sim.new("yellow_room", {"has_yellow": true})
 		g.iris.x = 150.0 + n * 20.0
 		var keys_down := {}
 		for i in 3000:

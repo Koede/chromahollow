@@ -70,7 +70,7 @@ const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is of
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
-	"yellow": ["THE GOLDEN SANCTUM", ""]}
+	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -1952,7 +1952,7 @@ func _layer_at(c: CanvasItem, d: Dictionary) -> void:
 func _paint_back(c: CanvasItem) -> void:
 	var sky: Dictionary = art.sky
 	c.draw_texture(_texture(sky.file),
-		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)))
+		Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - (0.0 if stage == "yellow" else roundf(eye_cam.y * 0.1))))
 	_paint_far_council(c, true)
 	_layer_at(c, art.far)
 	_paint_far_banner(c)
@@ -1972,7 +1972,10 @@ func _paint_back(c: CanvasItem) -> void:
 			var mx := fposmod(hx * 360.0 + tick * (0.05 + hy * 0.08) - eye_cam.x * 0.3, 340.0) - 10.0
 			var my := 24.0 + hy * 112.0 + sin(tick / 47.0 + i) * 4.0 - eye_cam.y * 0.3
 			c.draw_rect(Rect2(roundf(mx), roundf(my), 1, 1), Color(bone, 0.25 + 0.3 * hx))
-	c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
+	if stage == "yellow":
+		_paint_tower(c)
+	else:
+		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
 	if stage == "home":
 		_paint_home(c)
 	# the ways that are shut, or have been cut open
@@ -2011,6 +2014,25 @@ func _paint_back(c: CanvasItem) -> void:
 			if g >= 2 and g < 7:
 				c.draw_rect(Rect2(gx - 2, gy, 5, 1), Color.WHITE)
 				c.draw_rect(Rect2(gx, gy - 2, 1, 5), Color.WHITE)
+
+
+## The Golden Sanctum's floors, walls and the ground under them, as plain blocks until its own pictures are
+## baked (slice 9). A gate is a machine and is drawn with them.
+func _paint_tower(c: CanvasItem) -> void:
+	var fill := Color(0.09, 0.08, 0.07)
+	var edge := Color(bone, 0.75)
+	var gy: float = game.ground
+	c.draw_rect(Rect2(_screen(0.0, gy), Vector2(game.width, 400.0)), fill)
+	c.draw_rect(Rect2(_screen(0.0, gy), Vector2(game.width, 1.0)), edge)
+	for i in game.solids.size():
+		if game.smooth[i]:
+			continue
+		var r: Rect2 = game.solids[i]
+		var at := _screen(r.position.x, r.position.y)
+		c.draw_rect(Rect2(at, r.size), fill)
+		c.draw_rect(Rect2(at, Vector2(r.size.x, 1.0)), edge)
+		c.draw_rect(Rect2(at, Vector2(1.0, r.size.y)), Color(edge, 0.4))
+		c.draw_rect(Rect2(at + Vector2(r.size.x - 1.0, 0.0), Vector2(1.0, r.size.y)), Color(edge, 0.4))
 
 
 ## The red accents of the walk home: the overlay baked from the level's own geometry (roofs, doors,

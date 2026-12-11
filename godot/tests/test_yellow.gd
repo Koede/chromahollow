@@ -29,7 +29,7 @@ func saw(g: Sim, kind: String) -> bool:
 ## The yellow debug room with yellow hers and worn, standing at `x` on the floor facing east. The room's
 ## lamp, mirror, socket and gate are as the debug room has them.
 func game(x := 150.0, worn := "yellow") -> Sim:
-	var g := Sim.new("yellow", {"has_yellow": true})
+	var g := Sim.new("yellow_room", {"has_yellow": true})
 	g.grant("red")
 	g.select_color(worn)
 	g.iris.x = x
@@ -61,7 +61,7 @@ func shine_tests() -> void:
 	var g := game(150.0, "")
 	g.step({"shine": true})
 	check("in gray the shine key does nothing", not g.iris.shining and shine_beam(g) == null)
-	g = Sim.new("yellow")
+	g = Sim.new("yellow_room")
 	g.iris.stance = "yellow"
 	g.step({"shine": true})
 	check("and without yellow in her hands, wearing it by hand does nothing either", not g.iris.shining)
@@ -78,7 +78,7 @@ func shine_tests() -> void:
 		and g.shield_pos().x > g.iris.x and g.shield_pos().y < g.iris.y - 10.0)
 	check("... it runs east, as she faces, and passes the mirror laid along it",
 		b.points.size() >= 2 and b.points[1].x > 250.0 and absf(b.points[1].y - b.points[0].y) < 0.01)
-	var cut := Sim.new("yellow", {"has_yellow": true})
+	var cut := Sim.new("yellow_room", {"has_yellow": true})
 	check("the shine key is in the sim's own input, not the color picker's", not cut.iris.shining)
 
 	# held to the end: 180 frames, then 60 dark
@@ -428,7 +428,7 @@ func mash_tests() -> void:
 	var broken := ""
 	for n in 8:
 		seed(7100 + n)
-		var g := Sim.new("yellow", {"has_yellow": true})
+		var g := Sim.new("yellow_room", {"has_yellow": true})
 		g.iris.x = 120.0 + n * 25.0
 		g._add_foe("husk", 400.0 + n * 10.0, 80.0)
 		var keys := {}
@@ -457,8 +457,8 @@ func mash_tests() -> void:
 		if broken != "":
 			break
 	check("8 runs of mashed keys with the shine and stray beams: nothing breaks (%s)" % broken, broken == "")
-	var a := Sim.new("yellow", {"has_yellow": true})
-	var b := Sim.new("yellow", {"has_yellow": true})
+	var a := Sim.new("yellow_room", {"has_yellow": true})
+	var b := Sim.new("yellow_room", {"has_yellow": true})
 	var seq := [{"yellow": true}, {"shine": true}, {"shine": true, "right": true}, {}, {"parry": true}, {"shine": true, "up": true}]
 	for i in 900:
 		a.step(seq[i % seq.size()])

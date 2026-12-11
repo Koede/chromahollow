@@ -14,6 +14,8 @@ var slid := false        # it has slid on this stretch: not again until it has s
 var dashed := false      # it has dashed on this jump over a pit
 var wear := "red"        # the color it puts on as soon as it owns it ("" keeps gray); it must be a primary to parry
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
+var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
+var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
 
 
 func decide(g: Sim) -> Dictionary:
@@ -63,7 +65,8 @@ func decide(g: Sim) -> Dictionary:
 
 	var foe := _nearest(g, 1e9, true)
 	if foe == null:
-		_travel(g, out)
+		if not _plan(g, out):
+			_travel(g, out)
 	elif foe.kind == "beast":
 		_fight_beast(g, foe, out)
 	elif foe.kind == "bearer":
@@ -350,6 +353,7 @@ func _fight_cog(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 	var dist := absf(foe.x - p.x)
 	var toward := 1 if foe.x >= p.x else -1
 	var eta := _eta(foe)
+	var standing := false
 	if eta < 999.0 and dist < float(foe.spec.reach) + 10.0:
 		_answer(g, foe, eta, out)
 	elif foe.state == "stagger":
@@ -358,6 +362,15 @@ func _fight_cog(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 		_go(g, toward, out)
 	elif p.state == "free" and p.facing != toward:
 		out["right" if toward > 0 else "left"] = true
+	else:
+		# where its steam cannot reach: wait for it. One that is held back by the end of its ground
+		# never comes, so after a while she goes in to where it will strike.
+		standing = true
+		waited += 1
+		if waited > 40 and dist > float(foe.spec.range) - 8.0:
+			_go(g, toward, out)
+	if not standing:
+		waited = 0
 
 
 ## A lens-eye that has flared and whose line runs through her: a line that is mostly level is met with
@@ -434,6 +447,86 @@ func _fight_bearer(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 				out["right" if toward > 0 else "left"] = true
 
 
+## The Golden Sanctum's puzzles, by the level's `plan`. An entry runs while she is between its `at` and its
+## `past`: its actions in order, the first one not yet done. A cut walks to its spot, faces the mirror and
+## swings (once the last turn is over) until the mirror is going to the step asked; a wait stands where she is
+## until the socket burns. Returns whether it took the frame (so she does not walk on).
+func _plan(g: Sim, out: Dictionary) -> bool:
+	if g.light == null:
+		return false
+	var p := g.iris
+	for e: Dictionary in g.level(g.stage).get("plan", []):
+		if p.x < float(e.at) or p.x > float(e.past):
+			continue
+		for a: Dictionary in e.do:
+			if a.has("wait"):
+				if g.light.is_lit(String(a.wait)):
+					continue
+				return true
+			var m: Dictionary = g.light.mirrors[String(a.cut)]
+			if int(m.pending) == int(a.to):
+				continue
+			_cut(g, m, a, out)
+			return true
+	return false
+
+
+func _cut(g: Sim, m: Dictionary, a: Dictionary, out: Dictionary) -> void:
+	var p := g.iris
+	var dx := float(a.at) - p.x
+	# a spot is within 8 px, but turning round to the mirror moves her a little: once there, 14 will do
+	if absf(dx) > (14.0 if spot == String(a.cut) else 8.0):
+		spot = ""
+		_go(g, 1 if dx > 0.0 else -1, out)
+		return
+	spot = String(a.cut)
+	if p.state != "free":
+		return
+	var face := int(a.face)
+	if p.facing != face:
+		out["right" if face > 0 else "left"] = true
+	elif int(m.turning) == 0 and int(m.cool) == 0:
+		out["light"] = true
+
+
+## Whether a lift she is about to step onto is not at her feet and resting: she waits at the edge
+## (a cycling lift is met, not caught).
+func _lift_not_ready(g: Sim, dir: int) -> bool:
+	if g.machines == null:
+		return false
+	var p := g.iris
+	for m: Dictionary in g.machines.list:
+		if String(m.kind) != "lift" or absf(p.y - float(m.y0)) > 4.0:
+			continue
+		var edge := float(m.x) if dir > 0 else float(m.x) + float(m.w)
+		var d := (edge - p.x) * dir
+		if d < -2.0 or d > 40.0:
+			continue
+		var ready: bool = bool(m.on) and absf(float(m.y) - float(m.y0)) < 0.5 and int(m.rest) >= 50
+		if not ready:
+			return true
+	return false
+
+
+## A piston ahead (within 50 px, and she is at its height): she goes only while it is safely far from its
+## strike, and not at all once it is warning.
+func _piston_not_safe(g: Sim, dir: int) -> bool:
+	if g.machines == null:
+		return false
+	var p := g.iris
+	for m: Dictionary in g.machines.list:
+		if String(m.kind) != "piston" or int(m.phase) < 0 or absf(p.y - (float(m.y) + float(m.h))) > 4.0:
+			continue
+		var head_lo := float(m.x) if int(m.dir) > 0 else float(m.x) - float(m.reach)
+		var d := head_lo - p.x if dir > 0 else p.x - (head_lo + float(m.reach))
+		if d < 0.0 or d > 50.0:
+			continue          # in it already (keep going) or still far off
+		var phase := int(m.phase)
+		if phase < 12 or phase > 76:
+			return true
+	return false
+
+
 func _travel(g: Sim, out: Dictionary) -> void:
 	var p := g.iris
 	var target := g.width
@@ -448,6 +541,8 @@ func _travel(g: Sim, out: Dictionary) -> void:
 		target = g.seat_x()  # up the bell tower, to sit beside Sable
 	elif g.stage == "home":
 		target = g.home_x  # the red cloth, now tied on the tower; she stops a little short of it
+	elif g.stage == "yellow" or g.stage == "yellow_room":
+		target = g.exit_x + 4.0
 	elif g.stage == "red":
 		target = g.exit_x + 4.0
 		if g.bearer.state == "dead" and not g.has_red:
@@ -473,6 +568,8 @@ func _travel(g: Sim, out: Dictionary) -> void:
 				else:
 					out["light"] = true
 			return
+	if _lift_not_ready(g, dir) or _piston_not_safe(g, dir):
+		return
 	_go(g, dir, out)
 	# a slide on a clear run: once a stretch, at speed, with nothing near to fight and nothing ahead
 	if not slid and p.state == "free" and p.on_ground and p.facing == dir and p.momentum >= 0.5 \

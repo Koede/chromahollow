@@ -29,7 +29,7 @@ func saw(g: Sim, kind: String) -> bool:
 
 ## The yellow debug room with yellow hers and worn, standing at x=150 facing east, the room's lamp off.
 func room(wear := "yellow") -> Sim:
-	var g := Sim.new("yellow", {"has_yellow": true})
+	var g := Sim.new("yellow_room", {"has_yellow": true})
 	g.grant("red")
 	g.select_color(wear)
 	g.light.lamps[0].on = false
@@ -153,7 +153,7 @@ func acolyte_tests() -> void:
 
 func cog_tests() -> void:
 	# asleep: it never wakes by her walking past, and its plates glance blows
-	var g := Sim.new("yellow", {"has_yellow": true})
+	var g := Sim.new("yellow_room", {"has_yellow": true})
 	g.select_color("yellow")
 	g.light.lamps[0].on = false
 	var c := g.add_yellow_foe({"kind": "cog", "x": 220, "socket": "s1"})
@@ -171,7 +171,7 @@ func cog_tests() -> void:
 	run(g, 3)
 	check("it wakes the moment its socket is lit", c.awake and c.state == "approach" or c.awake)
 	# awake: front plates glance, a parry opens it, its back is open
-	g = Sim.new("yellow", {"has_yellow": true})
+	g = Sim.new("yellow_room", {"has_yellow": true})
 	g.select_color("yellow")
 	g.light.lamps[0].on = false
 	c = g.add_yellow_foe({"kind": "cog", "x": 180})
@@ -439,7 +439,7 @@ func mash_tests() -> void:
 	var broken := ""
 	for n in 6:
 		seed(900 + n)
-		var g := Sim.new("yellow", {"has_yellow": true})
+		var g := Sim.new("yellow_room", {"has_yellow": true})
 		g.select_color("yellow")
 		g.add_yellow_foe({"kind": "acolyte", "x": 220 + n * 10})
 		g.add_yellow_foe({"kind": "moth", "x": 330, "y": 110})
