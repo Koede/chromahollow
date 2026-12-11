@@ -2339,7 +2339,7 @@ func _kill(f: Foe) -> void:
 		front_on = false
 		locked = Vector2(-1, -1)
 		events.append({"type": "bearer_down", "pos": Vector2(f.x, f.y)})
-	elif f.kind == "beast" and f.wakes == "red":
+	elif f.kind == "beast" and f.wakes == "red" and f.spec == FOES.beast:
 		# the last of them, and the one who raised it is watching
 		events.append({"type": "herd_last", "pos": Vector2(float(herd[-1].x), float(herd[-1].y) - 60.0)})
 
@@ -3789,10 +3789,12 @@ func _story_red() -> void:
 
 ## Every beast that woke with the red is dead (there is one). Until then the way out stays shut.
 func last_beast_down() -> bool:
+	# the last of them is the one at the foot, by the way out (the Drop's hound wakes with the red too)
+	var last: Foe = null
 	for f: Foe in foes:
-		if f.kind == "beast" and f.wakes == "red" and f.state != "dead":
-			return false
-	return true
+		if f.kind == "beast" and f.wakes == "red" and (last == null or f.home > last.home):
+			last = f
+	return last == null or last.state == "dead"
 
 
 ## The walk home has one beat: she walks left to the cloth and stops beside it. Nothing else.
