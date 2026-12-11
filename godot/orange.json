@@ -1,0 +1,19 @@
+{
+  "note": "The Amber Hearth, orange world. For now an empty road: lanterns at the head of every station (design doc section 3). Borrows Gray Hollow's picture as a backdrop until the stage has its own bake.",
+  "width": 5160,
+  "ground": 150,
+  "top": -350,
+  "solids": [],
+  "platforms": [],
+  "pits": [],
+  "lanterns": [
+    0,
+    800,
+    1750,
+    2000,
+    2600,
+    3000,
+    3800,
+    4200
+  ]
+}

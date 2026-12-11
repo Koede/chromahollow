@@ -809,6 +809,8 @@ func _travel(g: Sim, out: Dictionary) -> void:
 		target = g.seat_x()  # up the bell tower, to sit beside Sable
 	elif g.stage == "home":
 		target = g.home_x  # the red cloth, now tied on the tower; she stops a little short of it
+	elif g.stage == "purple":
+		target = g.exit_x  # slice 0: walk the empty Hospice to its far door
 	elif g.stage == "yellow" or g.stage == "yellow_room":
 		target = g.exit_x + 4.0
 	elif g.stage == "red":
