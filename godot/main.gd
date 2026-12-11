@@ -87,6 +87,7 @@ const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is of
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
+	"purple_room": ["THE VIOLET HOSPICE", ""],
 	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
 	"blue": ["THE DROWNED CATHEDRAL", ""],
 	"purple": ["THE VIOLET HOSPICE", ""]}
@@ -1352,6 +1353,21 @@ func _react() -> void:
 				_play("glance", 1.5, -6.0)
 			"ice_crack":
 				_play("creak", 1.6, -4.0)
+			# ---- the Violet Hospice (placeholders until its own sounds are made)
+			"sluice_open":
+				_play("thud", 1.0, -2.0)
+			"valve":
+				_play("tick", 1.2)
+			"flow":
+				_play("tick", 0.5, -8.0)
+			"gate_open":
+				_play("swell", 1.1, -2.0)
+			"dam":
+				_play("tick", 1.5)
+			"thaw":
+				_play("land", 1.2, -8.0)
+			"room_reset":
+				_play("creak", 0.8, -8.0)
 			"ice_melt":
 				_play("land", 1.4, -8.0)
 			"boat_stall":
@@ -2231,6 +2247,60 @@ func _paint_blue_stage(c: CanvasItem) -> void:
 				c.draw_line(Vector2(cx, o.y), Vector2(cx + 3, o.y + 4), Color(0.1, 0.2, 0.4, a), 1.0)
 
 
+## The Hospice's veins, drawn plainly until the art is baked: a pipe for each (dim where nothing runs, bright
+## where the flow has got to), a stitched seam for a sluice, a knot for a valve, a bar across a throat that
+## holds a slab, a shut gate a wall.
+func _paint_veins(c: CanvasItem) -> void:
+	var vs = game.veins
+	for id: String in vs.veins:
+		var v: Dictionary = vs.veins[id]
+		var col := RED if v.color == "red" else BLUE
+		var pts: Array = v.pts
+		for i in range(1, pts.size()):
+			c.draw_line(_screen((pts[i - 1] as Vector2).x, (pts[i - 1] as Vector2).y), _screen((pts[i] as Vector2).x, (pts[i] as Vector2).y), Color(col, 0.25), 3.0)
+	for src: String in vs.flows:
+		var fl: Dictionary = vs.flows[src]
+		var done := 0.0
+		for id: String in fl.route:
+			var v: Dictionary = vs.veins[id]
+			var col := RED if v.color == "red" else BLUE
+			var upto := minf(float(fl.front) - done, float(v.len))
+			if upto > 0.0:
+				var d := 0.0
+				while d < upto:
+					var a: Vector2 = vs.point_at(id, d)
+					var b: Vector2 = vs.point_at(id, minf(d + 4.0, upto))
+					c.draw_line(_screen(a.x, a.y), _screen(b.x, b.y), col, 2.0)
+					d += 4.0
+			done += float(v.len)
+	for s: Dictionary in vs.sluices:
+		var o := _screen(float(s.x), float(s.y))
+		if s.open:
+			c.draw_rect(Rect2(o.x - 4, o.y - 5, 8, 10), Color(RED, 0.25), false, 1.0)
+		else:
+			c.draw_rect(Rect2(o.x - 4, o.y - 5, 8, 10), Color(0.36, 0.08, 0.1))
+			for k in 3:
+				c.draw_rect(Rect2(o.x - 3, o.y - 4 + k * 4, 6, 1), RED)
+	for v: Dictionary in vs.valves:
+		var o := _screen(float(v.x), float(v.y))
+		c.draw_rect(Rect2(o.x - 3, o.y - 3, 6, 6), RED)
+		c.draw_rect(Rect2(o.x - 1, o.y - 1 + (-5 if v.branch == "a" else 5), 2, 2), Color.WHITE)
+	for t: Dictionary in vs.throats:
+		var o := _screen(float(t.x), float(t.y))
+		c.draw_rect(Rect2(o.x - 1, o.y - 8, 2, 8), Color(BLUE, 0.9 if t.plugged else 0.4))
+	for g: Dictionary in vs.gates:
+		if int(g.solid) >= 0 and not g.open:
+			var r: Rect2 = game.blocks[int(g.solid)].rect
+			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), Color(0.35, 0.2, 0.55, 0.85))
+	if game.ice.get("kind", "") == "vslab":
+		var w := float(Sim.ICE.w)
+		var o := _screen(float(game.ice.x) - w * 0.5, float(game.ice.y))
+		var left := int(Sim.ICE.life) - int(game.ice.t)
+		var a := 1.0 if left > int(Sim.ICE.crack) else 0.5 + 0.5 * float(left) / float(Sim.ICE.crack)
+		c.draw_rect(Rect2(o.x, o.y, w, 4), Color(0.75, 0.9, 1.0, 0.85 * a))
+		c.draw_rect(Rect2(o.x, o.y, w, 1), Color(1, 1, 1, a))
+
+
 ## The light that lies on her: red in the Red Kingdom, blue in the blue world.
 func _sheen() -> Color:
 	return Color(0.24, 0.55, 1.0) if stage == "blue" else Color(0.93, 0.27, 0.23)
@@ -2315,6 +2385,8 @@ func _paint_back(c: CanvasItem) -> void:
 		var base := game.stand_y(float(s.x))
 		var at := _screen(float(s.x) - 6.0, base - float(d.h)) if s.id == "gate" else _screen(float(s.x), base)
 		c.draw_texture(_texture(d.open if s.open else d.file), at)
+	if game.veins != null:
+		_paint_veins(c)
 	# lanterns she has lit
 	for i in game.lit + 1:
 		c.draw_texture(_texture(atlas.lantern.file),

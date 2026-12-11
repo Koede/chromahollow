@@ -237,3 +237,16 @@ Built from the purple design doc's build plan (section 12). Only the stage exist
 - `tests/test_purple.gd`: about 20 checks; `test_sim.gd`'s mash run now also starts in the Hospice.
 
 Guessed: that she gets `stripes = 2` and the axe on arrival; that `solved_when` is a string for now ("always" or "never"), to be replaced by real conditions in slices 1 and 2. The chord and stick slot already exist in PR 8, so slice 3 is only purple's rules. Blue's PR 3 also edits `STAGES` and `has_blue`, so whichever lands second needs a small rebase.
+
+## The purple world, slice 1: veins and ice (2026-12-11)
+
+Slice 1 of the purple build plan: the flow rules, in `godot/veins.gd` (owned by the sim in the Hospice, called once a frame, like `machines.gd`), with their own debug room.
+
+- Level keys read: `veins`, `sluices`, `valves`, `forks`, `channels`, `throats`, `gates`, `plans` (see the header of `veins.gd`). Basins, vessels and seams are slice 2.
+- A flow runs 2 px a frame along a vein until a closed sluice or a plugged throat stops it, then on down the branch a valve or fork picks. Where the route changes the flow beyond the change is gone and runs again down the new branch. A flow standing at a vein's end opens that vein's gate for good.
+- The red slash (third cut) opens a sluice and flips a valve within `SEAL_REACH` (64 px) ahead, 12 behind, 56 up or down; a valve flips once a swing and not again for 20 frames. A blue cut near a channel lays blue's own slab (240 frames, cracks at 210, one at a time): over a throat it plugs it (a dam), elsewhere it is a stepping stone. A fork takes the branch whose throat is not plugged.
+- A room she leaves unsolved resets (sluices shut, valves back, gates closed, flows empty, slab melted); so does falling back to a lantern. `solved_when` now means `always`, `never` or `gate:<id>`.
+- Debug room: `--stage=purple_room` (`purple_room.json`), a red room (sluice, valve, gate) and a blue room (fork, throat, gate). `tests/test_veins.gd` runs it: 44 checks, including a brute-force search that each room's plan is the shortest and a mash run.
+- The picture is placeholder lines and boxes (`_paint_veins` in `main.gd`), the sounds borrow existing ones.
+
+Guessed: that the slab ignores where she stands (a trough is at floor level); a sluice and valve reach 56 px up and down; that a flow placed behind a new blocker vanishes at once rather than draining; a throat takes a slab within 32 px of its centre. Not done and left to their slices: brittle ice (a red slash shattering a slab), a Gurney's charge shattering one, the cistern's second slab, basins and the mix.
