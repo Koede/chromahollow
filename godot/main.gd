@@ -18,6 +18,7 @@ const Bot := preload("res://bot.gd")
 const Scarf := preload("res://scarf.gd")
 const Colors := preload("res://colors.gd")
 const ColorInput := preload("res://color_input.gd")
+const ColorWheel := preload("res://color_wheel.gd")
 
 const VIEW := Vector2(320, 180)
 const RED := Color("ff4438")
@@ -259,6 +260,11 @@ var field: AudioStreamPlayer
 var wind_want := 1.0
 var pressed := {}
 var on_pad := false           # the last thing pressed or pushed was on a controller
+var wheel := ColorWheel.new()      # the held quick-select wheel (O, or the left trigger): time slows while it is open
+var wheel_cycle := 0               # Q / E presses waiting for the wheel to read them
+var wheel_fav := 0                 # a number key waiting for it: 1 to 4
+var wheel_assign := false          # ... pressed with Shift: store the aimed color there
+var wheel_tick := 0
 var color_in := ColorInput.new()   # the color keys and the right stick, turned into the color she should wear
 var color_down := {}               # primary id -> true while its key is down
 var color_tap := {}                # primary id -> true if its key went down since the last frame
@@ -570,6 +576,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif code == KEY_H and paused:
 			hollow = not hollow
 			game.set_hollow(hollow)
+		elif (code == KEY_Q or code == KEY_E) and not paused:
+			wheel_cycle = -1 if code == KEY_Q else 1
+		elif code >= KEY_1 and code <= KEY_4 and not paused:
+			wheel_fav = code - KEY_1 + 1
+			wheel_assign = event.shift_pressed
 		elif Colors.KEY_OF.has(code) and not paused:
 			color_down[Colors.KEY_OF[code]] = true
 			color_tap[Colors.KEY_OF[code]] = true
@@ -704,13 +715,26 @@ func _read_colors() -> void:
 	if paused:
 		down = []
 		stick = Vector2.ZERO
+	var held_wheel := Input.is_physical_key_pressed(KEY_O) and not paused
+	for id in Input.get_connected_joypads():
+		if Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.5 and not paused:
+			held_wheel = true
+			on_pad = true
+	var picked: Variant = wheel.step(held_wheel, stick, game.iris.stance, game.owns, wheel_cycle, wheel_fav, wheel_assign)
+	wheel_cycle = 0
+	wheel_fav = 0
+	wheel_assign = false
+	if wheel.open or picked != null:
+		stick = Vector2.ZERO  # the wheel has the stick: it must not flick colors as well
 	var ask: Variant = color_in.step(down, stick, game.iris.stance)
+	if picked != null:
+		ask = picked
 	if stick.length() > Colors.DEAD:
 		on_pad = true
 	if ask != null:
 		pressed["color"] = String(ask)
 		pressed.erase("gray")
-	if ask != null or color_in.active():
+	if ask != null or color_in.active() or wheel.open:
 		ring_t = 90
 	elif ring_t > 0:
 		ring_t -= 1
@@ -727,6 +751,12 @@ func _physics_process(_delta: float) -> void:
 	if paused:
 		_redraw()
 		return
+	if wheel.open:
+		# the wheel slows time: one game frame in WHEEL_SLOW, the picture still drawn every frame
+		wheel_tick += 1
+		if wheel_tick % ColorWheel.WHEEL_SLOW != 0:
+			_redraw()
+			return
 	_run_clocks()
 	if freeze > 0:
 		freeze -= 1  # presses stay buffered through hitstop
@@ -2938,7 +2968,40 @@ func _paint_hud(c: CanvasItem) -> void:
 ## asked for and while a color key or the stick is down. A mark is bright if she owns the color, dim
 ## if not; the one she wears has a frame, and the slot the stick points at is larger. (Placeholder
 ## look: a plain drawing the art can replace.)
+## The wheel, while it is held: a larger ring in the middle of the screen, the aimed slot lifted,
+## the four favorites listed on the left with the number that wears each.
+func _paint_wheel(c: CanvasItem) -> void:
+	var mid := Vector2(VIEW.x / 2.0, 78.0)
+	c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(ink, 0.35))
+	c.draw_rect(Rect2(mid - Vector2(40, 40), Vector2(80, 80)), Color(ink, 0.7))
+	var worn := Colors.slot_of(game.iris.stance)
+	for i in Colors.SLOTS:
+		var id := Colors.id_at(i)
+		var at := mid + Vector2.from_angle(deg_to_rad(i * Colors.SLOT_DEG - 90.0)) * 30.0
+		var size := 11.0 if i == wheel.hover else (7.0 if Colors.is_primary(id) else 5.0)
+		var col := Colors.rgb(id)
+		col = col if game.owns(id) else Color(col, 0.2)
+		var r := Rect2((at - Vector2(size, size) / 2.0).round(), Vector2(size, size))
+		c.draw_rect(r, col)
+		if i == worn:
+			c.draw_rect(r.grow(1.0), bone, false)
+	if wheel.hover >= 0:
+		var name: String = String(Colors.row(Colors.id_at(wheel.hover)).get("name", ""))
+		_words_at(c, name if game.owns(Colors.id_at(wheel.hover)) else name + "  LOCKED", int(mid.x), int(mid.y) - 3, bone, 1, 1.0)
+	var y := 60
+	for n in ColorWheel.FAVORITES:
+		var id := String(wheel.favorites[n])
+		var col := Colors.rgb(id) if id != "" else Color(bone, 0.3)
+		c.draw_rect(Rect2(10, y, 7, 7), col if (id == "" or game.owns(id)) else Color(col, 0.25))
+		_words_at(c, str(n + 1), 24, y, bone, 1, 0.8)
+		y += 11
+	_words(c, "Q E OR STICK  AIM     1-4  FAVORITE     SHIFT 1-4  STORE", 150, bone, 1, 0.7)
+
+
 func _paint_ring(c: CanvasItem) -> void:
+	if wheel.open:
+		_paint_wheel(c)
+		return
 	if ring_t <= 0 or game.owned.is_empty():
 		return
 	var mid := Vector2(VIEW.x - 24.0, 26.0)

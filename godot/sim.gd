@@ -78,6 +78,9 @@ const GUARD_BAR := {"max": 90.0, "cost": 30.0, "delay": 40, "regen": 0.35, "stag
 # So the plain cue always means: it lands CUE frames from now. What changes is what comes before it,
 # and that is read, not timed finer. The order is fixed (single, delay, double, feint, ...) so a
 # pattern can be learned.
+# Dropping out of a mixed color back to gray or a primary takes MIXED_EXIT frames before the shield
+# will rise; going into a mixed color is instant. (Mixed to mixed is instant too.)
+const MIXED_EXIT := 12
 const DELAY_EXTRA := 16
 const DOUBLE_GAP := 30
 const RHYTHM_ORDER := ["single", "delay", "double", "feint"]
@@ -336,6 +339,7 @@ class Iris extends Actor:
 	var hang := 0             # frames left of being held in place by a landed air cut
 	var hung := false         # this air cut has held her already
 	var riposte_foe: Foe = null   # the foe the last clean parry turned (null for a bolt)
+	var exit_lock := 0        # frames before the shield will rise after dropping out of a mixed color
 	var late_frame := -1000   # the frame of the last late dodge: one blow gives it once
 	var free_sword := false   # the riposte window is a late dodge's: J lunges, the axe has no answer
 	var target: Foe = null    # what this lunge or crush is going for
@@ -1064,8 +1068,20 @@ func _swap_stance(color: String) -> void:
 	if color != "" and not owns(color):
 		events.append({"type": "locked", "color": color})
 		return
-	iris.stance = "" if iris.stance == color else color
-	events.append({"type": "stance", "color": iris.stance})
+	_wear("" if iris.stance == color else color)
+
+
+## Put on a color. Dropping out of a mixed one to gray or a primary takes MIXED_EXIT frames before
+## the shield rises; every other change is instant.
+func _wear(color: String) -> void:
+	var p := iris
+	if Colors.is_mixed(p.stance) and Colors.can_parry(color):
+		p.exit_lock = MIXED_EXIT
+		events.append({"type": "mixed_exit", "from": p.stance, "frames": MIXED_EXIT})
+	elif not Colors.can_parry(color):
+		p.exit_lock = 0
+	p.stance = color
+	events.append({"type": "stance", "color": p.stance})
 
 
 ## Wear exactly this color ("" is gray): no toggle, so the stick's flick and the key chords can ask
@@ -1076,8 +1092,7 @@ func select_color(color: String) -> void:
 	if color != "" and not owns(color):
 		events.append({"type": "locked", "color": color})
 		return
-	iris.stance = color
-	events.append({"type": "stance", "color": iris.stance})
+	_wear(color)
 
 
 ## Does she own this color (a boss gave it to her)?
@@ -1278,7 +1293,7 @@ func _act_free(dir: int) -> void:
 		# only gray and the primaries raise a shield: a mixed color has none
 		p.buf_parry = 0
 		events.append({"type": "no_parry", "color": p.stance})
-	elif p.buf_parry > 0:
+	elif p.buf_parry > 0 and p.exit_lock == 0:
 		p.buf_parry = 0
 		p.cling = 0
 		p.enter("parry")
@@ -1381,7 +1396,7 @@ func _act_cut(dir: int) -> void:
 	if p.buf_parry > 0 and not Colors.can_parry(p.stance):
 		p.buf_parry = 0
 		events.append({"type": "no_parry", "color": p.stance})
-	if p.buf_parry > 0:
+	if p.buf_parry > 0 and p.exit_lock == 0:
 		# the shield can cut a sword's recovery short, as the hop can
 		if p.landed_hit:
 			p.link = LINK_WINDOW
@@ -3781,6 +3796,8 @@ func step(input: Dictionary = {}) -> void:
 	var from_x := p.x
 	if p.dodge_cooldown > 0:
 		p.dodge_cooldown -= 1
+	if p.exit_lock > 0:
+		p.exit_lock -= 1
 	if p.safe > 0:
 		p.safe -= 1
 	# the guard mends only while it is down, after a quiet moment

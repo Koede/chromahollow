@@ -3,6 +3,8 @@ extends SceneTree
 ## Run: godot --headless --path godot -s tests/test_combat.gd
 
 const Sim := preload("res://sim.gd")
+const Colors := preload("res://colors.gd")
+const Wheel := preload("res://color_wheel.gd")
 
 var failures := 0
 
@@ -281,7 +283,88 @@ func rhythm_tests() -> void:
 		d.tags == ["feint", "plain"] and d.feint and d.lands.size() == 1 and d.lands[0] - d.cues[1] == Sim.CUE)
 
 
+func exit_tests() -> void:
+	var g := Sim.new()
+	g.iris.x = 1520.0
+	g.lit = 1
+	for c in ["red", "yellow", "blue", "orange", "green"]:
+		g.grant(c)
+	g.step({"color": "orange"})
+	check("entering a mixed color is instant", g.iris.stance == "orange" and g.iris.exit_lock == 0)
+	g.step({"color": "green"})
+	check("... and so is mixed to mixed", g.iris.stance == "green" and g.iris.exit_lock == 0)
+	g.step({"color": "red"})
+	check("dropping back to a primary starts the exit", g.iris.stance == "red" and g.iris.exit_lock == Sim.MIXED_EXIT - 0)
+	g.step({"parry": true})
+	check("... the shield will not rise during it", g.iris.state != "parry")
+	run(g, Sim.MIXED_EXIT)
+	g.step({"parry": true})
+	check("... and rises once it is over (%d frames)" % Sim.MIXED_EXIT, g.iris.state == "parry")
+	g = Sim.new()
+	g.iris.x = 1520.0
+	g.lit = 1
+	g.grant("red")
+	g.grant("yellow")
+	g.grant("orange")
+	g.step({"color": "orange"})
+	g.step({"gray": true})
+	check("gray out of a mixed color is slow too", g.iris.stance == "" and g.iris.exit_lock > 0)
+	g = Sim.new()
+	g.iris.x = 1520.0
+	g.lit = 1
+	g.grant("red")
+	g.step({"color": "red"})
+	g.step({"parry": true})
+	check("from gray or a primary the shield is as quick as ever", g.iris.state == "parry")
+
+
+func wheel_tests() -> void:
+	var owned := {"red": true, "blue": true, "yellow": true, "orange": true}
+	var owns := func(id: String) -> bool: return owned.get(id, false)
+	var w := Wheel.new()
+	var out: Variant = w.step(true, Vector2.ZERO, "", owns)
+	check("holding the key opens the wheel and changes nothing", w.open and out == null)
+	out = w.step(true, Vector2(0.9, 0.0), "", owns)  # stick right = 90 degrees = slot 3 = amber? slot 3 is amber
+	check("the stick aims at a slot", w.hover == 3)
+	out = w.step(true, Vector2(0.0, -0.9), "", owns)
+	check("... straight up is red (slot 0)", w.hover == 0)
+	out = w.step(false, Vector2.ZERO, "", owns)
+	check("letting go wears the aimed color", out == "red" and not w.open)
+	w = Wheel.new()
+	w.step(true, Vector2(0.9, 0.0), "", owns)
+	out = w.step(false, Vector2.ZERO, "", owns)
+	check("a slot she does not own is not worn", out == null)
+	w = Wheel.new()
+	w.step(true, Vector2.ZERO, "", owns)
+	out = w.step(false, Vector2.ZERO, "", owns)
+	check("a tap with nothing aimed cancels", out == null)
+	# without a stick: cycle through what she owns from what she wears
+	w = Wheel.new()
+	w.step(true, Vector2.ZERO, "red", owns)
+	w.step(true, Vector2.ZERO, "red", owns, 1)
+	check("cycling steps to the next owned color (red then orange)", w.hover == Colors.slot_of("orange"))
+	w.step(true, Vector2.ZERO, "red", owns, 1)
+	check("... then yellow", w.hover == Colors.slot_of("yellow"))
+	w.step(true, Vector2.ZERO, "red", owns, -1)
+	w.step(true, Vector2.ZERO, "red", owns, -1)
+	w.step(true, Vector2.ZERO, "red", owns, -1)
+	check("... and back round the other way (blue)", w.hover == Colors.slot_of("blue"))
+	# favorites
+	w = Wheel.new()
+	w.step(true, Vector2.ZERO, "", owns)
+	out = w.step(true, Vector2.ZERO, "", owns, 0, 2)
+	check("a favorite number wears the color stored in it at once", out == "blue")
+	w.step(true, Vector2(0.0, -0.9), "blue", owns)
+	w.step(true, Vector2(0.0, -0.9), "blue", owns, 0, 4, true)
+	check("assigning stores the aimed color", w.favorites[3] == "red")
+	w.step(true, Vector2(0.9, 0.0), "blue", owns, 0, 3, true)
+	check("(an unowned slot cannot be stored)", w.favorites[2] == "yellow")
+	check("time slows by a fixed factor while it is held", Wheel.WHEEL_SLOW >= 3)
+
+
 func _init() -> void:
+	exit_tests()
+	wheel_tests()
 	rhythm_tests()
 	weak_tests()
 	hollow_tests()
