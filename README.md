@@ -41,6 +41,8 @@ Every blow that can be parried is cued the same way: a glint on the weapon (or t
 
 The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, backdrops, ground, beasts, engines and every figure but one in a ramp of reds from near-black blood to pale rose. Iris alone stays gray, under a red sheen from the environment's light (a view shader on the figures, switch `SHEEN_ON` in `main.gd`). The banner bearer is fully red, the brightest and most saturated red there is, as the thief of it. Warnings are a pale core with a dark rim, so none is a red on red. Red accents (war banners, red hints on the beasts) grow along the way.
 
+**The climb (in progress, 2026-12-11).** The kingdom is being rebuilt as a climb: past the siege line the ridge rises tier by tier, 2,350 px in all, to the Keep's roof, where the banner bearer waits; the plan is the Claude Doc "Red Kingdom: the Climb". `godot/red.json` is written by `docs/studio/tools/gen-red-climb.js` (edit that, then run `node docs/studio/tools/gen-red-climb.js`). The stage is too tall to bake as one picture, so for now its sky and ground are placeholder shapes drawn by `main.gd` (`"tall": true` in the level file); the far banner, the old blood and the foreground are off until there is baked art for the climb.
+
 1. The beast keeper, and the first war beast: it rakes the ground with its head on her, then charges. Parry the horns, leap it, or let it run into a wall. Close up its horns glint and it tosses its head.
 2. The trenches: a second beast, and a kennel sealed shut. A beast will not charge the wall under someone standing above it.
 3. The siege line: two bolt throwers. A parried bolt flies back into the engine.

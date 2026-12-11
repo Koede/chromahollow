@@ -1,0 +1,65 @@
+// Writes godot/red.json: the Red Kingdom as a climb. node gen-red-climb.js
+// The first 2,520 px are the built opening and siege line (road, trench, kennel, two beasts, the tall
+// palisade, the pit, the two engines, the watch tower). After that the ridge rises tier by tier to the Keep's roof, 2,350 px above the road, and the boss arena sits on top.
+// The sim is a heightfield (one floor for each x), so the climb is a rising staircase to the right
+// and not a stack of switchbacks. Tier steps stay under what a double jump and a vault clear (about
+// 114 px), and the first three (62, 90, 104) are the palisade tiers that teach the climb.
+const fs = require("fs"), path = require("path");
+const root = path.join(__dirname, "../../..");
+const G = 150, ROAD = 124, RISE = 2350;
+const solids = [[470, 118, 12, "palisade"], [980, 112, 30, "cart"], [1010, 124, 170, "plateau"],
+  [1300, 124, 120, "plateau"], [1640, 124, 120, "plateau"], [1956, 62, 16, "palisade"], [2300, 20, 60, "tower"],
+  [2360, 124, 160, "plateau"]];
+const foes = [{ kind: "beast", x: 820 }, { kind: "beast", x: 1540 }, { kind: "thrower", x: 1906, facing: -1 },
+  { kind: "thrower", x: 2240, facing: -1 }];
+const lanterns = [40, 540, 1330, 1790, 2070, 2440];
+const steps = [62, 90, 104, 80, 92, 86, 98, 84, 100, 88, 94, 82, 96, 90, 86, 100, 92, 84, 98, 88, 94, 90, 86, 96, 92];
+const widths = [250, 230, 270, 240, 260, 250, 230, 270, 250, 240, 260, 230, 270, 250, 240, 260, 250, 230, 270, 240, 260, 250, 230, 270, 250];
+let x = 2520, top = ROAD, risen = 0;
+const tiers = [];
+for (let i = 0; i < steps.length; i++) {
+  top -= steps[i]; risen += steps[i];
+  tiers.push({ x, w: widths[i], top, n: i });
+  x += widths[i];
+}
+// the antechamber tier, then the arena tier: the last step makes the total rise exact
+const rest = RISE - risen;
+const keepTop = top - rest;
+const ante = tiers[tiers.length - 1];
+// the roof: arena 390 wide, the gate 410 in, the last beast and the exit beyond
+const A = x + 50;                      // arena start
+const roof = { x: A - 50, w: 1010, top: keepTop };
+solids.push(...tiers.map(t => [t.x, t.top, t.w, "plateau"]));
+solids.push([roof.x, roof.top, roof.w, "plateau"]);
+const gateAt = A + 410;
+solids.push([gateAt, roof.top - 200, 20, "gate"]);
+const gateIdx = solids.length - 1;
+// who stands where: a pack on most tiers (hounds on every third, engines on the next, both together
+// on the last of each three), none on the first so she gets her feet
+tiers.forEach((t, i) => {
+  if (i === 0) return;
+  const m = i % 3;
+  if (m === 1) foes.push({ kind: "beast", x: t.x + Math.round(t.w * 0.55) });
+  else if (m === 2) foes.push({ kind: "thrower", x: t.x + t.w - 30, facing: -1 });
+  else { foes.push({ kind: "beast", x: t.x + Math.round(t.w * 0.4) }); foes.push({ kind: "thrower", x: t.x + t.w - 30, facing: -1 }); }
+});
+foes.push({ kind: "bearer", x: A + 260 });
+foes.push({ kind: "beast", x: A + 760, wakes: "red" });
+// a lantern every second tier, on its left edge; one on the antechamber and one past the gate
+tiers.forEach((t, i) => { if (i % 2 === 1 && i < tiers.length - 1) lanterns.push(t.x + 34); });
+lanterns.push(ante.x + 40);            // the last before the boss
+const front = lanterns.length - 1;
+lanterns.push(gateAt + 60);            // after
+const after = lanterns.length - 1;
+const exit = roof.x + roof.w - 40;
+const out = {
+  note: "The Red Kingdom as a climb: a road, then a rising ridge of tiers to the Keep's roof. Written by docs/studio/tools/gen-red-climb.js; edit that, not this. Same conventions as level.json. Raised ground (kind plateau) makes the tiers.",
+  name: "THE RED KINGDOM", tall: true, width: roof.x + roof.w, ground: G, top: keepTop - 190, light: -1,
+  solids, platforms: [], pits: [[2120, 2170]], lanterns, foes,
+  herder: [330, exit - 30],
+  seals: [{ id: "kennel", x: 1300, solid: -1 }, { id: "gate", x: gateAt, solid: gateIdx }],
+  arena: [A, A + 390], exit,
+  beats: { trench: 2, siege: 3, tower: 5, front, after },
+};
+fs.writeFileSync(path.join(root, "godot/red.json"), JSON.stringify(out, null, 1).replace(/\n\s+(?=[\d\[\]\{"-])/g, " "));
+console.log("tiers", tiers.length, "rise", RISE, "keepTop", keepTop, "width", out.width, "lanterns", lanterns.length, "foes", foes.length, "arena", out.arena, "exit", exit);

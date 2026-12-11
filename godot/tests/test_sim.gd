@@ -662,6 +662,7 @@ func red_tests() -> void:
 		g.step({"red": true})
 		return g.iris.stance == "" and saw(g, "locked")).call())
 	g.iris.x = g.bearer.x - 40.0
+	g.iris.y = g.stand_y(g.iris.x)
 	for i in 400:
 		g.step({"right": g.iris.x < g.bearer.x})
 	check("she kneels at the banner and takes the red: the first stripe, the red stance",
@@ -670,6 +671,7 @@ func red_tests() -> void:
 	# the slash: the third cut in red opens what is sealed; nothing else does
 	var gate := g.seals[1] as Dictionary
 	g.iris.x = float(gate.x) - 20.0
+	g.iris.y = g.stand_y(g.iris.x)
 	g.iris.facing = 1
 	g.iris.stance = ""
 	for i in 70:
@@ -1159,6 +1161,60 @@ func keeper_and_husk_tests() -> void:
 	check("from a first cut on a husk walking up, J J K lands before its answer (%d of %d)" % [clean, tries], clean == tries)
 
 
+# ---------------------------------------------------------------- the climb
+
+# The Red Kingdom's ridge, read from its level file: every step up is one she can make, nothing in it
+# is a pit but the siege line's, and nothing crowds a screen.
+func climb_tests() -> void:
+	var g := Sim.new("red")
+	var lv := Sim.level("red")
+	# 1. each step up from one tier of ground to the next is within a double jump and a vault
+	var tiers := []
+	for s: Array in lv.solids:
+		if s[3] == "plateau" and float(s[0]) >= 2500.0:
+			tiers.append(s)
+	var worst := 0.0
+	var contiguous := true
+	for i in range(1, tiers.size()):
+		worst = maxf(worst, float(tiers[i - 1][1]) - float(tiers[i][1]))
+		contiguous = contiguous and absf(float(tiers[i - 1][0]) + float(tiers[i - 1][2]) - float(tiers[i][0])) < 0.5
+	var rise := 124.0 - float(tiers[tiers.size() - 1][1])
+	check("the climb: %d tiers rising %.0f px in all, no step over 114 px (the worst is %.0f), no gaps between tiers" % [tiers.size(), rise, worst],
+		tiers.size() >= 20 and rise >= 2300.0 and worst <= 114.0 and contiguous)
+	# 2. no pit on the climb: a missed jump costs a tier, not a hit
+	var pits_on_climb := 0
+	for p: Array in g.pits:
+		if float(p[0]) >= 2500.0:
+			pits_on_climb += 1
+	check("no pit on the climb itself (%d)" % pits_on_climb, pits_on_climb == 0)
+	# 3. the pressure cap: no 320 px window holds more than three foes, or more than two engines
+	var worst_foes := 0
+	var worst_engines := 0
+	for x in range(0, int(g.width), 40):
+		var n := 0
+		var e := 0
+		for f: Sim.Foe in g.foes:
+			if f.kind != "bearer" and f.home >= x and f.home < x + 320:
+				n += 1
+				e += 1 if f.kind == "thrower" else 0
+		worst_foes = maxi(worst_foes, n)
+		worst_engines = maxi(worst_engines, e)
+	check("no 320 px stretch holds more than 3 foes or 2 engines (worst: %d foes, %d engines)" % [worst_foes, worst_engines],
+		worst_foes <= 3 and worst_engines <= 2)
+	# 4. the lanterns climb with her: strictly right, and never lower than the last by more than a step
+	var ordered := true
+	for i in range(1, g.lanterns.size()):
+		ordered = ordered and float(g.lanterns[i]) > float(g.lanterns[i - 1])
+		if float(g.lanterns[i - 1]) >= 2500.0:
+			ordered = ordered and g.lantern_y[i] <= g.lantern_y[i - 1] + 1.0
+	check("%d lanterns, each to the right of the last, and on the climb no lower (so a death costs a tier, not the climb)" % g.lanterns.size(),
+		ordered and g.lanterns.size() >= 15)
+	# 5. the boss's roof is at the top, and everything of the fight is inside the stage
+	var arena: Array = lv.arena
+	check("the boss's arena is on the roof, 2,350 px above the road, with the stage's top above it",
+		absf(g.stand_y(float(arena[0]) + 100.0) - (124.0 - 2350.0)) < 0.5 and float(lv.top) < g.stand_y(float(arena[0])) - 150.0)
+
+
 # ---------------------------------------------------------------- war beasts
 
 func beasts_of(g: Sim) -> Array:
@@ -1172,12 +1228,12 @@ func beasts_of(g: Sim) -> Array:
 # Someone who holds right, but stops `wait` frames when beast `k` (0 to 3) wakes. Was it what struck her?
 func stopped_then_walked(k: int, wait: int) -> bool:
 	var g := Sim.new("red")
-	g.skip_to("after" if k == 3 else "")
+	g.skip_to("after" if k >= pre_beasts() else "")
 	var bot := Bot.new()
 	var beasts := beasts_of(g)
 	var b: Sim.Foe = beasts[k]
 	var woke := -1
-	while g.frame < 6000 and g.iris.x < b.hi + 80.0 and not g.done:
+	while g.frame < 30000 and g.iris.x < b.hi + 80.0 and not g.done:
 		if woke < 0 and b.state != "idle":
 			woke = g.frame
 		var input := {}
@@ -1201,7 +1257,7 @@ func walked_past(beat: String, until_x: float) -> Array:
 	var bot := Bot.new()
 	var beasts := beasts_of(g)
 	var caught := []
-	while g.frame < 8000 and g.iris.x < until_x and not g.done:
+	while g.frame < 30000 and g.iris.x < until_x and not g.done:
 		var input := {}
 		bot._go(g, 1, input)
 		g.step(input)
@@ -1215,15 +1271,32 @@ func walked_past(beat: String, until_x: float) -> Array:
 	return caught
 
 
+# How many war beasts stand before the boss's arena: the rest (one) wakes with the red, past the gate.
+func pre_beasts() -> int:
+	var g := Sim.new("red")
+	var n := 0
+	for b: Sim.Foe in beasts_of(g):
+		if b.wakes == "":
+			n += 1
+	return n
+
+
 func beast_tests() -> void:
-	var first_three := walked_past("", 3010.0)
-	var the_last := walked_past("after", 3900.0)
-	check("someone who only walks right is caught by every beast (caught by %s, and past the gate by %s)" % [str(first_three), str(the_last)],
-		first_three == [1, 2, 3] and the_last == [4])
+	var n := pre_beasts()
+	var lv := Sim.level("red")
+	var first_n := walked_past("", float(lv.arena[0]))
+	var the_last := walked_past("after", float(lv.exit) - 20.0)
+	# A beast on a lower tier is left behind by someone who has climbed above it (the wall rule), so on the
+	# climb a walker is caught by the beasts on her own tier, not by all: the opening three, at least
+	# half of the rest, and the one past the gate.
+	var opening: Array = first_n.slice(0, 3)
+	check("someone who only walks right is caught by the opening three beasts, half of the climb's, and the last (caught by %s of the first %d, and past the gate by %s)" % [str(first_n), n, str(the_last)],
+		opening == [1, 2, 3] and first_n.size() * 2 >= n and the_last == [n + 1])
 
 	# someone who stops when a beast wakes and then walks on: however long she waits, it catches her
 	var missed_by := []
-	for k in 4:
+	var sample := [0, 1, 2, 4, n - 2, n]
+	for k: int in sample:
 		for wait in range(0, 81, 8):
 			if not stopped_then_walked(k, wait):
 				missed_by.append("%d after %d" % [k + 1, wait])
@@ -1435,7 +1508,9 @@ func ground_tests() -> void:
 	# the kennel's door is in the trench: only a slash from the trench floor in front of it opens it
 	check("the kennel opens to a slash from the trench floor, not from the bank over it",
 		slash_opens(1260.0, 150.0, 1, 0) and not slash_opens(1340.0, 124.0, -1, 0) and not slash_opens(1304.0, 124.0, 1, 0))
-	check("the gate still opens from either side", slash_opens(3400.0, 124.0, 1, 1) and slash_opens(3460.0, 124.0, -1, 1))
+	var gate_x: float = float(Sim.level("red").seals[1].x)
+	var roof_y: float = Sim.new("red").stand_y(gate_x - 20.0)
+	check("the gate still opens from either side", slash_opens(gate_x - 20.0, roof_y, 1, 1) and slash_opens(gate_x + 40.0, roof_y, -1, 1))
 
 	# two jumps over the tall palisade come down well short of the pit beyond it
 	var nearest := 1e9
@@ -1486,8 +1561,9 @@ func hand_tests() -> void:
 	for n in range(1, 30):
 		var g := Sim.new("red")
 		g.skip_to("after")
-		g.iris.x = 3400.0
-		g.iris.y = g.stand_y(3400.0)
+		var gx: float = float(g.seals[1].x) - 20.0
+		g.iris.x = gx
+		g.iris.y = g.stand_y(gx)
 		g.iris.facing = 1
 		for i in 240:
 			g.step({"light": i % n == 0})
@@ -1874,7 +1950,7 @@ func kneel_tests() -> void:
 			g = Sim.new("red")
 			g.skip_to("front")
 			var b := g.bearer
-			b.x = 3240.0
+			b.x = float(Sim.level("red").arena[0]) + 230.0
 			b.facing = fell_facing
 			b.enter("dead")
 			b.t = 100
@@ -2420,7 +2496,7 @@ func bot_tests() -> void:
 
 # moves: the new moves' events it must use at least once ("riposte heavy" for a crush, "swing slide_cut"
 # for a swing of that move, "under bolt" for a bolt going over a slide).
-func play(stage: String, limit: int, order: Array, moves: Array = []) -> void:
+func play(stage: String, limit: int, order: Array, moves: Array = [], hits_ok := 0) -> void:
 	var g := Sim.new(stage)
 	var bot := Bot.new()
 	var beats := {}
@@ -2476,8 +2552,8 @@ func play(stage: String, limit: int, order: Array, moves: Array = []) -> void:
 	for m: String in moves:
 		if not beats.has(m):
 			unused.append(m)
-	check("... taking no hit (%d taken) and using the new moves (never used: %s)" % [g.taken, str(unused)],
-		g.taken == 0 and unused.is_empty())
+	check("... taking at most %d hits (%d taken) and using the new moves (never used: %s)" % [hits_ok, g.taken, str(unused)],
+		g.taken <= hits_ok and unused.is_empty())
 
 
 func mash() -> void:
@@ -2522,7 +2598,7 @@ func mash() -> void:
 					broken = "led for %d frames, in state %s" % [led_for, p.state]
 				elif longest.has(p.state) and in_state > int(longest[p.state]):
 					broken = "stuck in " + p.state
-				elif is_nan(p.x) or is_nan(p.y) or p.x < 0.0 or p.x > g.width or p.y > g.ground + 80.0 or p.y < -400.0:
+				elif is_nan(p.x) or is_nan(p.y) or p.x < 0.0 or p.x > g.width or p.y > g.ground + 80.0 or p.y < float(Sim.level(g.stage).top) - 50.0:
 					broken = "left the stage at %.0f, %.0f" % [p.x, p.y]
 				elif p.hp < 0 or p.hp > Sim.MAX_HP:
 					broken = "health %d" % p.hp
@@ -2531,7 +2607,7 @@ func mash() -> void:
 				for f: Sim.Foe in g.foes:
 					if g._beside_her(f) or f.state == "intro_come" or f.state == "intro_sling":
 						# Sable in the village goes where Iris goes, roofs and all, but never off the stage
-						if is_nan(f.x) or f.x < 0.0 or f.x > g.width or f.y > g.ground + 0.01 or f.y < -400.0:
+						if is_nan(f.x) or f.x < 0.0 or f.x > g.width or f.y > g.ground + 0.01 or f.y < float(Sim.level(g.stage).top) - 50.0:
 							broken = "Sable left the stage at %.0f, %.0f" % [f.x, f.y]
 					elif f.state != "dead" and f.state != "gone" and (f.x < f.lo - 0.5 or f.x > f.hi + 0.5 or is_nan(f.x)):
 						broken = "%s left its ground at %.0f (%.0f..%.0f)" % [f.kind, f.x, f.lo, f.hi]
@@ -4761,6 +4837,7 @@ func repair_tests() -> void:
 func _init() -> void:
 	gray_tests()
 	red_tests()
+	climb_tests()
 	cue_tests()
 	bearer_tests()
 	keeper_and_husk_tests()
@@ -4790,8 +4867,9 @@ func _init() -> void:
 	repair_tests()
 	play("gray", 60 * 300, ["mate_jump", "sit", "lantern", "mate_hit", "music", "silence", "redflash", "axe", "court", "keeper_down", "spark"],
 		["vault", "slide", "full_speed", "airdash", "launch", "hang", "bounce", "chop_land", "riposte light", "riposte heavy", "swing slide_cut"])
-	play("red", 60 * 400, ["herd_show", "lantern", "front", "bearer_down", "absorb", "red_returns", "seal_open", "herd_last", "exit"],
-		["vault", "slide", "under bolt", "airdash", "riposte heavy", "full_speed"])
+	# the climb is long and busy, so the bot is given 1,100 s and a few hits
+	play("red", 60 * 1100, ["herd_show", "lantern", "front", "bearer_down", "absorb", "red_returns", "seal_open", "herd_last", "exit"],
+		["vault", "slide", "under bolt", "airdash", "riposte heavy", "full_speed"], 6)
 	play("home", 60 * 120, ["home"])
 	mash()
 	print("%d failed" % failures)

@@ -40,7 +40,7 @@ func decide(g: Sim) -> Dictionary:
 			continue
 		var toward := -int(signf(b.vx))
 		var eta := absf(b.x - p.x) / absf(b.vx)
-		if b.from_x < 2100.0 and p.on_ground and p.state == "free" and p.want == toward and p.dodge_cooldown == 0 \
+		if b.from_x < _first_engine(g) and p.on_ground and p.state == "free" and p.want == toward and p.dodge_cooldown == 0 \
 				and eta <= 12.0 and eta >= 3.0:
 			out["right" if toward > 0 else "left"] = true
 			out["dodge"] = true
@@ -67,6 +67,16 @@ func decide(g: Sim) -> Dictionary:
 	else:
 		_fight(g, foe, out)
 	return out
+
+
+## Where the first bolt thrower stands: the bot slides under bolts only from the engines before the
+## tower, and takes the later ones head on.
+func _first_engine(g: Sim) -> float:
+	var at := 1e9
+	for f: Sim.Foe in g.foes:
+		if f.kind == "thrower":
+			at = minf(at, f.home)
+	return at + 200.0
 
 
 ## The nearest thing that can hurt her, if it is close and on her level (a lifted husk up to 60 px

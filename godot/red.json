@@ -1,39 +1,43 @@
-{
-  "note": "The Red Kingdom: a march to the front. Same conventions as level.json. Raised ground (kind plateau) makes the trenches between it. docs/studio/tools/bake-red-stage.js paints the stage from this file.",
-  "name": "THE RED KINGDOM",
-  "width": 3920,
-  "ground": 150,
-  "top": -200,
-  "light": -1,
-  "solids": [
-    [470, 118, 12, "palisade"],
-    [980, 112, 30, "cart"],
-    [1010, 124, 170, "plateau"],
-    [1300, 124, 120, "plateau"],
-    [1640, 124, 120, "plateau"],
-    [1956, 62, 16, "palisade"],
-    [2300, 20, 60, "tower"],
-    [2360, 124, 160, "plateau"],
-    [2960, 124, 580, "plateau"],
-    [3420, -200, 20, "gate"]
-  ],
-  "platforms": [],
-  "pits": [[2120, 2170]],
-  "lanterns": [40, 540, 1330, 1790, 2070, 2440, 2974, 3470],
-  "foes": [
-    {"kind": "beast", "x": 820},
-    {"kind": "beast", "x": 1540},
-    {"kind": "thrower", "x": 1906, "facing": -1},
-    {"kind": "thrower", "x": 2240, "facing": -1},
-    {"kind": "beast", "x": 2760},
-    {"kind": "bearer", "x": 3270},
-    {"kind": "beast", "x": 3720, "wakes": "red"}
-  ],
-  "herder": [330, 3850],
-  "seals": [
-    {"id": "kennel", "x": 1300, "solid": -1},
-    {"id": "gate", "x": 3420, "solid": 9}
-  ],
-  "arena": [3010, 3400],
-  "exit": 3880
+{ "note": "The Red Kingdom as a climb: a road, then a rising ridge of tiers to the Keep's roof. Written by docs/studio/tools/gen-red-climb.js; edit that, not this. Same conventions as level.json. Raised ground (kind plateau) makes the tiers.", "name": "THE RED KINGDOM", "tall": true, "width": 9780, "ground": 150, "top": -2416, "light": -1, "solids": [ [ 470, 118, 12, "palisade" ], [ 980, 112, 30, "cart" ], [ 1010, 124, 170, "plateau" ], [ 1300, 124, 120, "plateau" ], [ 1640, 124, 120, "plateau" ], [ 1956, 62, 16, "palisade" ], [ 2300, 20, 60, "tower" ], [ 2360, 124, 160, "plateau" ], [ 2520, 62, 250, "plateau" ], [ 2770, -28, 230, "plateau" ], [ 3000, -132, 270, "plateau" ], [ 3270, -212, 240, "plateau" ], [ 3510, -304, 260, "plateau" ], [ 3770, -390, 250, "plateau" ], [ 4020, -488, 230, "plateau" ], [ 4250, -572, 270, "plateau" ], [ 4520, -672, 250, "plateau" ], [ 4770, -760, 240, "plateau" ], [ 5010, -854, 260, "plateau" ], [ 5270, -936, 230, "plateau" ], [ 5500, -1032, 270, "plateau" ], [ 5770, -1122, 250, "plateau" ], [ 6020, -1208, 240, "plateau" ], [ 6260, -1308, 260, "plateau" ], [ 6520, -1400, 250, "plateau" ], [ 6770, -1484, 230, "plateau" ], [ 7000, -1582, 270, "plateau" ], [ 7270, -1670, 240, "plateau" ], [ 7510, -1764, 260, "plateau" ], [ 7770, -1854, 250, "plateau" ], [ 8020, -1940, 230, "plateau" ], [ 8250, -2036, 270, "plateau" ], [ 8520, -2128, 250, "plateau" ], [ 8770, -2226, 1010, "plateau" ], [ 9230, -2426, 20, "gate" ] ], "platforms": [], "pits": [ [ 2120, 2170 ] ], "lanterns": [ 40, 540, 1330, 1790, 2070, 2440, 2804, 3304, 3804, 4284, 4804, 5304, 5804, 6294, 6804, 7304, 7804, 8284, 8560, 9290 ], "foes": [ { "kind": "beast", "x": 820
+  }, { "kind": "beast", "x": 1540
+  }, { "kind": "thrower", "x": 1906, "facing": -1
+  }, { "kind": "thrower", "x": 2240, "facing": -1
+  }, { "kind": "beast", "x": 2897
+  }, { "kind": "thrower", "x": 3240, "facing": -1
+  }, { "kind": "beast", "x": 3366
+  }, { "kind": "thrower", "x": 3480, "facing": -1
+  }, { "kind": "beast", "x": 3653
+  }, { "kind": "thrower", "x": 3990, "facing": -1
+  }, { "kind": "beast", "x": 4112
+  }, { "kind": "thrower", "x": 4220, "facing": -1
+  }, { "kind": "beast", "x": 4399
+  }, { "kind": "thrower", "x": 4740, "facing": -1
+  }, { "kind": "beast", "x": 4866
+  }, { "kind": "thrower", "x": 4980, "facing": -1
+  }, { "kind": "beast", "x": 5153
+  }, { "kind": "thrower", "x": 5470, "facing": -1
+  }, { "kind": "beast", "x": 5608
+  }, { "kind": "thrower", "x": 5740, "facing": -1
+  }, { "kind": "beast", "x": 5908
+  }, { "kind": "thrower", "x": 6230, "facing": -1
+  }, { "kind": "beast", "x": 6364
+  }, { "kind": "thrower", "x": 6490, "facing": -1
+  }, { "kind": "beast", "x": 6658
+  }, { "kind": "thrower", "x": 6970, "facing": -1
+  }, { "kind": "beast", "x": 7108
+  }, { "kind": "thrower", "x": 7240, "facing": -1
+  }, { "kind": "beast", "x": 7402
+  }, { "kind": "thrower", "x": 7740, "facing": -1
+  }, { "kind": "beast", "x": 7870
+  }, { "kind": "thrower", "x": 7990, "facing": -1
+  }, { "kind": "beast", "x": 8147
+  }, { "kind": "thrower", "x": 8490, "facing": -1
+  }, { "kind": "beast", "x": 8620
+  }, { "kind": "thrower", "x": 8740, "facing": -1
+  }, { "kind": "bearer", "x": 9080
+  }, { "kind": "beast", "x": 9580, "wakes": "red"
+  } ], "herder": [ 330, 9710 ], "seals": [ { "id": "kennel", "x": 1300, "solid": -1
+  }, { "id": "gate", "x": 9230, "solid": 34
+  } ], "arena": [ 8820, 9210 ], "exit": 9740, "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 18, "after": 19
+ }
 }
