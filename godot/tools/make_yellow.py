@@ -13,6 +13,8 @@ import os
 FORE, REFL, WORK, LENS = 150, -130, -330, -530   # floors
 GATE_H = 130
 ARENA_L, ARENA_R = 4280, 4640          # the roof deck
+ROAD_END = 6000                        # the Afterlight's road runs from the deck's door to here
+EXIT = 5920                            # where the lamplighter stands, and the way out ends
 KEEP = (ARENA_L + ARENA_R) // 2        # the Keeper's dais
 VL, VR = KEEP - 138, KEEP + 138        # the two mirror pairs
 
@@ -29,22 +31,26 @@ lv = {
             "floor above the last and joined by a lift that the tier below's main lamp powers. Directions run 0 to 7 "
             "clockwise from east. `plan` is what the bot does in each room and what the tests prove.",
     "name": "THE GOLDEN SANCTUM",
-    "width": 4660, "ground": 150, "top": -760, "light": -1,
+    "width": ROAD_END, "ground": 150, "top": -760, "light": -1,
     "solids": [
         [700, 110, 90, "plateau"], [790, 70, 100, "plateau"],            # the climb to the shaft's foot
         [890, 110, 32, "plateau"],                                       # each lift's shaft has a ledge 40 px under
         [2000, REFL + 40, 32, "plateau"], [3100, WORK + 40, 32, "plateau"],   # the pad: a fall in is a short one
         [922, REFL, 1078, "plateau"],                                    # the Reflectory
         [2032, WORK, 1068, "plateau"],                                   # the Works
-        [3132, LENS, 1528, "plateau"],                                   # the Lenswalk, the Oculus door and the roof deck beyond it
+        [3132, LENS, ROAD_END - 3132, "plateau"],                        # the Lenswalk, the Oculus door, the roof deck and the road beyond it
     ],
     "platforms": [], "pits": [],
-    "lanterns": [40, 540, 840, 950, 1250, 1790, 2060, 2566, 3160, 3456, 3900, 4300],
-    "beats": {"forecourt": 0, "reflectory": 3, "works": 6, "lenswalk": 8, "keeper": 11, "afterlight": 11},
+    "lanterns": [40, 540, 840, 950, 1250, 1790, 2060, 2566, 3160, 3456, 3900, 4300, 4700],
+    "beats": {"forecourt": 0, "reflectory": 3, "works": 6, "lenswalk": 8, "keeper": 11, "afterlight": 12},
     # The roof deck under the Great Lens: 360 px, held while the Vigil Keeper stands (its fight locks her in).
-    # `exit` is only where the bot walks to: the middle of the deck.
+    # The deck's east door opens when she has the yellow (the Afterlight lies beyond it). `exit` is where the road ends:
+    # past it, with the yellow, the level is over.
     "arena": [ARENA_L, ARENA_R],
-    "exit": 4464,
+    "exit": EXIT,
+    # Green's half-gate: a sealed door of two lenses beside the way out. The yellow lens burns for good when her shine
+    # finds it; the blue one waits for blue's world. It never blocks the way out.
+    "green": {"x": 5840, "yellow": "s_gy", "blue": "s_gb"},
     "lamps": [
         # the Forecourt: the lamplighter's flash, then a lamp the player's cut sends on
         {"id": "lf", "x": 190, "y": 60, "dir": 2, "on": False, "wake": 100},
@@ -94,6 +100,12 @@ lv = {
         {"id": "s4a", "x": 3288, "y": -536, "face": 6, "kind": "spark"},
         {"id": "s4b", "x": 3790, "y": -550, "face": 4, "kind": "spark"},
         {"id": "s4m", "x": 4068, "y": -536, "face": 6, "kind": "main", "tier": 3},
+        # the Afterlight: the old outer gate's ring of dead glass (only her shine reaches it), a wide lens high up across
+        # the road (the eye's beam, turned back, reaches it), and green's two lenses
+        {"id": "s_a1", "x": 4836, "y": LENS - 24, "face": 4, "kind": "spark"},
+        {"id": "s_a3", "x": 5470, "y": LENS - 94, "face": 3, "kind": "spark", "half": 14},
+        {"id": "s_gy", "x": 5840, "y": LENS - 24, "face": 4, "kind": "main"},
+        {"id": "s_gb", "x": 5840, "y": LENS - 66, "face": 4, "kind": "main", "needs": "blue"},
     ],
     "machines": [
         gate("g1a", 230, FORE, "s1a"), gate("g1b", 500, FORE, "s1b"),
@@ -107,6 +119,8 @@ lv = {
         {"id": "LC", "kind": "lift", "x": 3100, "w": 32, "y0": WORK, "y1": LENS, "socket": "s3m", "cycle": True},
         gate("g4a", 3420, LENS, "s4a"), gate("g4b", 3830, LENS, "s4b"),
         gate("g_oc", 4260, LENS, "", marks=3),
+        gate("g_deck", 4648, LENS, "", owns="yellow"),
+        gate("g_a1", 4860, LENS, "s_a1"), gate("g_a3", 5700, LENS, "s_a3"),
     ],
     "shutters": [],
     "foes": [
@@ -120,6 +134,9 @@ lv = {
         {"kind": "moth", "x": 3620, "y": -546, "roam": 40, "state": "feed"},
         {"kind": "lenseye", "x": 4022, "y": -602},
         {"kind": "vigil", "x": KEEP},
+        # the Afterlight: a Cog that blocks the road, and an eye that looks along it at the height of her chest
+        {"kind": "cog", "x": 5100, "awake": True, "roam": 100},
+        {"kind": "lenseye", "x": 5560, "y": LENS - 12},
     ],
     # What each room asks, in the order she meets it: `plan` is what the bot does and what the tests prove.
     # `at` is where an entry begins and `past` where it is over; `do` is its actions in order: a cut (stand at
@@ -146,6 +163,17 @@ lv = {
          "do": [{"cut": "m4a", "at": 3338, "face": -1, "to": 2}, {"wait": "s4a"}]},
         {"id": "4c", "use": 4260, "at": 4040, "past": 4260, "socket": "s4m", "feeds": "g_oc", "walk": 142,
          "do": [{"cut": "m4c", "at": 4118, "face": -1, "to": 2}, {"wait": "s4m"}]},
+    ],
+    # What the bot does on the road after the Keeper (the Afterlight), in the same shape as `plan`; the tower's own tests
+    # of mirror rooms do not look at these, test_afterlight.gd does.
+    "road": [
+        # the Afterlight: the shine opens the gate; the eye's beam, parried with the shield aimed up and right, lights the lens
+        {"id": "a1", "use": 4860, "at": 4660, "past": 4860, "socket": "s_a1", "feeds": "g_a1", "walk": 110,
+         "do": [{"shine": "s_a1", "at": 4750, "face": 1}]},
+        {"id": "a3", "use": 5700, "at": 5250, "past": 5700, "socket": "s_a3", "feeds": "g_a3", "walk": 310,
+         "do": [{"turn": "s_a3", "at": 5390, "face": 1, "aim": [1, -1]}]},
+        {"id": "ag", "use": 5840, "at": 5710, "past": 5900, "socket": "s_gy", "feeds": "", "walk": 0,
+         "do": [{"shine": "s_gy", "at": 5770, "face": 1}]},
     ],
 }
 

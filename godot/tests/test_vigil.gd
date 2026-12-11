@@ -761,9 +761,12 @@ func end_tests() -> void:
 	var log := record(g, 20)
 	check("the last of its health, given back in a halo, brings it down: the deck unlocks and the fall is announced",
 		v.state == "dead" and v.hp == 0 and count(log, "vigil_down") == 1 and g.locked.x < 0.0 and not g.vigil_on and g.halo.is_empty())
-	log = record(g, 140)
-	check("then the yellow is hers, and the level is over (granted %d, done %s)" % [count(log, "granted", "color", "yellow"), g.done],
-		g.owns("yellow") and g.done and count(log, "exit") == 1)
+	check("she has no yellow yet: it comes to her in the scene that follows", not g.owns("yellow") and not g.done)
+	log = record(g, 400)
+	check("then she kneels to it and the yellow is hers (granted %d), and the level goes on to the road beyond (done %s)"
+		% [count(log, "granted", "color", "yellow"), g.done],
+		g.owns("yellow") and not g.done and count(log, "granted", "color", "yellow") == 1 and g.iris.stance == "yellow"
+		and g.iris.state == "free")
 	g = fight(home - 80.0)
 	check("she does not own yellow before the fight is won", not g.owns("yellow"))
 
@@ -778,7 +781,7 @@ func play(mode: String, limit: int) -> Dictionary:
 	var n := 0
 	var log := []
 	var deaths := 0
-	while not g.done and n < limit:
+	while not g.owns("yellow") and n < limit:
 		g.step(bot.decide(g))
 		n += 1
 		for e: Dictionary in g.events:
@@ -793,7 +796,7 @@ func bot_tests() -> void:
 	var g: Sim = r.g
 	var log: Array = r.log
 	check("the bot beats the Keeper by timing alone: parries, counters and the shield for its beam (%d frames, %d hits taken, %d deaths, %d parries)"
-		% [r.n, g.taken, r.deaths, g.parries], g.done and g.vigil.state == "dead" and r.deaths == 0 and g.owns("yellow"))
+		% [r.n, g.taken, r.deaths, g.parries], g.vigil.state == "dead" and r.deaths == 0 and g.owns("yellow"))
 	check("... without ever sending its beam home (%d crown hits): a white shield only" % count(log, "vigil_reel", "by", "beam"),
 		count(log, "vigil_reel", "by", "beam") == 0)
 	var rings := frames_of(log, "beam_flare")
@@ -810,7 +813,7 @@ func bot_tests() -> void:
 	var reels := count(log, "vigil_reel")
 	var hits := count(log, "hit", "foe", "vigil")
 	check("the bot beats it by the mirrors alone: it turns the left pair and never swings at the Keeper (%d frames, %d deaths, %d hits taken)"
-		% [m.n, m.deaths, g.taken], g.done and g.vigil.state == "dead" and m.deaths == 0)
+		% [m.n, m.deaths, g.taken], g.owns("yellow") and g.vigil.state == "dead" and m.deaths == 0)
 	check("... every blow the Keeper took was a halo given back (%d) or its own beam coming home (%d): %d hits in all, %d blade hits"
 		% [count(log, "vigil_reel", "by", "halo"), count(log, "vigil_reel", "by", "beam"), reels, hits - reels],
 		hits == reels and count(log, "vigil_reel", "by", "beam") >= 3 and count(log, "vigil_reel", "by", "halo") >= 6)
