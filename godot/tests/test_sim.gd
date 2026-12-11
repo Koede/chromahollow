@@ -2494,7 +2494,8 @@ func mash() -> void:
 	var broken := ""
 	var runs := 0
 	var starts := [["gray", "rooftops"], ["gray", "field"], ["gray", "yard"], ["gray", "ruins"], ["gray", "court"], ["gray", "spark"],
-		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"]]
+		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"],
+		["blue", ""], ["blue", "landing"], ["blue", "wing"]]
 	for start: Array in starts:
 		for n in 5:
 			seed(1000 + runs)
@@ -2509,7 +2510,7 @@ func mash() -> void:
 				if i % 20 == 0:
 					keys_down = {"left": randf() < 0.3, "right": randf() < 0.6, "up": randf() < 0.2, "down": randf() < 0.2}
 				var input := keys_down.duplicate()
-				for key: String in ["jump", "light", "heavy", "parry", "dodge", "red", "gray"]:
+				for key: String in ["jump", "light", "heavy", "parry", "dodge", "red", "blue", "gray"]:
 					input[key] = randf() < 0.06
 				g.step(input)
 				var p := g.iris
@@ -4758,6 +4759,169 @@ func repair_tests() -> void:
 		poise_up >= int(Sim.FOES.husk.poise) - 1)
 
 
+
+# ---------------------------------------------------------------- the blue world
+
+## Onto the ferryman's boat from the jetty, and stood still until it stalls.
+func aboard() -> Sim:
+	var g := Sim.new("blue")
+	var n := 0
+	while not g.on_boat() and n < 200:
+		g.step({"right": g.iris.x < 85.0})
+		n += 1
+	g.step({})
+	return g
+
+
+## Off a ledge to the right: a jump, the second jump at the top, and (with cut) a cut on the way
+## down, low over the water, which in blue leaves a slab of ice ahead of her. Returns where it ended.
+func hop(g: Sim, cut: bool) -> void:
+	var t := 0
+	var second := false
+	var cut_done := false
+	while t < 300:
+		var input := {"right": true}
+		if t == 0:
+			input["jump"] = true
+		if not second and g.iris.vy > 0.0 and t > 5:
+			input["jump"] = true
+			second = true
+		if cut and second and not cut_done and g.iris.vy > 0.0 and g.iris.y > 112.0:
+			input["light"] = true
+			cut_done = true
+		g.step(input)
+		t += 1
+		if (g.iris.on_ground and t > 12) or g.iris.y > g.ground + 8.0:
+			return
+
+
+func blue_world_tests() -> void:
+	var g := Sim.new("blue")
+	g.step({"blue": true})
+	check("blue: blue is locked on the jetty", g.iris.stance == "" and not g.has_blue)
+	g = aboard()
+	run(g, 2)
+	check("blue: stepping aboard grants blue and the boat pushes off", g.has_blue and g.boat.on)
+	g.step({"blue": true})
+	var x0 := g.iris.x
+	var b0: float = g.boat.x
+	var n := 0
+	while g.boat.x < g.boat.to and n < 3000:
+		g.step({})
+		n += 1
+	check("blue: the boat carries her across and stalls short of the far side",
+		g.on_boat() and absf((g.iris.x - x0) - (g.boat.x - b0)) < 0.01 and g.boat.x == g.boat.to)
+
+	# without ice the far side is out of reach, and the water sends her back to the jetty
+	var dry := aboard()
+	while dry.boat.x < dry.boat.to:
+		dry.step({"right": dry.iris.x < dry.boat.x + 44.0})
+	var fell := false
+	var sank := false
+	var t := 0
+	var dashed := false
+	var second := false
+	while t < 600 and not fell:
+		var input := {"right": true}
+		if t == 0:
+			input["jump"] = true
+		elif not second and dry.iris.vy > 0.0 and t > 5:
+			input["jump"] = true
+			second = true
+		elif second and not dashed and dry.iris.vy > 0.5:
+			input["dodge"] = true
+			dashed = true
+		dry.step(input)
+		sank = sank or (dry.iris.y > dry.ground + 10.0 and dry.iris.vy <= Sim.SINK_TOP + 0.001)
+		fell = saw(dry, "fell")
+		t += 1
+	check("blue: without ice she cannot reach the far side; she sinks, slowly, and comes back to the jetty",
+		fell and sank and dry.lit == 0 and dry.iris.x < 60.0 and dry.boat.x == dry.boat.from and not dry.boat.on)
+
+	# with one slab she crosses
+	while g.iris.x < g.boat.x + 44.0:
+		g.step({"right": true})
+	hop(g, true)
+	check("blue: a blue cut low over the water freezes a slab, and she lands on it", not g.ice.is_empty() and g.on_ice())
+	while g.iris.x < g.ice.x + 10.0:
+		g.step({"right": true})
+	hop(g, false)
+	check("blue: from the slab she reaches the landing", g.iris.on_ground and g.iris.y == g.ground and g.iris.x > 846.0)
+
+	# the slab: one at a time, it melts, and only blue near water makes one
+	var w := Sim.new("blue")
+	w.skip_to("landing")
+	w.step({"blue": true})
+	while w.iris.x < 1316.0:
+		w.step({"right": true})
+	run(w, 10)
+	w.step({"light": true})
+	var first: Dictionary = w.ice.duplicate()
+	check("blue: a cut at the lip freezes the water just ahead", not first.is_empty() and float(first.x) > 1320.0)
+	run(w, 30)
+	w.ice_cool = 0
+	w.step({"light": true})
+	var melted := saw(w, "ice_melt")
+	run(w, 2)
+	check("blue: a second slab melts the first: one at a time", not w.ice.is_empty() and int(w.ice.t) < 5 and melted)
+	run(w, Sim.ICE.life + 2)
+	check("blue: ice melts after %d frames" % Sim.ICE.life, w.ice.is_empty())
+	w.iris.stance = ""
+	w.ice_cool = 0
+	w.step({"light": true})
+	run(w, 2)
+	check("blue: a gray cut freezes nothing", w.ice.is_empty())
+	var dryg := Sim.new("blue")
+	dryg.skip_to("landing")
+	dryg.step({"blue": true})
+	run(dryg, 2)
+	dryg.step({"light": true})
+	run(dryg, 2)
+	check("blue: a blue cut over dry stone freezes nothing", dryg.ice.is_empty())
+
+	# the shallows slow her
+	var a := Sim.new("blue")
+	a.skip_to("landing")
+	while a.iris.x < 960.0:
+		a.step({"right": true})
+	var bx := a.iris.x
+	run(a, 30, {"right": true})
+	var on_stone := a.iris.x - bx
+	while a.iris.x < 1060.0:
+		a.step({"right": true})
+	bx = a.iris.x
+	run(a, 30, {"right": true})
+	check("blue: wading through the shallows is slower than running on stone", a.iris.x - bx < on_stone * 0.75)
+
+	# the second pool takes two slabs, and past Wing 1's foes the far door ends the stage
+	run(w, 1)
+	w = Sim.new("blue")
+	w.skip_to("landing")
+	w.step({"blue": true})
+	while w.iris.x < 1316.0:
+		w.step({"right": true})
+	run(w, 10)
+	w.step({"light": true})
+	run(w, 30)
+	while w.iris.x < w.ice.x - 4.0:
+		w.step({"right": true})
+	run(w, 20)
+	hop(w, true)
+	while w.iris.x < w.ice.x + 10.0:
+		w.step({"right": true})
+	hop(w, false)
+	check("blue: the second pool is crossed by two slabs", w.iris.on_ground and w.iris.y == w.ground and w.iris.x > 1600.0)
+	var d := Sim.new("blue")
+	d.skip_to("door")
+	for f: Sim.Foe in d.foes:
+		f.enter("dead")
+	var ended := false
+	for i in 1200:
+		d.step({"right": true})
+		ended = ended or saw(d, "exit")
+	check("blue: the far door ends the stage", d.done and ended)
+
+
 func _init() -> void:
 	gray_tests()
 	red_tests()
@@ -4774,6 +4938,7 @@ func _init() -> void:
 	last_beast_tests()
 	home_tests()
 	pickup_tests()
+	blue_world_tests()
 	bot_tests()
 	slide_dash_attack_tests()
 	cancel_tests()
