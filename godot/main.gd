@@ -970,6 +970,20 @@ func _react() -> void:
 				shake = maxi(shake, 3)
 				_play("glance", 0.7)
 				_dust(e.pos, 3, Vector2(-p.facing * 0.5, -0.3), 0.4, Color(bone, 0.6), 0.05, 12)
+			"guard_break":
+				_fx("fx_hurt", e.pos)
+				freeze = maxi(freeze, stop + 4)
+				shake = maxi(shake, 12)
+				white_t = 4
+				_play("crash", 0.6, -2.0)
+				_dust(e.pos, 8, Vector2(-p.facing * 0.8, -0.5), 0.9, Color(bone, 0.8), 0.05, 18)
+			"late_dodge":
+				_fx("fx_parry", e.pos)
+				_play("glance", 1.4, -3.0)
+			"armor_crack", "armor_break":
+				_fx("fx_hurt", e.pos)
+				shake = maxi(shake, 8 if e.type == "armor_break" else 4)
+				_play("crash" if e.type == "armor_break" else "glance", 0.7)
 			"block":
 				_fx("fx_hurt", e.pos)
 				shake = maxi(shake, 6)
@@ -2835,6 +2849,13 @@ func _paint_hud(c: CanvasItem) -> void:
 	# and how close the next mended one is: three clean parries
 	for i in game.heal_count:
 		c.draw_rect(Rect2(6 + i * 3, 13, 2, 1), bone)
+	# the guard: a thin bar, only drawn while it is up or has not mended
+	var gb: float = game.iris.guard_bar / float(Sim.GUARD_BAR.max)
+	if game.iris.state == "guard" or gb < 0.999:
+		var w := 33.0
+		c.draw_rect(Rect2(6, 16, w + 2, 4), ink)
+		c.draw_rect(Rect2(7, 17, w, 2), Color(bone, 0.2))
+		c.draw_rect(Rect2(7, 17, w * gb, 2), bone if gb > 0.34 else Color(1.0, 0.6, 0.45))
 	var hint := _hint()
 	if hint != "" and hold_r <= 8:
 		_words(c, hint, 166, bone, 1, 0.85)
