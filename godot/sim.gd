@@ -66,6 +66,7 @@ const GUARD_BAR := {"max": 90.0, "cost": 30.0, "delay": 40, "regen": 0.35, "stag
 	"late_dodge": 24.0}
 # A hop that is only just in time (the blow lands in its first LATE_DODGE frames) is a late dodge:
 # it gives back a slice of the guard bar and opens a short window in which J lunges at the attacker.
+const WEAK_BONUS := 0.25   # a boss's soft weakness: this much more from the one color it is weak to
 const LATE_DODGE := 8
 const LATE_DODGE_WINDOW := 26
 # The hop: a short safe step back, or (beside a wall, or out of a cut) a longer one the way she holds.
@@ -135,6 +136,8 @@ const PLANTED := ["slide", "slide_cut", "slide_spin", "light", "heavy", "rising"
 
 # --- health ---
 const MAX_HP := 5
+## Hollow mode, the optional harder way to play: fewer hits to a lantern and no mending from parries.
+const HOLLOW_HP := 3
 const PIT_COST := 1             # hits a pit costs before it puts her back at her lantern (0: none)
 const PARRIES_TO_HEAL := 3
 const DEAD_FRAMES := 70
@@ -226,7 +229,7 @@ const FOES := {
 	# that the longest string that fits in one reel still needs three parries.
 	"keeper": {"speed": 0.5, "windup": 64, "active": 7, "recovery": 50, "stagger": 80, "owed": 40, "reach": 62.0,
 		"range": 50.0, "rest": 40, "hp": 36, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
-		"toll": 20, "again": 44, "lands": 3},
+		"toll": 20, "again": 44, "lands": 3, "weak": "red"},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -243,7 +246,7 @@ const FOES := {
 	"bearer": {"speed": 0.55, "hp": 76, "damage": 1, "sight": 0.0, "rest": 44, "range": 70.0, "tall": 66.0, "girth": 6.0,
 		"thrust_windup": 40, "thrust": 6, "thrust_recover": 36, "thrust_reach": 108.0,
 		"sweep_windup": 46, "sweep": 16, "sweep_recover": 40, "sweep_reach": 118.0, "again": 26,
-		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true, "high_thrust": true},
+		"stagger": 70, "owed": 34, "plant": 60, "die": 120, "corpse": true, "high_thrust": true, "weak": "blue"},
 }
 
 static var _levels: Dictionary = {}
@@ -371,6 +374,7 @@ class Foe extends Actor:
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
 	var ducked := false       # this thrust has already passed over her once
+	var weak_carry := 0.0     # the fraction of a point of weakness damage not yet paid out
 	var armor := 0            # axe blows it can take before its armor breaks (spec "armor")
 
 
@@ -425,6 +429,7 @@ var lantern_y: Array = []
 var lit := 0                       # the last lantern she lit; she comes back to it
 var locked := Vector2(-1, -1)      # the stretch she cannot leave while a fight holds her
 var heal_count := 0
+var hollow := false                # Hollow mode: HOLLOW_HP hits, and parries no longer mend
 var has_axe := false
 var has_red := false
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
@@ -2201,8 +2206,23 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 	return false
 
 
+## A boss's soft weakness: while she wears the color its spec names ("weak"), her blows do a quarter
+## more. The extra is carried in `f.weak_carry`, so small blows add up to it rather than rounding it
+## away. It is never needed: no other color is ever asked for.
+func _weak_extra(f: Foe, amount: int) -> int:
+	if not f.spec.has("weak") or amount <= 0 or iris.stance != String(f.spec.weak):
+		return 0
+	f.weak_carry += float(amount) * WEAK_BONUS
+	var extra := int(f.weak_carry)
+	f.weak_carry -= float(extra)
+	if extra > 0:
+		events.append({"type": "weak_hit", "foe": f.kind, "extra": extra, "pos": Vector2(f.x, f.y - _foe_tall(f) * 0.6)})
+	return extra
+
+
 ## move: the swing's name (see _move), for what only some swings do to a husk.
 func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
+	amount += _weak_extra(f, amount)
 	match f.kind:
 		"sable":
 			# training: nothing she does can hurt Sable, but the axe would still stagger them
@@ -2480,7 +2500,7 @@ func _toll(f: Foe, length: int) -> void:
 		var at := Vector2(f.x - f.facing * 10.0, f.y - f.spec.tall - 38.0)
 		if f.kind != "sable":
 			at = Vector2(f.x + f.facing * 6.0, f.y - 10.0)
-		events.append({"type": "glint", "who": f, "pos": at})
+		events.append({"type": "glint", "who": f, "pos": at, "color": f.color})
 
 
 ## A war beast. Far off it rakes the ground and charges; close, it hooks upward with its horns.
@@ -2943,11 +2963,22 @@ func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 			events.append({"type": "death"})
 
 
+func max_hp() -> int:
+	return HOLLOW_HP if hollow else MAX_HP
+
+
+## Hollow mode on or off. Her health is kept as it is, but never above what the mode allows.
+func set_hollow(on: bool) -> void:
+	hollow = on
+	iris.hp = mini(iris.hp, max_hp())
+	heal_count = 0
+
+
 func _count_parry(f: Foe) -> void:
 	heal_count += 1
 	if heal_count >= PARRIES_TO_HEAL:
 		heal_count = 0
-		if iris.hp < MAX_HP:
+		if not hollow and iris.hp < MAX_HP:
 			iris.hp += 1
 			events.append({"type": "heal"})
 	if f != null and f.kind == "sable" and training == "on":
@@ -2990,7 +3021,7 @@ func _to_lantern() -> void:
 ## toward her next mend are kept too.
 func _respawn() -> void:
 	_to_lantern()
-	iris.hp = MAX_HP
+	iris.hp = max_hp()
 	bolts.clear()
 	for f: Foe in foes:
 		if f.state == "dead" or f.state == "gone":
