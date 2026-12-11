@@ -30,11 +30,12 @@ const RED_MOD := Color(1.0, 0.5, 0.46)    # what a gray picture is multiplied by
 const PALE_RED := Color("ffd9d3")
 const INK_RED := Color("1c0306")
 const TouchScript := preload("res://touch.gd")
-# Kneeling where Sable was taken she first looks about her, frantic, before the weeping begins: this
-# many ticks of the weeping's 240 (the view's alone; the rules' SOB timing is untouched), turning to
-# look the other way every SOB_TURN ticks, and holding the last look a little before she breaks.
-const SOB_LOOK := 108
-const SOB_TURN := 22
+# The instant the flash takes Sable she is on her feet and looks about her, frantic, not understanding:
+# this many ticks, turning to look the other way every SOB_TURN of them. Only then does she go down on
+# her knees and weep. (The view's alone: it takes these ticks from the front of the rules' SOB
+# frames, whose total is unchanged.)
+const SOB_LOOK := 72
+const SOB_TURN := 18
 const PRESS_KEYS := {
 	KEY_SPACE: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge", KEY_SEMICOLON: "dodge",
@@ -1610,13 +1611,13 @@ func _iris_pose() -> Array:
 			var s: Dictionary = Sim.SOB
 			var down := int(s.down)
 			var held := down + int(s.weep)
-			if p.t < down:
-				return ["iris0_sob", p.t]
-			if p.t < down + SOB_LOOK:
-				# not yet believing it: head up, snapping from side to side looking for him
-				return ["iris0_search", (p.t - down) % int(atlas.clips["iris0_search"].n)]
+			if p.t < SOB_LOOK:
+				# the flash has just taken him: on her feet, head snapping round, looking for him
+				return ["iris0_search", mini(p.t, int(atlas.clips["iris0_search"].n) - 1)]
+			if p.t < SOB_LOOK + down:
+				return ["iris0_sob", p.t - SOB_LOOK]
 			if p.t < held:
-				return ["iris0_sobbing", (p.t - down - SOB_LOOK) % int(atlas.clips["iris0_sobbing"].n)]
+				return ["iris0_sobbing", (p.t - SOB_LOOK - down) % int(atlas.clips["iris0_sobbing"].n)]
 			if p.t < held + int(s.still):
 				return ["iris0_sob", down - 1]
 			return ["iris0_sob", maxi(0, down - 1 - (p.t - held - int(s.still)) * down / int(s.rise))]
@@ -2179,13 +2180,12 @@ func _paint_blood(c: CanvasItem) -> void:
 		c.draw_texture(_texture(art.blood.file), _screen(0.0, float(art.blood.top)))
 
 
-## The way she is drawn facing: as the rules have it, but while she looks about for Sable (before
-## the weeping) she turns to look the other way every SOB_TURN ticks, starting toward where he was.
+## The way she is drawn facing: as the rules have it, but while she looks about for Sable (as the
+## flash takes him) she turns to look the other way every SOB_TURN ticks, starting toward where he was.
 func _drawn_facing() -> int:
 	var p := game.iris
-	var d := int(Sim.SOB.down)
-	if p.state == "sob" and p.t >= d and p.t < d + SOB_LOOK - SOB_TURN / 2:
-		return p.facing if ((p.t - d) / SOB_TURN) % 2 == 0 else -p.facing
+	if p.state == "sob" and p.t < SOB_LOOK:
+		return p.facing if (p.t / SOB_TURN) % 2 == 0 else -p.facing
 	return p.facing
 
 
