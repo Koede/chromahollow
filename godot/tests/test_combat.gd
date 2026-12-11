@@ -175,7 +175,54 @@ func armor_tests() -> void:
 	check("the axe breaks armor, and the foe reels", broke and f.armor == 0)
 
 
+func weak_tests() -> void:
+	# the keeper is soft to red: a quarter more, never required
+	var out := []
+	for stance in ["", "red", "blue"]:
+		var g := Sim.new()
+		g.iris.stance = stance
+		var k := g.keeper
+		var before := k.hp
+		for i in 6:
+			g._damage(k, 4, false)
+			if k.state == "dead":
+				break
+		out.append(before - k.hp)
+	check("gray and the wrong color do the plain damage to the keeper", out[0] == 24 and out[2] == 24)
+	check("the color it is soft to does a quarter more (6 blows of 4 -> 30)", out[1] == 30)
+	var g := Sim.new()
+	g.iris.stance = "red"
+	g._damage(g.keeper, 1, false)
+	check("small blows add up to the quarter instead of rounding it away", g.keeper.hp == int(Sim.FOES.keeper.hp) - 1)
+	g._damage(g.keeper, 1, false)
+	g._damage(g.keeper, 1, false)
+	g._damage(g.keeper, 1, false)
+	check("... the fourth one pays it out", g.keeper.hp == int(Sim.FOES.keeper.hp) - 5)
+
+
+func hollow_tests() -> void:
+	var g := Sim.new()
+	check("by default she has five hits", g.max_hp() == 5 and g.iris.hp == 5)
+	g.set_hollow(true)
+	check("Hollow mode gives her three", g.max_hp() == 3 and g.iris.hp == 3)
+	g.iris.hp = 1
+	for i in int(Sim.PARRIES_TO_HEAL):
+		g._count_parry(null)
+	check("... and parries do not mend", g.iris.hp == 1)
+	g.set_hollow(false)
+	g.iris.hp = 1
+	for i in int(Sim.PARRIES_TO_HEAL):
+		g._count_parry(null)
+	check("(in the normal game they do)", g.iris.hp == 2)
+	g.set_hollow(true)
+	g.iris.hp = 0
+	g._respawn()
+	check("a lantern restores a Hollow health bar to three, not five", g.iris.hp == 3)
+
+
 func _init() -> void:
+	weak_tests()
+	hollow_tests()
 	guard_tests()
 	late_dodge_tests()
 	armor_tests()

@@ -260,7 +260,8 @@ var pressed := {}
 var on_pad := false           # the last thing pressed or pushed was on a controller
 var stick_up := false
 var stick_left := false
-var shapes := false           # also mark colored blows with a shape, for anyone who cannot tell the colors apart
+var shapes := true            # every colored blow carries a shape of its own and a tone (F2 turns the shapes off)
+var hollow := false           # Hollow mode: fewer hits, no mending from parries (H on the pause card)
 var bone := Color("f3ecdd")
 var ink := Color("120e1b")
 var stop := 4                 # the picked impact: frames a light hit holds the picture
@@ -464,6 +465,7 @@ func _begin(stage_name: String, at := "") -> void:
 	bone = PALE_RED if world == "red" else Color(String(atlas.colors.bone))
 	ink = INK_RED if world == "red" else Color(String(atlas.colors.ink))
 	game = Sim.new(stage)
+	game.set_hollow(hollow)
 	level = Sim.level(stage)
 	art = atlas[world]
 	if at != "":
@@ -554,6 +556,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 		elif code == KEY_F2:
 			shapes = not shapes
+		elif code == KEY_H and paused:
+			hollow = not hollow
+			game.set_hollow(hollow)
 		elif PRESS_KEYS.has(code) and not paused:
 			pressed[PRESS_KEYS[code]] = true
 	elif event is InputEventMouseButton and event.pressed and not paused:
@@ -977,6 +982,9 @@ func _react() -> void:
 				white_t = 4
 				_play("crash", 0.6, -2.0)
 				_dust(e.pos, 8, Vector2(-p.facing * 0.8, -0.5), 0.9, Color(bone, 0.8), 0.05, 18)
+			"weak_hit":
+				_fx("fx_parry", e.pos)
+				_play("hit", 1.25, -4.0)
 			"late_dodge":
 				_fx("fx_parry", e.pos)
 				_play("glance", 1.4, -3.0)
@@ -1004,7 +1012,8 @@ func _react() -> void:
 				# axe at the top of its rise, a husk's knife as it draws back, a beast's horns as its
 				# head goes down for a toss. One cue for all of them, as the yard taught it.
 				glints.append({"who": e.who, "pos": e.pos, "t": 0})
-				_play("glance", 1.7, -8.0)
+				# the cue has a tone for each color, on by default: gray's is the plain one
+				_play("glance", _tone(String(e.get("color", ""))), -8.0)
 			"keeper_half":
 				# half gone: the crack runs up the bell, and from here it comes down twice
 				shake = maxi(shake, 12)
@@ -2567,6 +2576,8 @@ func _paint_pause(c: CanvasItem) -> void:
 	# the shapes only matter once a colored blow can come
 	if stage == "red" or game.has_red:
 		low.append("%s  SHAPES ON COLORED BLOWS: %s" % [NAMES.shapes[k], "ON" if shapes else "OFF"])
+	if not on_pad:
+		low.append("H  HOLLOW MODE (3 HITS, NO MENDING): %s" % ("ON" if hollow else "OFF"))
 	var ly := 150
 	for line in low:
 		_words(c, line, ly, bone, 1, 0.6)
@@ -2689,17 +2700,41 @@ func _paint_shapes(c: CanvasItem) -> void:
 		_shape(c, top.clamp(Vector2(6, 3), VIEW - Vector2(7, 9)), f.color)
 
 
-## The shape that stands for a color: red is a triangle, point down. (Each color to come gets a
-## shape of its own.) It is pale with a dark rim and a heart of the color, so that it reads on
-## the red cloth, on the fog and on ink alike. `top` is the middle of its upper edge.
+## The shape that stands for a color. Each color has its own (red a triangle, point down; blue a
+## diamond), so a blow can be read without telling the hues apart. A color not listed here takes
+## the next shape from the set by its name, the same one every time. It is pale with a dark rim and
+## a heart of the color, so that it reads on the red cloth, on the fog and on ink alike. `top` is
+## the middle of its upper edge.
+const SHAPE_ROWS := {
+	"triangle": [4, 3, 2, 1, 0], "diamond": [0, 1, 2, 1, 0], "square": [2, 2, 2, 2, 2],
+	"disc": [1, 2, 2, 2, 1], "plus": [0, 0, 3, 0, 0], "wedge": [0, 1, 2, 3, 4],
+}
+const SHAPE_OF := {"red": "triangle", "blue": "diamond", "yellow": "square", "green": "disc", "orange": "plus", "purple": "wedge"}
+
+
+func _shape_name(color: String) -> String:
+	if SHAPE_OF.has(color):
+		return SHAPE_OF[color]
+	var names: Array = SHAPE_ROWS.keys()
+	return names[absi(color.hash()) % names.size()]
+
+
+## The pitch of the cue's glint for a blow of this color: gray keeps the plain one.
+func _tone(color: String) -> float:
+	if color == "":
+		return 1.7
+	return {"red": 1.35, "blue": 2.05, "yellow": 2.4, "green": 1.1, "orange": 1.55, "purple": 0.9}.get(color, 1.0 + float(absi(color.hash()) % 14) * 0.1)
+
+
 func _shape(c: CanvasItem, top: Vector2, color: String) -> void:
 	var tint := RED if color == "red" else bone
 	var pale := PALE_RED if stage == "red" else bone
+	var rows: Array = SHAPE_ROWS[_shape_name(color)]
 	for row in 5:
-		var half := 4 - row
+		var half := int(rows[row])
 		c.draw_rect(Rect2(top.x - half - 1, top.y + row - 1, half * 2 + 3, 3), _rim())
 	for row in 5:
-		var half := 4 - row
+		var half := int(rows[row])
 		c.draw_rect(Rect2(top.x - half, top.y + row, half * 2 + 1, 1), pale)
 	c.draw_rect(Rect2(top.x - 1, top.y + 1, 3, 1), tint)
 	c.draw_rect(Rect2(top.x, top.y + 2, 1, 1), tint)
@@ -2838,7 +2873,7 @@ func _paint_eye(c: CanvasItem) -> void:
 
 func _paint_hud(c: CanvasItem) -> void:
 	# five marks: how many blows she can still take
-	for i in Sim.MAX_HP:
+	for i in game.max_hp():
 		var r := Rect2(6 + i * 7, 6, 5, 5)
 		c.draw_rect(Rect2(r.position + Vector2(1, 1), r.size), ink)
 		if i < game.iris.hp:
