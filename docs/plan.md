@@ -225,3 +225,15 @@ Decided so far, from your picks. Nothing here is built yet.
 - The launcher has no target in the Red Kingdom yet, and neither stage has a gap to slide under. The village is lengthened and teaches the cling (the tower wall is 118 px against a two-jump reach of about 98). Eight rules of the moves are not pinned by a test. The sword snaps at the end of the air dash. Pad input for the aim, the slide and the dash has not been tried.
 - Something to find off the main path in Gray Hollow. The kennel is the only such thing so far.
 - The hidden eye, the release mechanic, the keep-the-color ending.
+
+## The purple world, slice 0: plumbing (2026-12-11)
+
+Built from the purple design doc's build plan (section 12). Only the stage exists; nothing in it works yet.
+
+- `godot/purple.json`: an empty Violet Hospice, flat ground, 2400 wide, six rooms tiling it (`rooms`: id, x0, x1, solved_when), one lantern, an `exit`. The room spans are placeholders, not the doc's layout.
+- `sim.gd`: `STAGES` gains `purple`; `has_purple` beside `has_red` and `has_blue`; `rooms` and `room_at(x)`; `_setup_purple` (she comes in with the axe, red and blue, two stripes; purple is not hers). The carry dictionary now also carries `has_red`, `has_blue` and `has_purple` into a new stage.
+- `main.gd`: `--purple` starts in the Hospice wearing purple (like `--blue`), a title card, nothing else. The look is Gray Hollow's art until the purple ramp is baked (slice 9).
+- `bot.gd`: in the purple stage it walks to the far door.
+- `tests/test_purple.gd`: 15 checks; `test_sim.gd`'s mash run now also starts in the Hospice.
+
+Guessed: that she gets `stripes = 2` and the axe on arrival; that `solved_when` is a string for now ("always" or "never"), to be replaced by real conditions in slices 1 and 2. The stance swap code still knows only red and blue: purple's chord is slice 3, and the stage will need rebasing onto blue's PR (3), which also edits `STAGES`, `has_blue` and `_swap_stance`.
