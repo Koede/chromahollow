@@ -88,7 +88,8 @@ const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the moveme
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
 	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
-	"blue": ["THE DROWNED CATHEDRAL", ""]}
+	"blue": ["THE DROWNED CATHEDRAL", ""],
+	"purple": ["THE VIOLET HOSPICE", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -426,6 +427,9 @@ func _ready() -> void:
 			bot = Bot.new()
 		elif a == "--blue":
 			start_colors.append("blue")
+		elif a == "--purple":
+			start_colors.append("purple")  # the Matron's gift, taken in advance
+			start_stage = "purple"
 		elif a == "--yellow":
 			start_colors.append("yellow")
 		elif a.begins_with("--colors="):
