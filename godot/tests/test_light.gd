@@ -342,6 +342,8 @@ func stage_tests() -> void:
 			break
 	check("... and when the turn ends the beam drops onto the socket and lights it (frame %d)" % lit_at,
 		g.light.is_lit("s1") and lit_at >= 0)
+	run(g, 40)
+	check("... and the socket opens the gate that was stopping the lamp's beam", float(g.machines.list[0].open) == 1.0)
 	# the axe turns it two: a vertical mirror, which sends the beam back
 	g = Sim.new("yellow")
 	g.iris.x = 170.0      # the axe reaches farther than the sword, so she stands farther back

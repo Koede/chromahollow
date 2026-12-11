@@ -6,6 +6,7 @@ extends RefCounted
 
 const Light := preload("res://light.gd")   # the Golden Sanctum's beams, mirrors and sockets
 const Colors := preload("res://colors.gd")
+const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
@@ -457,6 +458,7 @@ var exit_x := 0.0
 
 # the Golden Sanctum
 var light: Light = null            # its lamps, mirrors, sockets and beams; only in the yellow stage
+var machines: Machines = null      # ... and the machinery its sockets wake
 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
@@ -560,6 +562,8 @@ func _setup_yellow(lv: Dictionary) -> void:
 	light = Light.new()
 	light.solids = solids
 	light.load_level(lv)
+	machines = Machines.new(self)
+	machines.load_level(lv)
 	sable = _add_foe("sable", 40.0, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
@@ -3064,6 +3068,7 @@ func _respawn() -> void:
 	locked = Vector2(-1, -1)
 	if light != null:
 		light.reset_small()   # the small sockets go dark and the mirrors go back; a main lamp stays lit
+		machines.reset()
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
 	events.append({"type": "respawn"})
@@ -3737,6 +3742,7 @@ func step(input: Dictionary = {}) -> void:
 	_bolts_fly()
 	if light != null:
 		_light_step()
+		machines.step()
 	_advance()
 	_story_common(from_x)
 	if stage == "gray":
