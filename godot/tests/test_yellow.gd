@@ -411,18 +411,17 @@ func beam_parry_tests() -> void:
 	fire(g, Vector2(250.0, 126.0), 4, 10, {}, 27)
 	check("a turned beam is light: thrown at a turned mirror it lights the socket", g.light.is_lit("s1"))
 
-	# the hostile beam itself lights nothing
+	# the hostile beam itself is a beam: bent by a mirror into the socket it lights it
 	g = game(300.0, "")
 	g.iris.x = 560.0       # out of its way
 	g.light.mirrors.m1.step = 3
-	g.light.sockets.s1.lit = false
 	for i in 20:
 		g.beams_hostile.append({"origin": Vector2(260.0, 126.0), "dir": 4, "owner": "eye", "left": 20 - i})
 		g.step()
 	var reached := false
 	for b: Light.Beam in g.light.beams:
 		reached = reached or (b.hostile and b.end_kind == "socket")
-	check("a foe's beam, however it is bent, lights no socket (it reached it: %s)" % reached, reached and not g.light.is_lit("s1"))
+	check("a foe's beam, bent by a mirror, lights the socket it reaches (it reached it: %s)" % reached, reached and g.light.is_lit("s1"))
 
 
 func mash_tests() -> void:
