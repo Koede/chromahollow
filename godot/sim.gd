@@ -8,6 +8,8 @@ const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
 	"parkour": "res://parkour.json", "orange": "res://orange.json"}  # parkour: debug only: a movement gauntlet, never reached from play
 
+const Flame := preload("res://flame.gd")
+
 # --- mixed colors (orange: red and yellow together) ---
 const CHORD := 6                 # frames within which two color keys make one mixed color
 const MIXED := ["orange"]        # stances that are mixes: offensive, and no parry
@@ -419,6 +421,7 @@ var chord_yellow := -99
 var swap_prev := ""                # the stance before her last swap, and the frame and color of that swap,
 var swap_t := -99                  # so a second key of a chord can take the first one back
 var swap_color := ""
+var flame: Flame                   # the Amber Hearth's wicks and fires (orange only)
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
@@ -547,13 +550,22 @@ func _setup_parkour(lv: Dictionary) -> void:
 ## The Amber Hearth: an empty road for now (no foes, no art of its own: it borrows Gray Hollow's
 ## picture as a backdrop, as the parkour course does). Everything it will hold is built in slices
 ## on top of this one (docs: the orange world design document, section 12).
-func _setup_orange(_lv: Dictionary) -> void:
+func _setup_orange(lv: Dictionary) -> void:
+	flame = Flame.new(lv.get("wicks", {}))
 	has_axe = true
 	has_red = true
 	sable = _add_foe("sable", 40.0, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
 	keeper.enter("gone")
+
+
+## The Amber Hearth's own rules, a frame at a time. (So far: the flame. Slices add the machines,
+## the foes and the boss here.)
+func _story_orange() -> void:
+	flame.step()
+	for e: Dictionary in flame.events:
+		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
 
 
 func _setup_red(lv: Dictionary) -> void:
@@ -2995,6 +3007,8 @@ func _to_lantern() -> void:
 ## Back to the last lantern she lit, whole again, with nothing lost: the parries she has counted
 ## toward her next mend are kept too.
 func _respawn() -> void:
+	if flame != null:
+		flame.reset()  # a room that is not solved is as it was; what is latched stays lit
 	_to_lantern()
 	iris.hp = MAX_HP
 	bolts.clear()
@@ -3687,7 +3701,9 @@ func step(input: Dictionary = {}) -> void:
 		_story_gray()
 	elif stage == "home":
 		_story_home()
-	elif stage == "parkour" or stage == "orange":
-		pass  # debug only (parkour) or not built yet (orange): nothing to tell
+	elif stage == "parkour":
+		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
+	elif stage == "orange":
+		_story_orange()
 	else:
 		_story_red()

@@ -5,6 +5,8 @@ extends SceneTree
 ## Run: godot --headless --path godot -s tests/test_orange.gd
 
 const Sim := preload("res://sim.gd")
+const Flame := preload("res://flame.gd")
+const Bot := preload("res://bot.gd")
 
 var g: Sim
 var failures := 0
@@ -94,5 +96,164 @@ func _init() -> void:
 	run({"parry": true}, 1)
 	check("back in gray the shield comes up again", g.iris.state == "parry" and g.can_parry())
 
+	# the bot walks the empty road end to end, lighting every lantern, without a fall or a death
+	var gb := Sim.new("orange")
+	var bot := Bot.new()
+	var lit_seen := 0
+	var bad := 0
+	while gb.iris.x < gb.width - 60.0 and gb.frame < 5000:
+		gb.step(bot.decide(gb))
+		for e: Dictionary in gb.events:
+			lit_seen += 1 if e.type == "lantern" else 0
+			bad += 1 if (e.type == "fell" or e.type == "death") else 0
+	check("the bot walks the Amber Hearth from lantern to far end (%d frames), lights %d of 7 lanterns, no fall or death" % [gb.frame, lit_seen],
+		gb.iris.x >= gb.width - 60.0 and lit_seen == 7 and bad == 0)
+
+	# ---- slice 1: the flame core
+	_flame_tests()
+
 	print("%d failed" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+## A wick graph from a few nodes and edges, in px.
+func wicks(nodes: Array, edges: Array) -> Flame:
+	return Flame.new({"nodes": nodes, "edges": edges})
+
+
+func burn(f: Flame, frames: int) -> void:
+	for i in frames:
+		f.step()
+
+
+func _flame_tests() -> void:
+	# a straight 180 px wick from a free end to a bowl: 120 frames
+	var f := wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 180, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	check("a wick's length is read from its points: 180 px", f.edges.w.len == 1800)
+	check("a cold bowl starts out", not f.is_lit("b"))
+	check("a free end lights", f.light_node("a"))
+	burn(f, 119)
+	check("a front runs 1.5 px a frame: a 180 px wick has not arrived in 119 frames", not f.is_lit("b"))
+	burn(f, 1)
+	check("... and has in 120", f.is_lit("b"))
+	check("the wick behind it is ash, and cannot be lit again", not f.light_node("a") and f.edges.w.ash == [[0, 1800]])
+	burn(f, 359)
+	check("a bowl burns for 360 frames", f.is_lit("b"))
+	burn(f, 1)
+	check("... then goes out", not f.is_lit("b"))
+
+	# the pre-glow: 40 frames out a junction, brazier or gap glows
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 180, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.light_node("a")
+	burn(f, 79)
+	var frames_left: int = f.frames_to_stop(f.edges.w, f.edges.w.fronts[0].s, 1)
+	check("at 119 frames of 120 ... (sanity) the front is 41 frames out and does not glow yet", frames_left == 41 and f.glows().is_empty())
+	burn(f, 1)
+	check("40 frames before the bowl the point glows", f.glows().size() == 1 and f.glows()[0].frames == 40)
+	check("the glow is where the front will arrive: the bowl", absf(f.glows()[0].pos.x - 180.0) < 0.01)
+
+	# a junction sends the front down every branch at once
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "j", "x": 60, "y": 150, "kind": "junction"},
+		{"id": "b", "x": 150, "y": 150, "kind": "bowl"}, {"id": "c", "x": 60, "y": 90, "kind": "bowl"}],
+		[{"id": "in", "a": "a", "b": "j"}, {"id": "e1", "a": "j", "b": "b"}, {"id": "e2", "a": "j", "b": "c"}])
+	f.light_node("a")
+	burn(f, 40)
+	check("a front reaches a junction and goes down both outlets", f.edges.e1.fronts.size() == 1 and f.edges.e2.fronts.size() == 1)
+	burn(f, 40)
+	check("the shorter outlet (60 px, 40 frames) lights its bowl first", f.is_lit("c") and not f.is_lit("b"))
+	burn(f, 20)
+	check("the longer (90 px, 60 frames) lights its own", f.is_lit("b"))
+
+	# a cut: 24 px comes out, and no front crosses
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.cut("w", 1000)
+	check("a cut takes out 24 px", f.edges.w.gaps == [[1000, 1240]])
+	f.light_node("a")
+	burn(f, 400)
+	check("a front stops at the cut and the bowl beyond stays cold", not f.is_lit("b") and f.edges.w.fronts.is_empty())
+	check("it burned up to the gap and not past it", f.edges.w.ash == [[0, 1000]])
+	check("the stub beyond is lit again at its start, 24 px on", f.light_near(Vector2(124.0, 150.0), 3.0))
+	burn(f, 130)
+	check("... and burns on to the bowl", f.is_lit("b"))
+
+	# a cut under a front puts it out
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.light_node("a")
+	burn(f, 40)  # head at 60 px
+	f.cut("w", 1000)
+	check("a cut ahead of a front stops it at the gap", f.edges.w.fronts.size() == 1)
+	burn(f, 60)
+	check("... and nothing passes", f.edges.w.fronts.is_empty() and not f.is_lit("b"))
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.light_node("a")
+	burn(f, 40)
+	f.cut("w", 600)
+	check("a cut across the head itself puts the front out", f.edges.w.fronts.is_empty())
+
+	# a hearthstone latches; a reset leaves it
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "s", "x": 30, "y": 150, "kind": "stone"},
+		{"id": "c", "x": 0, "y": 100, "kind": "end"}, {"id": "b", "x": 30, "y": 100, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "s"}, {"id": "v", "a": "c", "b": "b"}])
+	f.light_node("a")
+	f.light_node("c")
+	burn(f, 25)
+	check("a hearthstone and a bowl both light", f.is_lit("s") and f.is_lit("b"))
+	burn(f, 400)
+	check("the stone stays lit for good; the bowl has gone out", f.is_lit("s") and not f.is_lit("b"))
+	f.reset()
+	check("a reset puts wicks whole and keeps what is latched", f.is_lit("s") and f.edges.w.ash.is_empty() and f.light_node("a"))
+
+	# a double bowl lights only if two fronts arrive within 30 frames
+	var dbl := func(gap_px: int) -> Flame:
+		return wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "d", "x": 90, "y": 150, "kind": "double_bowl"},
+			{"id": "c", "x": 90 + 90 + gap_px, "y": 150, "kind": "end"}],
+			[{"id": "w1", "a": "a", "b": "d"}, {"id": "w2", "a": "c", "b": "d"}])
+	f = dbl.call(0)
+	f.light_node("a")
+	f.light_node("c")
+	burn(f, 60)
+	check("two fronts arriving together light a double bowl", f.is_lit("d"))
+	f = dbl.call(0)
+	f.light_node("a")
+	burn(f, 25)
+	f.light_node("c")
+	burn(f, 200)
+	check("... one arriving 25 frames after the first still does", f.is_lit("d"))
+	f = dbl.call(0)
+	f.light_node("a")
+	burn(f, 40)
+	f.light_node("c")
+	burn(f, 200)
+	check("... but 40 frames apart does not", not f.is_lit("d"))
+
+	# fronts and the hurt
+	f = wicks([{"id": "a", "x": 0, "y": 150, "kind": "end"}, {"id": "b", "x": 300, "y": 150, "kind": "bowl"}],
+		[{"id": "w", "a": "a", "b": "b"}])
+	f.light_node("a")
+	burn(f, 40)  # head at 60 px; the bright head covers 36 to 60
+	check("she is hurt standing in the 24 px head", f.hot(Vector2(50, 150)))
+	check("... and not behind it, in the ash", not f.hot(Vector2(20, 150)))
+	check("... nor ahead of it", not f.hot(Vector2(100, 150)))
+
+	# the rule that keeps a lantern safe
+	check("a wick 30 px from a lantern is fine; 10 px is not", f.clear_of_lanterns([150.0], 180.0) and not f.clear_of_lanterns([150.0], 160.0))
+
+	# the road itself and the sim
+	var g2 := Sim.new("orange")
+	g2.step({})
+	check("the sim carries a flame (empty on the bare road)", g2.flame != null and g2.flame.is_empty())
+	var ev := []
+	var lv := {"nodes": [{"id": "a", "x": 40, "y": 150, "kind": "end"}, {"id": "b", "x": 100, "y": 150, "kind": "stone"}],
+		"edges": [{"id": "w", "a": "a", "b": "b"}]}
+	g2.flame = Flame.new(lv)
+	g2.flame.light_node("a")
+	for i in 40:
+		g2.step({})
+		for e: Dictionary in g2.events:
+			ev.append(e.type)
+	check("the sim steps it and tells of a fire lit", ev.has("flame_lit") and g2.flame.is_lit("b"))
