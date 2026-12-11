@@ -302,10 +302,10 @@ func sim_tests() -> void:
 	g.step({"parry": true})
 	check("in a mixed color the parry key raises no shield", g.iris.state != "parry" and saw(g, "no_parry"))
 	g.step({"color": "red"})
-	for i in 4:
+	for i in Sim.MIXED_EXIT:  # dropping out of a mixed color is slow: the shield waits for it
 		g.step({})
 	g.step({"parry": true})
-	check("in a primary it does", g.iris.state == "parry")
+	check("in a primary it does (after the exit)", g.iris.state == "parry")
 
 	# a blow meets her shield (its frame 0): the shield answers it if her primary is one of the blow's parents
 	var cases := [["red", "orange", true], ["yellow", "orange", true], ["blue", "orange", false], ["", "orange", true],
