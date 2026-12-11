@@ -4,7 +4,8 @@ extends Node2D
 ## placeholder sounds in audio/ by docs/studio/tools/sounds.js.
 ##
 ## Extras for trying things, after `--` on the command line:
-##   --stage=red       start in the Red Kingdom; --stage=home the walk home through Gray Hollow
+##   --stage=red       start in the Red Kingdom; --stage=home the walk home through Gray Hollow;
+##                     --stage=yellow the Golden Sanctum (--yellow also lets her wear yellow)
 ##   --at=yard         start partway (Gray Hollow: field, yard, ruins, court, spark;
 ##                     the Red Kingdom: trench, siege, tower, front, after; the walk home: court, yard)
 ##   --bot             let it play itself
@@ -60,9 +61,13 @@ const AXE_STATES := ["heavy", "crush", "chop", "chop_fall", "chop_land", "slide_
 const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jump", "land", "step",
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance"]
+const Light := preload("res://light.gd")
+const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
+const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
-const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""]}
+const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
+	"yellow": ["THE GOLDEN SANCTUM", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -247,6 +252,7 @@ var world := "gray"           # the look: "gray" (Gray Hollow, and the walk home
 var start_stage := "gray"
 var start_at := ""
 var blue_start := false       # `--blue`: wear blue from the start (no stage grants it yet)
+var yellow_start := false     # `--yellow`: wear yellow from the start (the Vigil Keeper grants it, and is not built yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
 var level: Dictionary = {}
@@ -388,6 +394,8 @@ func _ready() -> void:
 			bot = Bot.new()
 		elif a == "--blue":
 			blue_start = true
+		elif a == "--yellow":
+			yellow_start = true
 		elif a.begins_with("--at="):
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
@@ -469,6 +477,7 @@ func _begin(stage_name: String, at := "") -> void:
 	if at != "":
 		game.skip_to(at)
 	game.has_blue = blue_start
+	game.has_yellow = game.has_yellow or yellow_start
 	pressed.clear()
 	fx.clear()
 	motes.clear()
@@ -2408,6 +2417,41 @@ func _paint_front(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(roundf(mx), roundf(my), size, size), Color(bone, 0.5))
 
 
+## The light of the Golden Sanctum, drawn plainly until its art is baked: a puzzle beam is a thin pale
+## line, a hostile one a thick red bar, a mirror a slanted bar on a pivot, a socket a plate that is
+## dark until it is lit, a lamp a small box, a shut shutter a wall.
+func _paint_light(c: CanvasItem) -> void:
+	var l: Light = game.light
+	for b: Light.Beam in l.beams:
+		for i in b.points.size() - 1:
+			var a := _screen(b.points[i].x, b.points[i].y)
+			var z := _screen(b.points[i + 1].x, b.points[i + 1].y)
+			if b.hostile:
+				c.draw_line(a, z, Color(RED, 0.9), 3.0)
+			else:
+				c.draw_line(a, z, Color(LIGHT_BEAM, 0.85), 1.0)
+	for s: Dictionary in l.shutters:
+		if not l.shutter_open(s):
+			c.draw_rect(Rect2(_screen(s.x, s.y), Vector2(s.w, s.h)), Color(LIGHT_DARK, 0.9))
+	for lamp: Dictionary in l.lamps:
+		var on: bool = bool(lamp.on) or (String(lamp.power) != "" and l.is_lit(String(lamp.power)))
+		var at := _screen(lamp.x, lamp.y)
+		c.draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), LIGHT_BEAM if on else LIGHT_DARK)
+	for m: Dictionary in l.mirrors.values():
+		# a mirror shows its turn: its line swings from where it was to where it will be
+		var from := float(m.step)
+		var swing := float(posmod(int(m.pending) - int(m.step), 4)) * (1.0 - float(m.turning) / float(Light.TURN_FRAMES))
+		var line := Vector2.from_angle((from + swing) * PI / 4.0) * Light.MIRROR_HALF
+		var at := _screen(m.x, m.y)
+		c.draw_line(at - line, at + line, bone, 2.0)
+		c.draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), LIGHT_DARK)
+	for sk: Dictionary in l.sockets.values():
+		var face: Vector2 = Light.DIRS[int(sk.face)]
+		var plate := Vector2(-face.y, face.x) * Light.SOCKET_HALF
+		var at := _screen(sk.x, sk.y)
+		c.draw_line(at - plate, at + plate, LIGHT_BEAM if sk.lit else LIGHT_DARK, 3.0)
+
+
 func _paint_over(c: CanvasItem) -> void:
 	for f: Dictionary in fx:
 		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else Color.WHITE)
@@ -2423,11 +2467,13 @@ func _paint_over(c: CanvasItem) -> void:
 		var w := maxf(1.0, 5.0 - int(cut.t) * 0.45)
 		for i in range(-16, 17, 2):
 			c.draw_rect(Rect2(roundf(o.x + i * 1.2 * int(cut.facing) - w / 2.0), o.y - i, roundf(w), 2), RED)
+	if game.light != null:
+		_paint_light(c)
 	if stage == "gray":
 		_paint_end_gray(c)
 	elif stage == "red":
 		_paint_end_red(c)
-	else:
+	elif stage == "home":
 		_paint_end_home(c)
 	if fade_in > 0:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.0, 0.01, float(fade_in) / 60.0))

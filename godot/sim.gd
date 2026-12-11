@@ -4,9 +4,12 @@ extends RefCounted
 ## Each stage (walls, ledges, pits, who stands where) is read from its own json file, the same
 ## file its art is painted from.
 
+const Light := preload("res://light.gd")   # the Golden Sanctum's beams, mirrors and sockets
+
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
-	"parkour": "res://parkour.json"}  # debug only: a movement gauntlet, never reached from play
+	"parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
+	"yellow": "res://yellow.json"}    # the Golden Sanctum
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -410,6 +413,7 @@ var heal_count := 0
 var has_axe := false
 var has_red := false
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
+var has_yellow := false            # yellow is worn only once granted (the Vigil Keeper gives it; `--yellow` grants it early)
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
 var led := false                   # the game itself is walking her to where she kneels: nothing she presses counts
@@ -441,6 +445,9 @@ var absorb_t := -1                 # frames since the red began to leave the ban
 var seals: Array = []              # sealed ways: {id, x, block, open}
 var herd: Array = []               # the beast keeper, at the start and at the end: {x, y, state, t, shown, facing}
 var exit_x := 0.0
+
+# the Golden Sanctum
+var light: Light = null            # its lamps, mirrors, sockets and beams; only in the yellow stage
 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
@@ -474,10 +481,14 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_home(lv)
 	elif stage == "parkour":
 		_setup_parkour(lv)
+	elif stage == "yellow":
+		_setup_yellow(lv)
 	else:
 		_setup_red(lv)
 	if carry.has("has_axe"):
 		has_axe = carry.has_axe
+	if carry.has("has_yellow"):
+		has_yellow = carry.has_yellow
 
 
 func _setup_gray(lv: Dictionary) -> void:
@@ -526,6 +537,20 @@ func _setup_parkour(lv: Dictionary) -> void:
 	has_axe = true
 	for hx: float in lv.husks:
 		_add_foe("husk", hx, 130.0)
+	sable = _add_foe("sable", 40.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 40.0, 0.0)
+	keeper.enter("gone")
+
+
+## The Golden Sanctum. The light objects live in `light` (see light.gd); everything else is the
+## usual stage. Nobody from the other stages is here, but the two story foes are kept, gone, so
+## that nothing that looks for them finds nothing (as in the parkour course).
+func _setup_yellow(lv: Dictionary) -> void:
+	has_axe = true
+	light = Light.new()
+	light.solids = solids
+	light.load_level(lv)
 	sable = _add_foe("sable", 40.0, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
@@ -626,11 +651,27 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 ## For trying one part of a stage on its own.
 ##  Gray Hollow: "field", "yard", "ruins", "court", "spark".
 ##  The Red Kingdom: "trench", "siege", "tower", "front", "after".
+## The places a test can start in the Golden Sanctum, in the order she meets them.
+const YELLOW_BEATS := ["forecourt", "reflectory", "works", "lenswalk", "keeper", "afterlight"]
+
+
 func skip_to(beat: String) -> void:
 	# whatever was thrown up comes down where it stands
 	for f: Foe in foes:
 		f.y = stand_y(f.home) if f.state != "dead" else f.y
 		f.vy = 0.0
+	if stage == "yellow":
+		# Each beat of the tower is a lantern, in order; a tower with fewer lanterns than beats
+		# (the debug room, for now) puts her at its last. "afterlight" is after the Keeper: she has yellow.
+		var n := YELLOW_BEATS.find(beat)
+		if n < 0:
+			return
+		lit = mini(n, lanterns.size() - 1)
+		iris.x = float(lanterns[lit]) + 14.0
+		iris.y = lantern_y[lit]
+		if beat == "afterlight":
+			has_yellow = true
+		return
 	if stage == "home":
 		# "court": near the way she came in; "yard": well along, in the yard, with the climb to
 		# the tower and the village still ahead of her
@@ -816,6 +857,23 @@ func _begin_attack(state: String, weapon: String) -> void:
 	p.queued_end = false
 	p.hung = false
 	p.target = null
+	if light != null:
+		_cut_turns_mirror(state, weapon)
+
+
+## A swing turns the nearest mirror its tip reaches: one step for the sword, two for the axe (see
+## Light.cut_turns_mirror). The tip is a reach ahead of her chest, above her head for a rising cut
+## and below her feet for the plunge and the chop.
+func _cut_turns_mirror(state: String, weapon: String) -> void:
+	var p := iris
+	var reach := 50.0 if weapon == "axe" else 36.0
+	var chest := Vector2(p.x, p.y - TALL * 0.5)
+	var tip := chest + Vector2(p.facing * reach, 0.0)
+	if state == "rising":
+		tip = chest + Vector2(0.0, -reach)
+	elif state == "plunge" or state == "chop" or state == "chop_fall":
+		tip = chest + Vector2(0.0, reach)
+	light.cut_turns_mirror(tip, 2 if weapon == "axe" else 1)
 
 
 func _start_light(index: int) -> void:
@@ -1013,7 +1071,8 @@ func _start_dash() -> void:
 ## Color is a layer over the sword, axe and shield. It can change at any moment, mid-swing too:
 ## what counts is the color she wears at the instant of contact.
 func _swap_stance(color: String) -> void:
-	if color != "" and not ((color == "red" and has_red) or (color == "blue" and has_blue)):
+	if color != "" and not ((color == "red" and has_red) or (color == "blue" and has_blue) \
+			or (color == "yellow" and has_yellow)):
 		events.append({"type": "locked"})
 		return
 	iris.stance = "" if iris.stance == color else color
@@ -1119,6 +1178,8 @@ func _control(input: Dictionary) -> void:
 		_swap_stance("red")
 	elif input.get("blue", false):
 		_swap_stance("blue")
+	elif input.get("yellow", false):
+		_swap_stance("yellow")
 	elif input.get("gray", false) and p.stance != "":
 		_swap_stance(p.stance)
 	match p.state:
@@ -2951,6 +3012,8 @@ func _respawn() -> void:
 	court_on = false
 	front_on = false
 	locked = Vector2(-1, -1)
+	if light != null:
+		light.reset_small()   # the small sockets go dark and the mirrors go back; a main lamp stays lit
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
 	events.append({"type": "respawn"})
@@ -3575,6 +3638,14 @@ func _story_home() -> void:
 		events.append({"type": "home"})
 
 
+## The light, once a frame, after Iris and the foes have moved. What it did goes out as events:
+## mirror_turn, socket_lit, socket_fade.
+func _light_step() -> void:
+	light.step()
+	events.append_array(light.events)
+	light.events = []
+
+
 func step(input: Dictionary = {}) -> void:
 	frame += 1
 	events = []
@@ -3614,6 +3685,8 @@ func step(input: Dictionary = {}) -> void:
 	for f: Foe in foes:
 		_foe_think(f)
 	_bolts_fly()
+	if light != null:
+		_light_step()
 	_advance()
 	_story_common(from_x)
 	if stage == "gray":
@@ -3622,5 +3695,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_home()
 	elif stage == "parkour":
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
+	elif stage == "yellow":
+		pass  # the tower's story comes with its rooms
 	else:
 		_story_red()
