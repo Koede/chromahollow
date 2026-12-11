@@ -206,3 +206,80 @@ save("jump",whoosh(.1,400,1500,1),.3);
   }
   save("field",highpass(a,40),.3);
 }
+
+/* ======== the Golden Sanctum ========
+   Glass, brass and slow chimes. Appended after everything else so that no sound above is changed by it
+   (the noise generator is one long sequence). Nobody has listened to any of this. */
+/* a socket lights: bright glass, a fifth and an octave over it, ringing out */
+{
+  const a=buf(1.2);
+  for(const [hz,amp,decay] of [[1568,1,4.2],[2349,.55,5.5],[3136,.4,7],[4698,.18,10]])add(a,tone(1.2,hz,decay),0,amp);
+  add(a,highpass(noise(.015,(t,u)=>1-u),4000),0,.5);
+  save("chime",a,.6);
+}
+/* a socket goes dark: the same glass, lower and soon over */
+{
+  const a=buf(.6);
+  for(const [hz,amp,decay] of [[784,1,9],[1175,.5,12]])add(a,tone(.6,hz,decay),0,amp);
+  save("chime_dull",lowpass(a,2200),.4);
+}
+/* a beam running: a low steady hum with a slow beat in it. Loops (every part has a whole number of cycles in the three seconds) */
+{
+  const a=buf(3);
+  for(let i=0;i<a.length;i++){
+    const t=i/RATE;
+    a[i]=Math.sin(TAU*110*t)*.8+Math.sin(TAU*111*t)*.5+Math.sin(TAU*165*t)*.3+Math.sin(TAU*220*t)*.18+Math.sin(TAU*330*t)*.06*(.5+.5*Math.sin(TAU*t/3));
+  }
+  save("hum",a,.3);
+}
+/* machines running: a low rumble, and teeth meeting at a steady count with a chain rattling over them. Loops. */
+{
+  const len=2,n=Math.round(len*RATE),a=new Float32Array(n),raw=lowpass(noise(len+.5,()=>1),180),fade=Math.round(.25*RATE);
+  for(let i=0;i<n;i++){let v=raw[i];if(i<fade){const u=i/fade;v=v*u+raw[n+i]*(1-u)}a[i]=v*.9}
+  for(let k=0;k<8;k++){
+    const th=buf(.09);add(th,highpass(noise(.06,(t,u)=>Math.pow(1-u,2.4)),700),0,.8);
+    for(let i=0;i<th.length;i++){const t=i/RATE;th[i]+=Math.sin(TAU*(150-300*t)*t)*Math.exp(-t*50)*(k%4===0?1.3:.7)}
+    addWrap(a,th,k*len/8,.8);
+  }
+  for(const at of [.31,.62,1.37]){const ch=buf(.3);for(let j=0;j<5;j++)add(ch,tone(.1,2100+j*430,38),j*.045,.2);addWrap(a,highpass(ch,1500),at,.5)}
+  save("gears",a,.35);
+}
+/* the acolyte's censer: a chain's clink */
+{
+  const a=buf(.35);
+  for(const [hz,amp,decay] of [[2100,1,22],[3300,.6,30],[4700,.35,40],[6100,.2,50]])add(a,tone(.35,hz,decay),0,amp);
+  add(a,highpass(noise(.01,(t,u)=>1-u),3000),0,.6);
+  save("clink",a,.5);
+}
+/* the Cog venting steam */
+{
+  const a=noise(.6,(t,u)=>Math.pow(Math.sin(Math.PI*Math.min(1,u*1.4)),1.2)*Math.pow(1-u,.6));
+  save("hiss",highpass(lowpass(a,7500),2200),.5);
+}
+/* the lens-eye's cue: a tone rising over the .38 s that its ring takes to close */
+{
+  const a=buf(.42);
+  for(let i=0;i<a.length;i++){
+    const t=i/RATE,u=Math.min(1,t/.38),f=500+1100*u*u,env=Math.pow(Math.sin(Math.PI*Math.min(1,t/.42)),.7);
+    a[i]=(Math.sin(TAU*f*t)+.3*Math.sin(TAU*2*f*t))*env;
+  }
+  save("rise",a,.5);
+}
+/* a moth's wings, flaring */
+{
+  const a=noise(.32,(t,u)=>Math.pow(Math.sin(Math.PI*u),1.5)*(.5+.5*Math.sin(TAU*38*t)));
+  save("flutter",highpass(lowpass(a,4200),1400),.4);
+}
+/* the music: a slow, sparse set of chimes over a very low note, for fourteen seconds, the same every time and with no seam (what rings
+   past the end comes back in at the start). It is quiet in the dead halls and swells in the lit ones (main.gd turns it up and down). */
+{
+  const len=14,a=buf(len);
+  for(let i=0;i<a.length;i++)a[i]=Math.sin(TAU*73.5*i/RATE)*.22+Math.sin(TAU*110.25*i/RATE)*.1;      // D, and its fifth: whole cycles in fourteen seconds
+  const notes=[[0,587],[1.9,880],[3.6,698],[6.1,784],[7.4,1175],[9.3,698],[10.8,880],[12.2,587]];    // D F G A C, high up, in no hurry
+  for(const [at,hz] of notes){
+    const ch=buf(3.4);
+    for(const [r,amp,decay] of [[1,1,1.5],[2.01,.4,2.2],[3.02,.18,3.4]])add(ch,tone(3.4,hz*r,decay),0,amp);
+    addWrap(a,ch,at,.5);
+  }
+  save("chimes",a,.5);
+}
