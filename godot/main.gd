@@ -7,6 +7,8 @@ extends Node2D
 ##   --stage=red       start in the Red Kingdom; --stage=home the walk home through Gray Hollow
 ##   --at=yard         start partway (Gray Hollow: field, yard, ruins, court, spark;
 ##                     the Red Kingdom: trench, siege, tower, front, after; the walk home: court, yard)
+##   --stage=orange   the Amber Hearth (an empty road so far); --at=steps, kilns, market, table, hearth
+##   --orange          wear orange from the start (red and yellow within 6 frames, U and P)
 ##   --bot             let it play itself
 ##
 ## Esc (Start on a controller) pauses and lists the controls. R held for a second (Back on a
@@ -20,6 +22,7 @@ const Scarf := preload("res://scarf.gd")
 const VIEW := Vector2(320, 180)
 const RED := Color("ff4438")
 const BLUE := Color("3d9bff")
+const ORANGE := Color("ff9a2e")   # placeholder until the orange world has its ramp
 const GRAY_EYE := Color("b4b4b4")
 # W and the Up arrow are held for up (the rising cut, an upward dash), so only Space jumps.
 # Semicolon is a second Shift beside L: sword, axe, shield and dodge then sit under one hand, and
@@ -62,7 +65,8 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"cloth", "thud", "swell", "seal", "glance"]
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
-const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""]}
+const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
+	"orange": ["THE AMBER HEARTH", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -246,6 +250,7 @@ var stage := "gray"           # the rules in play: "gray", "red" or "home" (the 
 var world := "gray"           # the look: "gray" (Gray Hollow, and the walk home through it) or "red"
 var start_stage := "gray"
 var start_at := ""
+var orange_start := false     # `--orange`: wear orange from the start (the Hearthwarden grants it)
 var blue_start := false       # `--blue`: wear blue from the start (no stage grants it yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
@@ -388,6 +393,8 @@ func _ready() -> void:
 			bot = Bot.new()
 		elif a == "--blue":
 			blue_start = true
+		elif a == "--orange":
+			orange_start = true
 		elif a.begins_with("--at="):
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
@@ -469,6 +476,7 @@ func _begin(stage_name: String, at := "") -> void:
 	if at != "":
 		game.skip_to(at)
 	game.has_blue = blue_start
+	game.has_orange = orange_start
 	pressed.clear()
 	fx.clear()
 	motes.clear()
@@ -1860,6 +1868,8 @@ func _eye_color() -> Color:
 		return RED
 	if p.stance == "blue":
 		return BLUE
+	if p.stance == "orange":
+		return ORANGE
 	if p.state == "take" and eye_red:
 		return RED  # the first of the red has crossed from the cloth
 	return GRAY_EYE

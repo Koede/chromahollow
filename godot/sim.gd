@@ -6,7 +6,11 @@ extends RefCounted
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
-	"parkour": "res://parkour.json"}  # debug only: a movement gauntlet, never reached from play
+	"parkour": "res://parkour.json", "orange": "res://orange.json"}  # parkour: debug only: a movement gauntlet, never reached from play
+
+# --- mixed colors (orange: red and yellow together) ---
+const CHORD := 6                 # frames within which two color keys make one mixed color
+const MIXED := ["orange"]        # stances that are mixes: offensive, and no parry
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -409,6 +413,12 @@ var locked := Vector2(-1, -1)      # the stretch she cannot leave while a fight 
 var heal_count := 0
 var has_axe := false
 var has_red := false
+var has_orange := false            # orange is worn only once the Hearthwarden has fallen (`--orange` grants it)
+var chord_red := -99               # the frame U (red) was last pressed ... and P (yellow), for the orange chord
+var chord_yellow := -99
+var swap_prev := ""                # the stance before her last swap, and the frame and color of that swap,
+var swap_t := -99                  # so a second key of a chord can take the first one back
+var swap_color := ""
 var has_blue := false              # blue is worn only once granted (no blue stage yet: `--blue` grants it)
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
@@ -474,6 +484,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_home(lv)
 	elif stage == "parkour":
 		_setup_parkour(lv)
+	elif stage == "orange":
+		_setup_orange(lv)
 	else:
 		_setup_red(lv)
 	if carry.has("has_axe"):
@@ -526,6 +538,18 @@ func _setup_parkour(lv: Dictionary) -> void:
 	has_axe = true
 	for hx: float in lv.husks:
 		_add_foe("husk", hx, 130.0)
+	sable = _add_foe("sable", 40.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 40.0, 0.0)
+	keeper.enter("gone")
+
+
+## The Amber Hearth: an empty road for now (no foes, no art of its own: it borrows Gray Hollow's
+## picture as a backdrop, as the parkour course does). Everything it will hold is built in slices
+## on top of this one (docs: the orange world design document, section 12).
+func _setup_orange(_lv: Dictionary) -> void:
+	has_axe = true
+	has_red = true
 	sable = _add_foe("sable", 40.0, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
@@ -631,6 +655,15 @@ func skip_to(beat: String) -> void:
 	for f: Foe in foes:
 		f.y = stand_y(f.home) if f.state != "dead" else f.y
 		f.vy = 0.0
+	if stage == "orange":
+		# the head of each station, at its lantern: steps, kilns, market, table, hearth (the boss hall)
+		var n := ["steps", "kilns", "market", "table", "hearth"].find(beat)
+		if n > 0:
+			var at: Array = [0, 1, 3, 5, 7]
+			lit = int(at[n])
+			iris.x = float(lanterns[lit]) + 14.0
+			iris.y = stand_y(iris.x)
+		return
 	if stage == "home":
 		# "court": near the way she came in; "yard": well along, in the yard, with the climb to
 		# the tower and the village still ahead of her
@@ -1016,8 +1049,33 @@ func _swap_stance(color: String) -> void:
 	if color != "" and not ((color == "red" and has_red) or (color == "blue" and has_blue)):
 		events.append({"type": "locked"})
 		return
+	swap_prev = iris.stance
+	swap_t = frame
+	swap_color = color
 	iris.stance = "" if iris.stance == color else color
 	events.append({"type": "stance", "color": iris.stance})
+
+
+## Red and yellow pressed within CHORD frames of each other (either order, or together) make
+## orange. The first key has already worn its own pure color, so that is taken back first: a
+## chord leaves her in orange, or, if she already wore it, in the stance she wore before it.
+## Locked until the Hearthwarden has fallen. The shield is never up in a mix.
+func _swap_orange() -> void:
+	chord_red = -99
+	chord_yellow = -99
+	if not has_orange:
+		events.append({"type": "locked"})  # she keeps the pure color the first key put on
+		return
+	if frame - swap_t <= CHORD and (swap_color == "red" or swap_color == "yellow"):
+		iris.stance = swap_prev
+		swap_t = -99
+	iris.stance = "" if iris.stance == "orange" else "orange"
+	events.append({"type": "stance", "color": iris.stance})
+
+
+## Whether the shield can be raised: never in a mixed color, which is all aggression.
+func can_parry() -> bool:
+	return not MIXED.has(iris.stance)
 
 
 ## Where she kneels to lift the axe: a reach short of it, on the side its head points away from,
@@ -1090,7 +1148,8 @@ func _follow_lead() -> void:
 # ---------------------------------------------------------------- her hands
 
 ## Held keys: left, right, up, down, and aim (a Vector2i, for the air dash only, when a pad gives it).
-## Pressed this frame: jump, light, heavy, parry, dodge, red, gray.
+## Pressed this frame: jump, light, heavy, parry, dodge, red, yellow, gray. (Red and yellow within CHORD
+## frames of each other are orange.)
 func _control(input: Dictionary) -> void:
 	var p := iris
 	if led:
@@ -1100,14 +1159,14 @@ func _control(input: Dictionary) -> void:
 	p.want = dir
 	p.held_up = bool(input.get("up", false))
 	p.held_down = bool(input.get("down", false))
-	p.held_parry = bool(input.get("parry_held", false))
+	p.held_parry = bool(input.get("parry_held", false)) and can_parry()
 	var aimed: Variant = input.get("aim", Vector2i.ZERO)
 	p.aim = aimed if aimed is Vector2i else Vector2i.ZERO
 	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "take" or p.state == "sit" or p.state == "sob":
 		return
 	if input.get("jump", false):
 		p.buf_jump = JUMP_BUFFER
-	if input.get("parry", false):
+	if input.get("parry", false) and can_parry():
 		p.buf_parry = PARRY_BUFFER
 	if input.get("dodge", false):
 		p.buf_dodge = DODGE_BUFFER
@@ -1116,6 +1175,14 @@ func _control(input: Dictionary) -> void:
 	if input.get("heavy", false) and has_axe:
 		p.buf_heavy = ATTACK_BUFFER
 	if input.get("red", false):
+		chord_red = frame
+	if input.get("yellow", false):
+		chord_yellow = frame
+	var chord: bool = (input.get("red", false) or input.get("yellow", false)) \
+			and absi(chord_red - chord_yellow) <= CHORD
+	if chord:
+		_swap_orange()
+	elif input.get("red", false):
 		_swap_stance("red")
 	elif input.get("blue", false):
 		_swap_stance("blue")
@@ -3620,7 +3687,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_gray()
 	elif stage == "home":
 		_story_home()
-	elif stage == "parkour":
-		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
+	elif stage == "parkour" or stage == "orange":
+		pass  # debug only (parkour) or not built yet (orange): nothing to tell
 	else:
 		_story_red()
