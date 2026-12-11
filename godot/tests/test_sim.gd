@@ -2610,7 +2610,7 @@ func mash() -> void:
 	var starts := [["gray", "rooftops"], ["gray", "field"], ["gray", "yard"], ["gray", "ruins"], ["gray", "court"], ["gray", "spark"],
 		["red", ""], ["red", "trench"], ["red", "siege"], ["red", "tower"], ["red", "front"], ["red", "after"], ["home", ""], ["home", "court"], ["home", "yard"],
 		["blue", ""], ["blue", "font"], ["blue", "twins"], ["blue", "well"], ["blue", "culvert"], ["blue", "step"],
-		["blue", "stair"], ["blue", "weep"], ["blue", "cistern"]]
+		["blue", "stair"], ["blue", "weep"], ["blue", "cistern"], ["purple", ""]]
 	for start: Array in starts:
 		for n in 5:
 			seed(1000 + runs)

@@ -4,7 +4,8 @@ extends Node2D
 ## placeholder sounds in audio/ by docs/studio/tools/sounds.js.
 ##
 ## Extras for trying things, after `--` on the command line:
-##   --stage=red       start in the Red Kingdom; --stage=home the walk home through Gray Hollow
+##   --stage=red       start in the Red Kingdom; --stage=home the walk home through Gray Hollow;
+##                     --stage=yellow the Golden Sanctum (--yellow also lets her wear yellow)
 ##   --at=yard         start partway (Gray Hollow: field, yard, ruins, court, spark;
 ##                     the Red Kingdom: trench, siege, tower, front, after; the walk home: court, yard)
 ##                     the blue world: crossing, font, twins, well, culvert, step, stair, weep, cistern)
@@ -27,6 +28,7 @@ const VIEW := Vector2(384, 216)
 const ART_VIEW := Vector2(320, 180)
 const REST_Y := ART_VIEW.y - VIEW.y
 const RED := Color("ff4438")
+const GOLD := Color("ffd84a")        # the yellow, as drops from the crown lens and on the last card
 const BLUE := Color("3d9bff")
 const GRAY_EYE := Color("b4b4b4")
 # W and the Up arrow are held for up (the rising cut, an upward dash), so only Space jumps.
@@ -60,6 +62,7 @@ const NAMES := {
 	"move": ["A D", "STICK"], "jump": ["SPACE", "A"], "light": ["J", "X"], "heavy": ["K", "Y"],
 	"parry": ["L", "RB"], "dodge": ["SHIFT ;", "B"], "red": ["U", "RIGHT STICK UP"],
 	"gray": ["U", "CLICK RIGHT STICK"], "blue": ["I", "I"], "yellow": ["P", "P"], "shapes": ["F2", "LB"],
+	"shine": ["E", "LT"],
 	"up": ["W", "UP"], "down": ["S", "DOWN"], "aim": ["W A S D", "STICK"],
 }
 # Numbers of the rules this view needs, copied rather than named so that it also runs against
@@ -77,10 +80,16 @@ const AXE_STATES := ["heavy", "crush", "chop", "chop_fall", "chop_land", "slide_
 const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jump", "land", "step",
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance"]
+const Light := preload("res://light.gd")
+const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
+const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
+const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
-	"blue": ["THE DROWNED CATHEDRAL", ""]}
+	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
+	"blue": ["THE DROWNED CATHEDRAL", ""],
+	"purple": ["THE VIOLET HOSPICE", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -88,6 +97,7 @@ const LIFT_HOLD := 3           # frames the lying axe stays drawn into the lift,
 const FLOOR_ON_SCREEN := 166.0 * 216.0 / 180.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
 const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
+const YELLOW_CARD := 700       # the Golden Sanctum's last card can be answered after this many frames of the end
 const HOME_CARD := 640         # ... and until the last card can be answered
 const RED_TRAVEL := 38         # frames a mote of the red takes from the cloth to her eye
 # The banner seen from the watch tower: where its pole stands on the far layer's picture (the
@@ -328,11 +338,15 @@ var blood_reach := -1.0       # how far the old blood has spread, or -1 before i
 var absorb := -1              # frames since the red began leaving the banner, or -1
 var cloth: Array = []         # where the red is in the fallen banner, from the bearer's feet: [Vector2]
 var eye_red := false          # the first of the red has reached her eye
+var absorb_from := Vector2.ZERO   # in the Golden Sanctum: where the yellow leaves the cracked crown lens from
+var day_t := -1               # frames since the Great Lens's roof opened and the daylight came, or -1
+var flash_t := -1             # frames since the lamplighter's last flash, or -1
 var glints: Array = []        # the cues showing now: {who, pos, t}
 var lash := -1                # frames since the warning for the cloth began, or -1
 var axe_lay := {}             # the axe on the ground: {x, dir, t}; t counts from the lift, -1 before it
 var look_down := 0.0          # how far the camera has dipped to show a drop
 var banner_view := 0.0        # how far it has risen to take in the whole banner at the front, 0 to 1
+var lens_view := 0.0          # ... and, on the Oculus roof, how far it has risen to take in the Great Lens, 0 to 1
 var banner_room := 0.0        # the height of the tallest picture of the bearer and its banner
 var far_seen := -1            # frames since she first stood on the watch tower, or -1
 var far_top := -1.0           # the far banner's top on its layer's picture, or -1 until it is worked out
@@ -413,6 +427,11 @@ func _ready() -> void:
 			bot = Bot.new()
 		elif a == "--blue":
 			start_colors.append("blue")
+		elif a == "--purple":
+			start_colors.append("purple")  # the Matron's gift, taken in advance
+			start_stage = "purple"
+		elif a == "--yellow":
+			start_colors.append("yellow")
 		elif a.begins_with("--colors="):
 			for c: String in a.substr(9).split(",", false):
 				start_colors.append(c)
@@ -545,11 +564,15 @@ func _begin(stage_name: String, at := "") -> void:
 	absorb = -1
 	cloth = []
 	eye_red = false
+	absorb_from = Vector2.ZERO
+	day_t = -1
+	flash_t = -1
 	glints = []
 	lash = -1
 	axe_lay = {}
 	look_down = 0.0
 	banner_view = 0.0
+	lens_view = 0.0
 	far_seen = -1
 	far_top = -1.0
 	council_watch = 0
@@ -641,14 +664,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
 func _last_card() -> bool:
-	return game.done and stage == "home" and end_t > HOME_CARD
+	return game.done and (stage == "home" or stage == "yellow") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
 
 
 ## The whole game from its first step, as if by someone who has never played: this is the only
 ## place where what she has done is forgotten.
 func _begin_again() -> void:
 	used = {}
-	_begin("gray")
+	_begin("yellow" if stage == "yellow" else "gray")
 
 
 ## R (Back on a controller) held for a second begins this stage again. One press does nothing, so
@@ -672,6 +695,16 @@ func _held_parry() -> bool:
 		return true
 	for id in Input.get_connected_joypads():
 		if Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_SHOULDER):
+			return true
+	return false
+
+
+## The shine (yellow's power): E, or the left trigger. Held, not tapped.
+func _held_shine() -> bool:
+	if Input.is_physical_key_pressed(KEY_E):
+		return true
+	for id in Input.get_connected_joypads():
+		if Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.5:
 			return true
 	return false
 
@@ -774,7 +807,7 @@ func _physics_process(_delta: float) -> void:
 		pressed.erase("parry")
 		parry_stop = false
 	kept.clear()
-	if game.done and end_t > 200 and stage != "home" and (end_t > 620 or not pressed.is_empty()):
+	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home
 		_begin({"gray": "red", "red": "blue"}.get(stage, "home"))
 		return
@@ -785,6 +818,7 @@ func _physics_process(_delta: float) -> void:
 	input["down"] = _held_v(1)
 	input["aim"] = _aim()
 	input["parry_held"] = _held_parry()
+	input["shine"] = _held_shine()
 	if bot != null:
 		input = bot.decide(game)  # its own up and down pass straight through; it sends no aim
 	var was_led := game.led
@@ -865,6 +899,10 @@ func _run_clocks() -> void:
 			axe_lay = {}
 	if absorb >= 0:
 		absorb += 1
+	if day_t >= 0:
+		day_t += 1
+	if flash_t >= 0:
+		flash_t += 1
 	if far_seen >= 0:
 		far_seen += 1
 	# once the three have begun to go they go on going, whether she watches or not
@@ -1046,6 +1084,30 @@ func _react() -> void:
 				# head goes down for a toss. One cue for all of them, as the yard taught it.
 				glints.append({"who": e.who, "pos": e.pos, "t": 0})
 				_play("glance", 1.7, -8.0)
+			"slam":
+				# the Vigil Keeper's staff comes down
+				shake = maxi(shake, 10)
+				_play("thud", 0.8)
+				_burst(e.pos, 6, Color(1.0, 0.9, 0.5, 0.8), 1.6, 0.12, 18)
+			"halo_throw":
+				_play("swing", 0.7, -2.0)
+			"beam_flare":
+				# the ring round the chest lens: the cue for the beam, CUE frames before it. A soft swell, no flash.
+				_play("swell", 1.3, -6.0)
+			"vigil_reel":
+				# a halo given back, or a beam that has found its crown
+				_fx("fx_hit", e.pos)
+				shake = maxi(shake, 14)
+				_play("crash", 0.7)
+				_play("bell", 1.4, -4.0)
+				_burst(e.pos, 10, Color(1.0, 0.92, 0.5, 0.9), 2.2, 0.12, 26)
+			"vigil_phase":
+				shake = maxi(shake, 12)
+				_play("bell", 0.8 if e.phase == 1 else 0.6)
+			"vigil_down":
+				shake = maxi(shake, 22)
+				_play("crash", 0.6)
+				_burst(e.pos + Vector2(0.0, -40.0), 24, Color(1.0, 0.9, 0.45, 0.9), 2.8, 0.1, 40)
 			"keeper_half":
 				# half gone: the crack runs up the bell, and from here it comes down twice
 				shake = maxi(shake, 12)
@@ -1243,8 +1305,23 @@ func _react() -> void:
 			"absorb":
 				absorb = 0
 				eye_red = false
-				cloth = _cloth_points()
+				if stage == "yellow":
+					absorb_from = e.pos      # the cracked crown lens: the yellow leaves it as drops of pale gold
+				else:
+					cloth = _cloth_points()
 				_play("spark", 0.7)
+			"yellow_returns":
+				shake = maxi(shake, 6)
+				_play("swell")
+				_burst(e.pos, 16, Color(1.0, 0.92, 0.5, 0.9), 2.0, 0.04, 36)
+			"daylight":
+				# the roof opens: real daylight, and every machine in the tower begins
+				day_t = 0
+				_play("seal", 0.8)
+			"flash":
+				flash_t = 0
+				_play("spark", 1.6)
+				_burst(e.pos, 10, Color(1.0, 0.97, 0.7, 0.9), 1.6, 0.0, 20)
 			"red_returns":
 				blood_from = e.pos.x
 				blood_reach = 0.0
@@ -1384,6 +1461,9 @@ func _cam_target() -> Vector2:
 		# higher than FLOOR_HOLD above it does the camera rise with her, step for step, so the
 		# floor leaves the bottom smoothly and never jumps.
 		y = maxf(y, minf(stood_y - FLOOR_ON_SCREEN - maxf(0.0, stood_y - p.y - FLOOR_HOLD), REST_Y))
+	if lens_view > 0.0:
+		# on the Oculus roof it rises so that the Great Lens stays in the picture; her own feet stay in it too
+		y = maxf(minf(y, y - 34.0 * smoothstep(0.0, 1.0, lens_view)), p.y - VIEW.y + 12.0)
 	if banner_view > 0.0:
 		# at the front it rises further, until the tallest picture of the bearer fits under the top
 		# of the screen: the cloth going up is the only warning the sweep gives before its line
@@ -1432,6 +1512,7 @@ func _follow() -> void:
 	look_down = lerpf(look_down, _look_down_want(), 0.07)
 	# the rise for the banner eases in and out: it takes three quarters of a second each way
 	banner_view = move_toward(banner_view, 1.0 if _banner_up() else 0.0, 1.0 / 45.0)
+	lens_view = move_toward(lens_view, 1.0 if game.vigil_on else 0.0, 1.0 / 60.0)
 	var want := _cam_target()
 	# a dash (and for a moment after it) or a lunge covers ground faster than the easing follows:
 	# it keeps up a little harder then, so she is never left near the edge of the screen
@@ -1521,9 +1602,14 @@ func _follow() -> void:
 	# thrown off it like sparks: each mote starts inside the cloth, sags as it crosses and never
 	# rises, and the last of them arrive as the cloth is left gray.
 	if absorb >= 0 and absorb <= Sim.ABSORB_FRAMES - RED_TRAVEL and absorb % 2 == 0:
-		var from := _cloth_point()
-		motes.append({"pos": from, "from": from, "to": true, "life": RED_TRAVEL, "t": 0, "color": RED,
-			"sag": randf_range(3.0, 9.0)})
+		if stage == "yellow":
+			var at := absorb_from + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
+			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0, "color": GOLD,
+				"sag": randf_range(3.0, 9.0)})
+		else:
+			var from := _cloth_point()
+			motes.append({"pos": from, "from": from, "to": true, "life": RED_TRAVEL, "t": 0, "color": RED,
+				"sag": randf_range(3.0, 9.0)})
 
 
 ## Where the red is in the fallen bearer, measured from the bearer's feet in its picture: read
@@ -1791,6 +1877,8 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
+	if YELLOW_FOES.has(f.kind):
+		return []      # the tower's foes are drawn by _paint_yellow_foe until their pictures are baked
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
 	if kept.has(f):
 		return kept[f]
@@ -1969,7 +2057,7 @@ func _eye_color() -> Color:
 	if p.stance != "":
 		return Colors.rgb(p.stance)
 	if p.state == "take" and eye_red:
-		return RED  # the first of the red has crossed from the cloth
+		return GOLD if stage == "yellow" else RED  # the first of the color has crossed to her
 	return GRAY_EYE
 
 
@@ -2179,7 +2267,7 @@ func _paint_back(c: CanvasItem) -> void:
 		var sky: Dictionary = art.sky
 		var tint := BLUE_MOD if world == "blue" else Color.WHITE
 		c.draw_texture(_texture(sky.file),
-			Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(eye_cam.y * 0.1)), tint)
+			Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - (0.0 if stage == "yellow" else roundf(eye_cam.y * 0.1))), tint)
 		_paint_far_council(c, true)
 		_layer_at(c, art.far, tint * Color(0.7, 0.7, 0.8))
 		_paint_far_banner(c)
@@ -2210,7 +2298,9 @@ func _paint_back(c: CanvasItem) -> void:
 			var mx := fposmod(hx * 360.0 + tick * (0.05 + hy * 0.08) - eye_cam.x * 0.3, 340.0) - 10.0
 			var my := 24.0 + hy * 112.0 + sin(tick / 47.0 + i) * 4.0 - eye_cam.y * 0.3
 			c.draw_rect(Rect2(roundf(mx), roundf(my), 1, 1), Color(bone, 0.25 + 0.3 * hx))
-	if level.get("tall", false):
+	if stage == "yellow":
+		_paint_tower(c)
+	elif level.get("tall", false):
 		_paint_level_tall(c)
 	else:
 		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
@@ -2255,6 +2345,25 @@ func _paint_back(c: CanvasItem) -> void:
 			if g >= 2 and g < 7:
 				c.draw_rect(Rect2(gx - 2, gy, 5, 1), Color.WHITE)
 				c.draw_rect(Rect2(gx, gy - 2, 1, 5), Color.WHITE)
+
+
+## The Golden Sanctum's floors, walls and the ground under them, as plain blocks until its own pictures are
+## baked (slice 9). A gate is a machine and is drawn with them.
+func _paint_tower(c: CanvasItem) -> void:
+	var fill := Color(0.09, 0.08, 0.07)
+	var edge := Color(bone, 0.75)
+	var gy: float = game.ground
+	c.draw_rect(Rect2(_screen(0.0, gy), Vector2(game.width, 400.0)), fill)
+	c.draw_rect(Rect2(_screen(0.0, gy), Vector2(game.width, 1.0)), edge)
+	for i in game.solids.size():
+		if game.smooth[i]:
+			continue
+		var r: Rect2 = game.solids[i]
+		var at := _screen(r.position.x, r.position.y)
+		c.draw_rect(Rect2(at, r.size), fill)
+		c.draw_rect(Rect2(at, Vector2(r.size.x, 1.0)), edge)
+		c.draw_rect(Rect2(at, Vector2(1.0, r.size.y)), Color(edge, 0.4))
+		c.draw_rect(Rect2(at + Vector2(r.size.x - 1.0, 0.0), Vector2(1.0, r.size.y)), Color(edge, 0.4))
 
 
 ## The red accents of the walk home: the overlay baked from the level's own geometry (roofs, doors,
@@ -2642,10 +2751,15 @@ func _threatens(f: Sim.Foe) -> bool:
 			return f.state in ["thrust_windup", "thrust", "sweep_windup", "again", "sweep"]
 		"thrower":
 			return false
+		"vigil":
+			return f.state in ["slam_windup", "slam", "halo_windup", "fire"]
 	return f.state in ["windup", "again", "strike"]
 
 
 func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
+	if YELLOW_FOES.has(f.kind):
+		_paint_yellow_foe(c, f)
+		return
 	var pose := _foe_pose(f)
 	if pose.is_empty():
 		return
@@ -2662,6 +2776,106 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		var a := 0.5 if f.frozen > 30 else 0.5 * f.frozen / 30.0
 		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, tall), Color(BLUE.r, BLUE.g, BLUE.b, a))
 		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, 1.0), Color(0.85, 0.95, 1.0, a + 0.3))
+
+
+## The Golden Sanctum's foes before they have pictures: brass shapes that say what each is doing.
+## An acolyte is a robed figure with a flame, a cog a broad plated one, a lens-eye a ring with a lens
+## (its flare is the cue), a moth two small wings. White for a moment when it is struck, dim while blind.
+func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
+	if f.state == "gone":
+		return
+	var at := _screen(f.x, f.y)
+	var tall := float(f.spec.tall)
+	var half := maxf(float(f.spec.get("girth", 9.0)), 5.0)
+	var brass := Color(0.72, 0.56, 0.2)
+	if f.kind == "cog":
+		half = 12.0
+		brass = Color(0.55, 0.43, 0.2) if f.awake else Color(0.3, 0.26, 0.16)
+	elif f.kind == "acolyte":
+		half = 7.0
+		brass = Color(0.62, 0.46, 0.16)
+	if f.state == "dead":
+		c.draw_rect(Rect2(at.x - half, at.y - 5.0, half * 2.0, 5.0), Color(brass, 0.6))
+		return
+	if f.dazzle > 0:
+		brass = brass.darkened(0.4)
+	if f.flash > 6:
+		brass = Color.WHITE
+	var cue := f.state == "windup" or f.state == "flare" or f.state == "strike" or f.state == "beam"
+	match f.kind:
+		"vigil":
+			_paint_vigil(c, f, at, brass)
+		"lenseye":
+			var mid := at - Vector2(0.0, tall * 0.5)
+			c.draw_circle(mid, 7.0, brass)
+			c.draw_circle(mid, 3.0, Color(0.1, 0.07, 0.03))
+			if f.state == "flare" or f.state == "beam":
+				var a: float = 0.4 + 0.6 * float(f.t % 6 < 3)
+				c.draw_arc(mid, 10.0, 0.0, TAU, 20, Color(1.0, 0.94, 0.55, a), 1.0)
+		"moth":
+			var mid := at - Vector2(0.0, tall * 0.5)
+			var wing := 4.0 + (2.0 if tick % 8 < 4 else 0.0)
+			var col := Color.WHITE if (cue and tick % 4 < 2) else Color(0.95, 0.85, 0.5)
+			c.draw_rect(Rect2(mid.x - wing - 1.0, mid.y - 2.0, wing, 3.0), col)
+			c.draw_rect(Rect2(mid.x + 1.0, mid.y - 2.0, wing, 3.0), col)
+			c.draw_rect(Rect2(mid.x - 1.0, mid.y - 3.0, 2.0, 6.0), brass)
+		_:
+			c.draw_rect(Rect2(at.x - half, at.y - tall, half * 2.0, tall), brass)
+			c.draw_rect(Rect2(at.x - 2.0 + f.facing * 3.0, at.y - tall + 4.0, 4.0, 3.0), Color(0.1, 0.07, 0.03))
+			if cue and f.kind == "acolyte":
+				c.draw_circle(at + Vector2(f.facing * (half + 6.0), -8.0), 3.0, Color(1.0, 0.9, 0.4))
+			if f.kind == "cog" and f.awake and f.state == "windup":
+				c.draw_circle(at + Vector2(-f.facing * (half + 2.0), -tall + 8.0), 4.0, Color(0.9, 0.95, 1.0, 0.8))
+
+
+## The Vigil Keeper before it has pictures: a tall gilded figure on its dais, a chest lens (a ring flares round it
+## before the beam), a crown lens above (the weak point, bright while it can be reached) and a staff whose head glints.
+## A reeling one is dimmed and bowed; its plates are bright only while a blade can bite.
+func _paint_vigil(c: CanvasItem, f: Sim.Foe, at: Vector2, brass: Color) -> void:
+	var tall := float(f.spec.tall)
+	var half := float(f.spec.girth)
+	var open: bool = f.state == "stagger" or f.state == "reel" or (f.state == "slam_recover" and f.t <= int(f.spec.open))
+	var gold := Color(0.5, 0.38, 0.12) if not open else Color(0.92, 0.8, 0.4)   # dull while it glances blows, bright while it can be cut
+	if f.flash > 6:
+		gold = Color.WHITE
+	# the dais
+	c.draw_rect(Rect2(at.x - 30.0, at.y - 3.0, 60.0, 3.0), Color(0.55, 0.42, 0.18))
+	# (the actors' layer flattens whatever is filled to one tone, so the figure is drawn as lines)
+	var body := Rect2(at.x - half, at.y - tall, half * 2.0, tall - 3.0)
+	c.draw_rect(body, gold, false, 1.0)
+	if open:
+		c.draw_rect(body.grow(-3.0), gold, false, 1.0)       # plates open: a second line inside, the whole figure brighter
+	c.draw_line(Vector2(body.position.x + 3.0, body.position.y + 8.0), Vector2(body.end.x - 3.0, body.position.y + 8.0), gold, 1.0)
+	# the chest lens and its ring
+	var chest := at - Vector2(0.0, Sim.VIGIL_CHEST)
+	c.draw_circle(chest, 4.0, Color(1.0, 0.95, 0.6))
+	if f.state == "fire":
+		var shot: Dictionary = game.vigil_shot(f)
+		if not shot.is_empty() and int(shot.eta) > 0:
+			var grow := 1.0 - float(shot.eta) / float(Sim.CUE)
+			c.draw_arc(chest, 5.0 + 9.0 * grow, 0.0, TAU, 24, Color(1.0, 0.94, 0.55, 0.9), 1.0)
+	# the crown lens: the weak point
+	var crown := at - Vector2(0.0, Sim.VIGIL_CROWN)
+	c.draw_circle(crown, 4.0, Color(1.0, 1.0, 0.85) if open else Color(0.9, 0.7, 0.2))
+	c.draw_arc(crown, 6.0, 0.0, TAU, 16, Color(1.0, 0.9, 0.5, 0.7), 1.0)
+	# the staff: raised for a slam, and it glints at the head while it winds up
+	var raised: bool = f.state == "slam_windup" or f.state == "slam"
+	var top := at + Vector2(f.facing * (half + 6.0), -tall - (8.0 if raised else -10.0))
+	c.draw_line(at + Vector2(f.facing * (half + 6.0), -4.0), top, Color(0.8, 0.62, 0.2), 2.0)
+	if raised and f.t % 6 < 3:
+		c.draw_circle(top, 3.0, Color(1.0, 0.97, 0.7))
+	if f.state == "halo_windup":
+		c.draw_arc(at + Vector2(f.facing * 20.0, -44.0), 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.5), 2.0)
+
+
+## The Keeper's halo, rolling on the floor.
+func _paint_halo(c: CanvasItem) -> void:
+	if game.halo.is_empty() or game.vigil == null:
+		return
+	var at := _screen(float(game.halo.x), game.vigil.y)
+	var col := Color(1.0, 0.96, 0.7) if bool(game.halo.turned) else Color(1.0, 0.85, 0.3)
+	c.draw_arc(at - Vector2(0.0, Sim.HALO_R), Sim.HALO_R, 0.0, TAU, 20, col, 2.0)
+	c.draw_circle(at - Vector2(0.0, Sim.HALO_R), 2.0, Color(col, 0.6))
 
 
 ## Everyone but her, and everything that is not about to strike her.
@@ -2692,6 +2906,7 @@ func _paint_hero(c: CanvasItem) -> void:
 			_paint_foe(c, f)
 	for b: Sim.Bolt in game.bolts:
 		_sprite(c, "bolt", 0, _screen(b.x, b.y), 1 if b.vx > 0.0 else -1, 1 if b.vx > 0.0 else -1)
+	_paint_halo(c)
 
 
 ## Remembers her picture this step for the afterimages, and whether this step leaves them: a
@@ -2759,6 +2974,72 @@ func _paint_front(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(roundf(mx), roundf(my), size, size), Color(bone, 0.5))
 
 
+## The light of the Golden Sanctum, drawn plainly until its art is baked: a puzzle beam is a thin pale
+## line, a hostile one a thick red bar, a mirror a slanted bar on a pivot, a socket a plate that is
+## dark until it is lit, a lamp a small box, a shut shutter a wall.
+func _paint_light(c: CanvasItem) -> void:
+	var l: Light = game.light
+	for b: Light.Beam in l.beams:
+		for i in b.points.size() - 1:
+			var a := _screen(b.points[i].x, b.points[i].y)
+			var z := _screen(b.points[i + 1].x, b.points[i + 1].y)
+			if b.hostile:
+				c.draw_line(a, z, Color(RED, 0.9), 3.0)
+			else:
+				c.draw_line(a, z, Color(LIGHT_BEAM, 0.85), 1.0)
+	for s: Dictionary in l.shutters:
+		if not l.shutter_open(s):
+			c.draw_rect(Rect2(_screen(s.x, s.y), Vector2(s.w, s.h)), Color(LIGHT_DARK, 0.9))
+	for lamp: Dictionary in l.lamps:
+		var on: bool = bool(lamp.on) or (String(lamp.power) != "" and l.is_lit(String(lamp.power)))
+		var at := _screen(lamp.x, lamp.y)
+		c.draw_rect(Rect2(at - Vector2(2, 2), Vector2(4, 4)), LIGHT_BEAM if on else LIGHT_DARK)
+	for m: Dictionary in l.mirrors.values():
+		# a mirror shows its turn: its line swings from where it was to where it will be
+		var from := float(m.step)
+		var swing := float(posmod(int(m.pending) - int(m.step), 4)) * (1.0 - float(m.turning) / float(Light.TURN_FRAMES))
+		var line := Vector2.from_angle((from + swing) * PI / 4.0) * Light.MIRROR_HALF
+		var at := _screen(m.x, m.y)
+		c.draw_line(at - line, at + line, bone, 2.0)
+		c.draw_rect(Rect2(at - Vector2(1, 1), Vector2(2, 2)), LIGHT_DARK)
+	for sk: Dictionary in l.sockets.values():
+		var face: Vector2 = Light.DIRS[int(sk.face)]
+		var plate := Vector2(-face.y, face.x) * float(sk.get("half", Light.SOCKET_HALF))
+		var at := _screen(sk.x, sk.y)
+		c.draw_line(at - plate, at + plate, LIGHT_BEAM if sk.lit else LIGHT_DARK, 3.0)
+
+
+## The machines of the Golden Sanctum, drawn plainly: a shut gate a wall, a lift or a turntable's pad a
+## bar, a conveyor a strip with arrows, a piston's warning a blink and its head a block.
+func _paint_machines(c: CanvasItem) -> void:
+	var ms = game.machines
+	for m: Dictionary in ms.list:
+		var col := LIGHT_BEAM if m.on else LIGHT_DARK
+		match String(m.kind):
+			"gate":
+				var b: Dictionary = game.blocks[int(m.bi)]
+				if not b.open:
+					var r: Rect2 = b.rect
+					c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), Color(col, 0.8))
+			"lift", "turntable":
+				for i in (2 if String(m.kind) == "turntable" else 1):
+					var r: Rect2 = game.platforms[int(m.pi) + i]
+					c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), col)
+			"conveyor":
+				var from := _screen(m.x, m.y)
+				c.draw_rect(Rect2(from, Vector2(m.w, 2)), Color(col, 0.7))
+				var step := 8 * (1 if float(m.speed) > 0.0 else -1)
+				for x in range(0, int(m.w), 8):
+					var px := from.x + x + (game.frame / 4 * step) % 8
+					c.draw_rect(Rect2(px, from.y - 1, 2, 1), col)
+			"piston":
+				if ms.piston_warning(m) and (game.frame / 3) % 2 == 0:
+					c.draw_rect(Rect2(_screen(m.x, m.y), Vector2(4 * int(m.dir), m.h)), RED)
+				var head: Rect2 = ms.piston_head(m)
+				if head.size.x > 0.0:
+					c.draw_rect(Rect2(_screen(head.position.x, head.position.y), head.size), RED)
+
+
 func _paint_over(c: CanvasItem) -> void:
 	for f: Dictionary in fx:
 		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else (BLUE_MOD if world == "blue" else Color.WHITE))
@@ -2774,12 +3055,17 @@ func _paint_over(c: CanvasItem) -> void:
 		var w := maxf(1.0, 5.0 - int(cut.t) * 0.45)
 		for i in range(-16, 17, 2):
 			c.draw_rect(Rect2(roundf(o.x + i * 1.2 * int(cut.facing) - w / 2.0), o.y - i, roundf(w), 2), RED)
+	if game.light != null:
+		_paint_machines(c)
+		_paint_light(c)
 	if stage == "gray":
 		_paint_end_gray(c)
 	elif stage == "red":
 		_paint_end_red(c)
 	elif stage == "blue":
 		_paint_end_blue(c)
+	elif stage == "yellow":
+		_paint_afterlight(c)
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
@@ -2889,6 +3175,8 @@ func _paint_pause(c: CanvasItem) -> void:
 		rows.append([NAMES.blue[k], "BLUE, AND BACK TO GRAY"])
 	if game.owns("yellow") and not on_pad and rows.size() < 11:
 		rows.append([NAMES.yellow[k], "YELLOW, AND BACK TO GRAY"])
+	if game.owns("yellow") and rows.size() < 11:
+		rows.append(["HOLD " + NAMES.shine[k], "THE SHINE: A BEAM, AT HALF SPEED"])
 	if game.owned.size() > 1 and rows.size() < 11:
 		rows.append(["TWO KEYS" if not on_pad else "STICK", "A MIX" if not on_pad else "TWELVE COLORS"])
 	# the more rows, the closer they sit: ten still end (at 122) above GO ON
@@ -3150,6 +3438,43 @@ func _paint_end_home(c: CanvasItem) -> void:
 		_words(c, "RED HAS COME BACK", 80, RED, 2, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
 	if end_t > HOME_CARD:
 		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
+
+
+## The Golden Sanctum after the Keeper: the roof open to the daylight, green's half-gate beside the road's end, the
+## lamplighter waiting there, and when the road is walked, the dark, the kingdom's name and the last card.
+func _paint_afterlight(c: CanvasItem) -> void:
+	if day_t >= 0:
+		# the daylight comes in softly: a warm wash that never goes past a tenth, and a few pale shafts down from the roof
+		var a := 0.10 * smoothstep(0.0, 120.0, float(day_t)) * (1.0 - clampf((end_t - 40) / 120.0, 0.0, 1.0))
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(1.0, 0.95, 0.7, a))
+	if game.light != null and level.has("green"):
+		var gr: Dictionary = level.green
+		var door := _screen(float(gr.x), game.ground_of_exit())
+		var yl: bool = game.light.is_lit("s_gy")
+		var bl: bool = game.light.is_lit("s_gb")
+		# the door: a frame, two lenses (the yellow one lit once her shine has found it), and a seam that stays shut
+		c.draw_rect(Rect2(door.x - 12, door.y - 84, 24, 84), Color(LIGHT_DARK, 0.9), false, 1.0)
+		c.draw_line(Vector2(door.x, door.y - 84), Vector2(door.x, door.y), Color(LIGHT_DARK, 0.9), 1.0)
+		c.draw_circle(door + Vector2(0, -24), 4.0, LIGHT_BEAM if yl else LIGHT_DARK)
+		c.draw_circle(door + Vector2(0, -66), 4.0, Color(0.55, 0.7, 1.0) if bl else Color(0.2, 0.25, 0.35))
+	if level.has("green"):
+		# the lamplighter on the road's end, with her hand mirror
+		var lp := _screen(game.exit_x + 70.0, game.ground_of_exit())
+		c.draw_line(lp, lp + Vector2(0, -26), bone, 1.0)
+		c.draw_circle(lp + Vector2(0, -30), 3.0, bone)
+		c.draw_line(lp + Vector2(0, -20), lp + Vector2(-10, -26), bone, 1.0)
+		if flash_t >= 0 and flash_t < 24:
+			c.draw_arc(lp + Vector2(-12, -27), 4.0 + flash_t * 0.4, 0.0, TAU, 16, Color(1.0, 0.97, 0.7, 1.0 - flash_t / 24.0), 1.0)
+	# the end
+	if end_t > 60:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.015, 0.0, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
+	_paint_eye(c)
+	if end_t > 250:
+		_words(c, "THE GOLDEN SANCTUM", 58, bone, 2, clampf((end_t - 250) / 60.0, 0.0, 1.0))
+	if end_t > 400:
+		_words(c, "YELLOW HAS COME BACK", 80, GOLD, 2, clampf((end_t - 400) / 60.0, 0.0, 1.0))
+	if end_t > YELLOW_CARD:
+		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - YELLOW_CARD) / 60.0, 0.0, 1.0))
 
 
 func _paint_eye(c: CanvasItem) -> void:
