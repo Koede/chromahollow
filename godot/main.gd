@@ -45,6 +45,7 @@ const NAMES := {
 	"move": ["A D", "STICK"], "jump": ["SPACE", "A"], "light": ["J", "X"], "heavy": ["K", "Y"],
 	"parry": ["L", "RB"], "dodge": ["SHIFT ;", "B"], "red": ["U", "RIGHT STICK UP"],
 	"gray": ["U", "CLICK RIGHT STICK"], "blue": ["I", "I"], "yellow": ["P", "P"], "shapes": ["F2", "LB"],
+	"shine": ["E", "LT"],
 	"up": ["W", "UP"], "down": ["S", "DOWN"], "aim": ["W A S D", "STICK"],
 }
 # Numbers of the rules this view needs, copied rather than named so that it also runs against
@@ -638,6 +639,16 @@ func _held_parry() -> bool:
 	return false
 
 
+## The shine (yellow's power): E, or the left trigger. Held, not tapped.
+func _held_shine() -> bool:
+	if Input.is_physical_key_pressed(KEY_E):
+		return true
+	for id in Input.get_connected_joypads():
+		if Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.5:
+			return true
+	return false
+
+
 func _held(dir: int) -> bool:
 	var key := Input.is_physical_key_pressed(KEY_A if dir < 0 else KEY_D) \
 		or Input.is_physical_key_pressed(KEY_LEFT if dir < 0 else KEY_RIGHT)
@@ -747,6 +758,7 @@ func _physics_process(_delta: float) -> void:
 	input["down"] = _held_v(1)
 	input["aim"] = _aim()
 	input["parry_held"] = _held_parry()
+	input["shine"] = _held_shine()
 	if bot != null:
 		input = bot.decide(game)  # its own up and down pass straight through; it sends no aim
 	var was_led := game.led
@@ -2622,6 +2634,8 @@ func _paint_pause(c: CanvasItem) -> void:
 		rows.append([NAMES.blue[k], "BLUE, AND BACK TO GRAY"])
 	if game.owns("yellow") and not on_pad and rows.size() < 11:
 		rows.append([NAMES.yellow[k], "YELLOW, AND BACK TO GRAY"])
+	if game.owns("yellow") and rows.size() < 11:
+		rows.append(["HOLD " + NAMES.shine[k], "THE SHINE: A BEAM, AT HALF SPEED"])
 	if game.owned.size() > 1 and rows.size() < 11:
 		rows.append(["TWO KEYS" if not on_pad else "STICK", "A MIX" if not on_pad else "TWELVE COLORS"])
 	# the more rows, the closer they sit: ten still end (at 122) above GO ON

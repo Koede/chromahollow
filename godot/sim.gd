@@ -107,6 +107,16 @@ const DASH_CUT := {"startup": 2, "active": 6, "recovery": 10, "reach": 36.0, "da
 const DASH_SPIN := {"startup": 4, "active": 10, "recovery": 14, "reach": 40.0, "behind": 30.0, "damage": 5,
 	"drag": 0.90, "gravity": 0.15}
 
+# The yellow stance (see the Golden Sanctum's design doc, sections 4 and 6). The shine is held: a
+# puzzle beam leaves her shield for at most `max` frames, then the shield cools for `cool`; she walks
+# at `speed` of her pace meanwhile and can neither cut, parry, slide nor dash.
+const SHINE := {"max": 180, "cool": 60, "speed": 0.5}
+const DAZZLE_FRAMES := 150      # a clean yellow parry leaves the attacker blind this long, after its stagger
+const DAZZLE_SPEED := 0.5       # ... walking straight ahead at this share of its speed
+const COG_EXTRA_STAGGER := 30   # an eyeless foe cannot be blinded: its stagger is this much longer
+const TURNED_DAMAGE := 3        # a beam turned back hurts a foe it meets this much, as a bolt turned back does
+const BEAM_FRAMES := 20         # how long a hostile beam lasts, when its maker does not say
+
 const JUMP_BUFFER := 6          # a press made a little early still counts
 const PARRY_BUFFER := 8
 const DODGE_BUFFER := 6
@@ -291,6 +301,10 @@ class Iris extends Actor:
 	var landed_hit := false   # this swing has hit something
 	var free := 0             # frames left of the riposte window after a parry
 	var stance := ""          # the color she wears: "" is the gray she was born with
+	var shining := false      # yellow: her shield is a lamp (the button is held)
+	var shine_t := 0          # frames this shine has lasted
+	var shine_cool := 0       # frames before the shield can shine again
+	var shine_aim := 0        # the direction the beam leaves along, 0 to 7 clockwise from east
 	var buf_jump := 0         # frames a jump press is still remembered
 	var buf_parry := 0
 	var buf_dodge := 0
@@ -355,6 +369,8 @@ class Foe extends Actor:
 	var bleed := 0            # health it will still lose to a red parry
 	var bleed_t := 0
 	var frozen := 0           # frames it is still held in ice by a blue parry
+	var dazzle := 0           # frames it is still blind from a yellow parry (counted once its stagger is over)
+	var stagger_extra := 0    # frames added to its next stagger (an eyeless foe's yellow parry)
 	var poise := 0            # frames in which a cut will not make it flinch again
 	var vy := 0.0             # a husk thrown up, or one falling dead
 	var drift := 0            # the way a lifted husk drifts until it is cut again (0: it hangs)
@@ -459,6 +475,9 @@ var exit_x := 0.0
 # the Golden Sanctum
 var light: Light = null            # its lamps, mirrors, sockets and beams; only in the yellow stage
 var machines: Machines = null      # ... and the machinery its sockets wake
+var beams_hostile: Array = []      # beams foes fire this frame: {origin, dir, owner, left}; the foes that make them fill it
+var turned_beams: Array = []       # beams she has turned back: {origin, dir, left, hit}
+var answered := {}                 # owner of a hostile beam she has parried -> frames the beam still has to run
 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
@@ -762,7 +781,8 @@ static func height(body: Actor) -> float:
 
 ## How fast she runs: RUN_SPEED from a stand, RUN_TOP once she has built her momentum.
 static func run_speed(body: Iris) -> float:
-	return RUN_SPEED + (RUN_TOP - RUN_SPEED) * body.momentum
+	var v := RUN_SPEED + (RUN_TOP - RUN_SPEED) * body.momentum
+	return v * float(SHINE.speed) if body.shining else v
 
 
 ## The slide's speed over running speed on frame t (see SLIDE).
@@ -1208,16 +1228,6 @@ func _control(input: Dictionary) -> void:
 	p.aim = aimed if aimed is Vector2i else Vector2i.ZERO
 	if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "take" or p.state == "sit" or p.state == "sob":
 		return
-	if input.get("jump", false):
-		p.buf_jump = JUMP_BUFFER
-	if input.get("parry", false):
-		p.buf_parry = PARRY_BUFFER
-	if input.get("dodge", false):
-		p.buf_dodge = DODGE_BUFFER
-	if input.get("light", false):
-		p.buf_light = ATTACK_BUFFER
-	if input.get("heavy", false) and has_axe:
-		p.buf_heavy = ATTACK_BUFFER
 	var toggled := ""
 	for c: String in Colors.ids():
 		if input.get(c, false):  # a toggle, by color id: the old keys' way
@@ -1229,6 +1239,20 @@ func _control(input: Dictionary) -> void:
 		_swap_stance(toggled)
 	elif input.get("gray", false) and p.stance != "":
 		_swap_stance(p.stance)
+	_shine_step(input)   # after the color: a shield no longer yellow is no longer lit
+	if input.get("jump", false):
+		p.buf_jump = JUMP_BUFFER
+	if p.shining:
+		pass  # a lit shield cannot parry, cut, slide or dash
+	else:
+		if input.get("parry", false):
+			p.buf_parry = PARRY_BUFFER
+		if input.get("dodge", false):
+			p.buf_dodge = DODGE_BUFFER
+		if input.get("light", false):
+			p.buf_light = ATTACK_BUFFER
+		if input.get("heavy", false) and has_axe:
+			p.buf_heavy = ATTACK_BUFFER
 	match p.state:
 		"free":
 			_act_free(dir)
@@ -2345,6 +2369,7 @@ func _kill(f: Foe) -> void:
 	f.hp = 0
 	f.bleed = 0
 	f.frozen = 0
+	f.dazzle = 0
 	f.enter("dead")
 	events.append({"type": "kill", "foe": f.kind, "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
 	if f.kind == "keeper":
@@ -2423,6 +2448,15 @@ func _foe_think(f: Foe) -> void:
 			if f.hp <= 0:
 				_kill(f)
 				return
+	if f.dazzle > 0 and not ["stagger", "hit", "launched", "downed"].has(f.state):
+		# blind: it begins no blow, never turns toward her, and walks on the way it faces
+		f.dazzle -= 1
+		if f.state != "approach":
+			f.enter("approach")
+		_walk_blind(f)
+		if f.dazzle == 0:
+			events.append({"type": "dazzle_end", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+		return
 	# after the red comes back, what is left out here strikes in red
 	if f.kind == "beast":
 		f.color = "red" if has_red else ""
@@ -2438,6 +2472,31 @@ func _foe_think(f: Foe) -> void:
 			_think_bearer(f)
 		_:
 			_think_melee(f)
+
+
+## A blinded foe: straight ahead at half its speed, turning back at the end of its ground, at a wall
+## or at a lip. A foe with nowhere to go (its ground has no length) stands.
+func _walk_blind(f: Foe) -> void:
+	f.moving = false
+	if f.hi - f.lo < 1.0:
+		return
+	var step: float = float(f.spec.speed) * DAZZLE_SPEED * f.facing
+	var nx := f.x + step
+	var girth: float = maxf(float(f.spec.get("girth", 8.0)), 4.0)
+	var body := Rect2(nx - girth, f.y - float(f.spec.tall), girth * 2.0, float(f.spec.tall)).grow(-0.5)
+	var turn := nx <= f.lo or nx >= f.hi
+	if not turn:
+		for r: Rect2 in solids:
+			if body.intersects(r):
+				turn = true
+		var ahead := floor_at(nx + f.facing * girth, f.y - 1.0)
+		if ahead == INF or ahead > f.y + 12.0:
+			turn = true
+	if turn:
+		f.facing = -f.facing
+	else:
+		f.x = nx
+		f.moving = true
 
 
 ## Sable, the husks, the bell keeper: walk up, wind up, strike, recover.
@@ -2512,7 +2571,8 @@ func _think_melee(f: Foe) -> void:
 			if f.t >= s.recovery:
 				f.enter("approach")
 		"stagger":
-			if f.t >= (int(s.owed) if f.second else int(s.stagger)):
+			if f.t >= (int(s.owed) if f.second else int(s.stagger)) + f.stagger_extra:
+				f.stagger_extra = 0
 				_owed_blow(f, dx)
 		"hit":
 			if f.t >= s.hit_stun:
@@ -2948,6 +3008,14 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			# a blue parry holds the attacker in ice, whatever color its blow was
 			f.frozen = FREEZE_TICKS
 			events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+		if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer"].has(f.kind):
+			# a yellow parry blinds the attacker for a while, after its stagger (an eyeless one
+			# staggers longer instead, and a boss is not blinded by any parry)
+			if f.spec.get("eyeless", false):
+				f.stagger_extra = COG_EXTRA_STAGGER
+			elif not f.spec.get("boss", false):
+				f.dazzle = DAZZLE_FRAMES
+				events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
@@ -2980,6 +3048,7 @@ func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 	taken += 1
 	events.append({"type": "hurt", "pos": at, "by": by})
 	led = false  # a blow ends a lead; if she is still near enough when she is up, it begins again
+	_end_shine(false)
 	_lose_hold()
 	p.weapon = "sword"
 	p.enter("hurt")
@@ -3014,6 +3083,9 @@ func _count_parry(f: Foe) -> void:
 
 func _to_lantern() -> void:
 	var p := iris
+	_end_shine(false)
+	turned_beams.clear()
+	answered.clear()
 	p.x = float(lanterns[lit]) + 14.0
 	p.y = lantern_y[lit]
 	p.vx = 0.0
@@ -3058,6 +3130,8 @@ func _respawn() -> void:
 		f.echo = false
 		f.bleed = 0
 		f.frozen = 0
+		f.dazzle = 0
+		f.stagger_extra = 0
 		f.enter("idle")
 		if f.kind == "keeper" or f.kind == "bearer":
 			f.hp = int(f.spec.hp)
@@ -3696,9 +3770,166 @@ func _story_home() -> void:
 ## The light, once a frame, after Iris and the foes have moved. What it did goes out as events:
 ## mirror_turn, socket_lit, socket_fade.
 func _light_step() -> void:
-	light.step()
+	# beams that are not a lamp's: her shine, the ones she has turned back, the ones foes fire
+	var extra: Array = []
+	var from: Array = []
+	if iris.shining:
+		extra.append({"origin": shield_pos(), "dir": iris.shine_aim, "hostile": false, "owner": "iris"})
+		from.append({})
+	for t: Dictionary in turned_beams:
+		extra.append({"origin": t.origin, "dir": int(t.dir), "hostile": false, "owner": "turned", "hurts_foes": TURNED_DAMAGE})
+		from.append(t)
+	for h: Dictionary in beams_hostile:
+		extra.append({"origin": h.origin, "dir": int(h.dir), "hostile": true, "owner": String(h.owner)})
+		from.append(h)
+	light.step(extra)
 	events.append_array(light.events)
 	light.events = []
+	var first := light.beams.size() - extra.size()
+	for i in extra.size():
+		var b: Light.Beam = light.beams[first + i]
+		if b.hostile:
+			_hostile_beam_hits(b, from[i])
+		elif b.hurts_foes > 0:
+			_turned_beam_hits(b, from[i])
+	beams_hostile.clear()
+	for t: Dictionary in turned_beams:
+		t.left -= 1
+	turned_beams = turned_beams.filter(func(t: Dictionary) -> bool: return int(t.left) > 0)
+	for owner: String in answered.keys():
+		answered[owner] -= 1
+		if int(answered[owner]) <= 0:
+			answered.erase(owner)
+
+
+## Where her shield is, and so where her beam leaves from.
+func shield_pos() -> Vector2:
+	return Vector2(iris.x + iris.facing * 10.0, iris.y - 24.0)
+
+
+## The beam's direction from what she holds: up and down at 45 degrees when she also holds a
+## direction, straight up or down when she holds none. The pad's stick says it outright. -1 if she
+## aims nothing at all (the shine goes straight ahead; a turned beam goes back the way it came).
+func _aim_dir(p: Iris) -> int:
+	if p.aim != Vector2i.ZERO:
+		var table := {Vector2i(1, 0): 0, Vector2i(1, 1): 1, Vector2i(0, 1): 2, Vector2i(-1, 1): 3,
+			Vector2i(-1, 0): 4, Vector2i(-1, -1): 5, Vector2i(0, -1): 6, Vector2i(1, -1): 7}
+		return int(table.get(Vector2i(signi(p.aim.x), signi(p.aim.y)), -1))
+	var up := p.held_up and not p.held_down
+	var down := p.held_down and not p.held_up
+	if not up and not down:
+		return -1
+	if p.want == 0:
+		return 6 if up else 2
+	if p.want > 0:
+		return 7 if up else 1
+	return 5 if up else 3
+
+
+## The shine: held, at most SHINE.max frames, then the shield cools. While she shines she can jump
+## and aim; a blow that hurts her ends it (see _hurt).
+func _shine_step(input: Dictionary) -> void:
+	var p := iris
+	if p.shine_cool > 0:
+		p.shine_cool -= 1
+	var want: bool = bool(input.get("shine", false)) and p.stance == "yellow" and owns("yellow") \
+			and light != null and p.shine_cool == 0 and p.state == "free"
+	if want and p.shine_t < int(SHINE.max):
+		if not p.shining:
+			events.append({"type": "shine_on"})
+			p.buf_parry = 0   # whatever was pressed a moment ago must not come out when she lets go
+			p.buf_dodge = 0
+			p.buf_light = 0
+			p.buf_heavy = 0
+		p.shining = true
+		p.shine_t += 1
+		var aim := _aim_dir(p)
+		var face: int = p.want if p.want != 0 else p.facing
+		p.shine_aim = aim if aim >= 0 else (0 if face > 0 else 4)
+	else:
+		_end_shine(p.shining and p.shine_t >= int(SHINE.max))
+
+
+func _end_shine(cool: bool) -> void:
+	var p := iris
+	if p.shining:
+		events.append({"type": "shine_off"})
+	if cool:
+		p.shine_cool = int(SHINE.cool)
+	p.shining = false
+	p.shine_t = 0
+
+
+## A hostile beam that meets her. A shield raised in time turns it: white ends the beam at the shield,
+## yellow throws it back out along her aim (or back along itself if she aims nothing). Otherwise it
+## costs a hit, once: she is safe for a while after, and the beam does not last longer than that.
+func _hostile_beam_hits(b: Light.Beam, src: Dictionary) -> void:
+	var p := iris
+	var body := Rect2(p.x - HALF, p.y - height(p), HALF * 2.0, height(p))
+	for i in b.points.size() - 1:
+		var a: Vector2 = b.points[i]
+		var z: Vector2 = b.points[i + 1]
+		var t := Light.segment_enters(a, z, body)
+		if t < 0.0:
+			continue
+		var at := a.lerp(z, t)
+		var heading := (z - a).normalized()
+		var owner := String(src.owner)
+		if answered.has(owner):
+			b.points.resize(i + 1)
+			b.points.append(at)       # already turned aside: it ends where her shield is
+			return
+		if p.state == "dead" or p.state == "pickup" or p.state == "end" or p.state == "sob" or _dodging() or p.safe > 0:
+			return
+		var coming := heading.x * p.facing < -0.5     # it comes at the front of her
+		if p.state == "parry" and p.t < PARRY.active and coming:
+			b.points.resize(i + 1)
+			b.points.append(at)
+			answered[owner] = int(src.left)
+			parries += 1
+			if p.stance == "yellow":
+				var aim := _aim_dir(p)
+				var dir := aim if aim >= 0 else posmod(_dir_of(heading) + 4, 8)
+				turned_beams.append({"origin": shield_pos(), "dir": dir, "left": int(src.left), "hit": {}})
+			else:
+				events.append({"type": "block", "pos": at})   # white deflects: the beam ends here
+			events.append({"type": "parry", "foe": "beam", "color": p.stance, "pos": at})
+			_parried(null)
+			p.safe = 8
+			_count_parry(null)
+			return
+		_hurt(1, signf(heading.x) * 2.6, at, "beam")
+		return
+
+
+## The direction (0 to 7) a unit vector points along.
+func _dir_of(v: Vector2) -> int:
+	var best := 0
+	var best_dot := -2.0
+	for i in 8:
+		var d: float = v.dot(Light.DIRS[i])
+		if d > best_dot:
+			best_dot = d
+			best = i
+	return best
+
+
+## A beam she turned back hurts each foe it meets once, whatever it was meant to do to her.
+func _turned_beam_hits(b: Light.Beam, src: Dictionary) -> void:
+	for f: Foe in foes:
+		if f.state == "dead" or f.state == "gone" or src.hit.has(f):
+			continue
+		var girth: float = maxf(float(f.spec.get("girth", 10.0)), 6.0)
+		var tall: float = float(f.spec.get("tall", 36.0))
+		var body := Rect2(f.x - girth, f.y - tall, girth * 2.0, tall)
+		for i in b.points.size() - 1:
+			if Light.segment_enters(b.points[i], b.points[i + 1], body) >= 0.0:
+				src.hit[f] = true
+				f.flash = 8
+				landed += 1
+				events.append({"type": "hit", "heavy": true, "foe": f.kind, "pos": Vector2(f.x, f.y - 20.0)})
+				_damage(f, TURNED_DAMAGE, true, "beam")
+				break
 
 
 func step(input: Dictionary = {}) -> void:
