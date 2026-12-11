@@ -19,7 +19,11 @@ const Scarf := preload("res://scarf.gd")
 const Colors := preload("res://colors.gd")
 const ColorInput := preload("res://color_input.gd")
 
-const VIEW := Vector2(320, 180)
+const VIEW := Vector2(384, 216)
+## The picture the stages are painted for, and where its bottom edge is: the camera may never show
+## under the art's last row, so on the flat it rests this much above the ground band's 0.
+const ART_VIEW := Vector2(320, 180)
+const REST_Y := ART_VIEW.y - VIEW.y
 const RED := Color("ff4438")
 const BLUE := Color("3d9bff")
 const GRAY_EYE := Color("b4b4b4")
@@ -68,7 +72,7 @@ const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant t
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
 const LIFT_HOLD := 3           # frames the lying axe stays drawn into the lift, until the lifted one has its shape
-const FLOOR_ON_SCREEN := 166.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
+const FLOOR_ON_SCREEN := 166.0 * 216.0 / 180.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
 const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
 const HOME_CARD := 640         # ... and until the last card can be answered
@@ -386,6 +390,8 @@ func _ready() -> void:
 	front = _layer(_paint_front, "")
 	over = _layer(_paint_over, "")
 	_make_audio()
+	get_window().size_changed.connect(_fit_scale)
+	_fit_scale()
 	for a: String in OS.get_cmdline_user_args():
 		if a == "--bot":
 			bot = Bot.new()
@@ -399,6 +405,15 @@ func _ready() -> void:
 		elif a.begins_with("--stage="):
 			start_stage = a.substr(8)
 	_begin(start_stage, start_at)
+
+
+## Whole-number scaling keeps the pixels square, but on a phone held sideways (about 390 px tall)
+## the picture is now taller than two copies of it and would drop to one: below three copies of
+## the picture's height it is scaled by any amount instead.
+func _fit_scale() -> void:
+	var w := get_window()
+	w.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_INTEGER if w.size.y >= int(VIEW.y) * 3 \
+			else Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 
 
 func _layer(paint: Callable, shader: String) -> Layer:
@@ -1274,10 +1289,20 @@ func _swing_sound(move: String, heavy: bool) -> void:
 			_play("swing", 0.62 if heavy else randf_range(0.95, 1.1), -4.0)
 
 
+## A distance the stages were framed with at 320 x 180, scaled to the wider picture, so that she
+## sits in it where she always did.
+func _kx(v: float) -> float:
+	return v * VIEW.x / ART_VIEW.x
+
+
+func _ky(v: float) -> float:
+	return v * VIEW.y / ART_VIEW.y
+
+
 func _cam_target() -> Vector2:
 	var p := game.iris
 	# the faster she runs, the further ahead of her it looks
-	var x := p.x - 140.0 + p.facing * (22.0 + 14.0 * float(_f(p, "momentum", 0.0)))
+	var x := p.x - _kx(140.0) + p.facing * (22.0 + 14.0 * float(_f(p, "momentum", 0.0)))
 	if game.locked.x >= 0.0:
 		# a fight holds the camera on its ground
 		var a := game.locked.x - 18.0
@@ -1285,26 +1310,26 @@ func _cam_target() -> Vector2:
 		x = clampf(x, minf(a, b), maxf(a, b))
 	x = clampf(x, 0.0, game.width - VIEW.x)
 	# it only rises when she climbs, and dips to show her what is under a drop
-	var y := clampf(p.y - 100.0 + look_down, float(level.top), 0.0)
+	var y := clampf(p.y - _ky(100.0) + look_down, float(level.top), REST_Y)
 	if stage == "gray" and game.village != "over":
 		var m: Sim.Foe = game.sable
 		if p.state == "sit":
 			# the two of them on the tower, the moon over their shoulders
-			x = (p.x + m.x) * 0.5 - 118.0
-			y = p.y - 112.0
+			x = (p.x + m.x) * 0.5 - _kx(118.0)
+			y = p.y - _ky(112.0)
 		elif absf(m.x - p.x) < 260.0 and absf(m.y - p.y) < 170.0:
 			# Sable in the picture with her: halfway between them, as long as she herself stays
 			# well inside it
-			x = clampf((p.x + m.x) * 0.5 - VIEW.x * 0.5, p.x - 250.0, p.x - 70.0)
-			y = clampf(minf(p.y, m.y) - 100.0 + look_down, p.y - 150.0, p.y - 60.0)
+			x = clampf((p.x + m.x) * 0.5 - VIEW.x * 0.5, p.x - _kx(250.0), p.x - _kx(70.0))
+			y = clampf(minf(p.y, m.y) - _ky(100.0) + look_down, p.y - _ky(150.0), p.y - _ky(60.0))
 		x = clampf(x, 0.0, game.width - VIEW.x)
-		y = clampf(y, float(level.top), 0.0)
+		y = clampf(y, float(level.top), REST_Y)
 	if p.y < stood_y:
 		# A launcher, a juggle or a pogo throws her up a long way for a moment: the floor she rose
 		# from, and the feet of what she is fighting on it, stay on the screen. Only once she is
 		# higher than FLOOR_HOLD above it does the camera rise with her, step for step, so the
 		# floor leaves the bottom smoothly and never jumps.
-		y = maxf(y, minf(stood_y - FLOOR_ON_SCREEN - maxf(0.0, stood_y - p.y - FLOOR_HOLD), 0.0))
+		y = maxf(y, minf(stood_y - FLOOR_ON_SCREEN - maxf(0.0, stood_y - p.y - FLOOR_HOLD), REST_Y))
 	if banner_view > 0.0:
 		# at the front it rises further, until the tallest picture of the bearer fits under the top
 		# of the screen: the cloth going up is the only warning the sweep gives before its line
@@ -1365,7 +1390,7 @@ func _follow() -> void:
 	cam.y = lerpf(cam.y, want.y, 0.12)
 	# however far behind the easing is (stepping off the arena at the front, it starts 41 px up),
 	# her feet never leave the bottom of the screen; nor does it ever look under the ground
-	cam.y = maxf(cam.y, minf(p.y - VIEW.y + 4.0, 0.0))
+	cam.y = maxf(cam.y, minf(p.y - VIEW.y + 4.0, REST_Y))
 	if game.axe_x >= 0.0:
 		axe_lay = {"x": game.axe_x, "dir": game.axe_dir, "t": -1}
 	if lash >= 0:
