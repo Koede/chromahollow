@@ -1,39 +1,55 @@
-{
-  "note": "The Red Kingdom: a march to the front. Same conventions as level.json. Raised ground (kind plateau) makes the trenches between it. docs/studio/tools/bake-red-stage.js paints the stage from this file.",
-  "name": "THE RED KINGDOM",
-  "width": 3920,
-  "ground": 150,
-  "top": -200,
-  "light": -1,
-  "solids": [
-    [470, 118, 12, "palisade"],
-    [980, 112, 30, "cart"],
-    [1010, 124, 170, "plateau"],
-    [1300, 124, 120, "plateau"],
-    [1640, 124, 120, "plateau"],
-    [1956, 62, 16, "palisade"],
-    [2300, 20, 60, "tower"],
-    [2360, 124, 160, "plateau"],
-    [2960, 124, 580, "plateau"],
-    [3420, -200, 20, "gate"]
-  ],
-  "platforms": [],
-  "pits": [[2120, 2170]],
-  "lanterns": [40, 540, 1330, 1790, 2070, 2440, 2974, 3470],
-  "foes": [
-    {"kind": "beast", "x": 820},
-    {"kind": "beast", "x": 1540},
-    {"kind": "thrower", "x": 1906, "facing": -1},
-    {"kind": "thrower", "x": 2240, "facing": -1},
-    {"kind": "beast", "x": 2760},
-    {"kind": "bearer", "x": 3270},
-    {"kind": "beast", "x": 3720, "wakes": "red"}
-  ],
-  "herder": [330, 3850],
-  "seals": [
-    {"id": "kennel", "x": 1300, "solid": -1},
-    {"id": "gate", "x": 3420, "solid": 9}
-  ],
-  "arena": [3010, 3400],
-  "exit": 3880
+{ "note": "The Red Kingdom as one vast battlefield: the road and the siege line, then a 6,000 px field held against waves, the bearer's line, the gate and the run out. Written by docs/studio/tools/gen-red-field.js; edit that, not this. Same conventions as level.json.", "name": "THE RED KINGDOM", "tall": true, "width": 10140, "ground": 150, "top": -200, "light": -1, "solids": [ [ 470, 118, 12, "palisade" ], [ 980, 112, 30, "cart" ], [ 1010, 124, 170, "plateau" ], [ 1300, 124, 120, "plateau" ], [ 1640, 124, 120, "plateau" ], [ 1956, 62, 16, "palisade" ], [ 2300, 20, 60, "tower" ], [ 2360, 124, 160, "plateau" ], [ 2520, 124, 6000, "plateau" ], [ 8520, -76, 20, "palisade" ], [ 8540, 124, 1600, "plateau" ], [ 9000, -76, 20, "gate" ] ], "platforms": [], "pits": [ [ 2120, 2170 ] ], "lanterns": [ 40, 540, 1330, 1790, 2070, 2440, 4000, 5500, 7000, 8560, 9060 ], "foes": [ { "kind": "beast", "x": 820
+  }, { "kind": "beast", "x": 1540
+  }, { "kind": "thrower", "x": 1906, "facing": -1
+  }, { "kind": "thrower", "x": 2240, "facing": -1
+  }, { "kind": "bearer", "x": 8850
+  }, { "kind": "pike", "x": 9260, "wakes": "red"
+  }, { "kind": "beast", "x": 9480, "wakes": "red", "spec": "hound"
+  }, { "kind": "bulwark", "x": 9700, "wakes": "red"
+  }, { "kind": "beast", "x": 10040, "wakes": "red"
+  } ], "herder": [ 330, 10070 ], "seals": [ { "id": "kennel", "x": 1300, "solid": -1
+  }, { "id": "gate", "x": 9000, "solid": 11
+  }, { "id": "shed", "x": 2470, "solid": -1
+  }, { "id": "playbill", "x": 2920, "solid": -1
+  } ], "field": [ 2520, 8520 ], "field_gate": 9, "waves": [ [ { "kind": "beast", "spec": "hound"
+   }, { "kind": "pike"
+   }, { "kind": "beast", "spec": "hound"
+   } ], [ { "kind": "pike"
+   }, { "kind": "thrower", "spec": "repeater"
+   }, { "kind": "scrambler"
+   }, { "kind": "scrambler"
+   } ], [ { "kind": "bulwark"
+   }, { "kind": "beast", "spec": "hound"
+   }, { "kind": "hookman"
+   }, { "kind": "pike"
+   } ], [ { "kind": "dropper"
+   }, { "kind": "beast", "spec": "hound"
+   }, { "kind": "thrower", "spec": "repeater"
+   }, { "kind": "pike"
+   }, { "kind": "scrambler"
+   } ], [ { "kind": "warden"
+   }, { "kind": "pike"
+   }, { "kind": "pike"
+   } ], [ { "kind": "beast", "spec": "hound"
+   }, { "kind": "beast", "spec": "hound"
+   }, { "kind": "bulwark"
+   }, { "kind": "hookman"
+   }, { "kind": "thrower", "spec": "repeater"
+   } ], [ { "kind": "dropper"
+   }, { "kind": "scrambler"
+   }, { "kind": "scrambler"
+   }, { "kind": "bulwark"
+   }, { "kind": "beast", "spec": "hound"
+   }, { "kind": "pike"
+   } ], [ { "kind": "lieutenant"
+   }, { "kind": "lieutenant"
+   }, { "kind": "hookman"
+   } ], [ { "kind": "beast", "spec": "hound"
+   }, { "kind": "bulwark"
+   }, { "kind": "thrower", "spec": "repeater"
+   }, { "kind": "pike"
+   }, { "kind": "dropper"
+   }, { "kind": "hookman"
+   } ] ], "cap": 3, "breather": 120, "arena": [ 8590, 8980 ], "exit": 10100, "drop": [ 9000, 9920 ], "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 9, "after": 10
+ }
 }
