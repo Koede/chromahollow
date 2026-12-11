@@ -208,6 +208,28 @@ func _try_segment(best: Dictionary, pos: Vector2, v: Vector2, a: Vector2, b: Vec
 		_try_t(best, t, kind, id)
 
 
+## Where the segment a to b first enters the rectangle, as a share of its length from a (0 to 1), or
+## -1 if it never does. A segment that starts inside it enters at 0.
+static func segment_enters(a: Vector2, b: Vector2, r: Rect2) -> float:
+	var v := b - a
+	var t0 := 0.0
+	var t1 := 1.0
+	for axis in 2:
+		var o: float = a[axis]
+		var dv: float = v[axis]
+		var lo: float = r.position[axis]
+		var hi: float = r.position[axis] + r.size[axis]
+		if absf(dv) < 1e-9:
+			if o < lo or o > hi:
+				return -1.0
+		else:
+			var u := (lo - o) / dv
+			var w := (hi - o) / dv
+			t0 = maxf(t0, minf(u, w))
+			t1 = minf(t1, maxf(u, w))
+	return t0 if t0 <= t1 else -1.0
+
+
 # ---------------------------------------------------------------- the frame
 
 ## Once a frame, after Iris and the foes have moved. `extra` is any beams that are not lamps':
@@ -220,7 +242,9 @@ func step(extra: Array = []) -> void:
 		if bool(l.on) or (String(l.power) != "" and is_lit(String(l.power))):
 			beams.append(trace(Vector2(l.x, l.y), int(l.dir), false, String(l.id)))
 	for x: Dictionary in extra:
-		beams.append(trace(x.origin, int(x.dir), bool(x.get("hostile", false)), String(x.get("owner", ""))))
+		var b := trace(x.origin, int(x.dir), bool(x.get("hostile", false)), String(x.get("owner", "")))
+		b.hurts_foes = int(x.get("hurts_foes", 0))
+		beams.append(b)
 	for s: Dictionary in sockets.values():
 		s.hit_now = false
 	for b: Beam in beams:
