@@ -605,6 +605,7 @@ class Foe extends Actor:
 	var locked_dir := 0       # a lens-eye: the direction its flare locked
 	var aim := Vector2.ZERO   # a moth: where its dive is going
 	var socket_was_lit := false   # a cog: its socket was lit a frame ago
+	var wake_when := ""       # a Hospice foe that sleeps until this condition of the veins holds (e.g. "sluice:sP")
 	var keep_awake := false   # a cog (or any foe) the level has awake from the start: a death does not put it to sleep
 	var rest_state := "idle"       # what it goes back to after a death (a moth on its beam: feeding)
 	var queue: Array = []          # the Vigil Keeper: the blows of this attack still to come ("slam+halo": the halo)
@@ -711,6 +712,7 @@ var ice := {}                      # the one slab of ice there is, or {}: {x, y,
 var ice_cool := 0
 var base_platforms: Array[Rect2] = []
 var stance_frame := -100         # the frame she last changed color (a Hospice foe waits 6 frames after it)
+var glass: Array = []            # the Cold Ward's walls of ice: {id, x, w, open, block}; a red slash shatters one
 var seams: Array = []            # the Hospice's dusk-glass walls: {id, x, w, reward, open, block}
 var boat := {}                     # the ferryman's boat: {x, w, from, to, speed, on, moved}
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
@@ -889,6 +891,10 @@ func _setup_purple(lv: Dictionary) -> void:
 		f.keep_awake = f.awake
 	if stage == "purple_room":
 		grant("purple")   # the debug rooms try every color; the real Hospice's is the Matron's to give
+	for d: Dictionary in lv.get("glass", []):
+		var top := float(d.get("top", ground - 110.0))
+		blocks.append({"rect": Rect2(float(d.x), top, float(d.w), ground - top), "kind": "glass", "open": false, "hanging": false})
+		glass.append({"id": String(d.id), "x": float(d.x), "w": float(d.w), "open": false, "block": blocks.size() - 1})
 	for d: Dictionary in lv.get("seams", []):
 		blocks.append({"rect": Rect2(float(d.x) - 12.0, float(d.get("top", ground - 40.0)), 24.0,
 			ground - float(d.get("top", ground - 40.0))), "kind": "seam", "open": false, "hanging": false})
@@ -1030,8 +1036,11 @@ func _set_platforms() -> void:
 	platforms = base_platforms.duplicate()
 	if not boat.is_empty():
 		platforms.append(Rect2(boat.x, ground, boat.w, 4))
-	if ice.get("kind", "") == "slab" or ice.get("kind", "") == "vslab":
+	if ice.get("kind", "") == "slab":
 		platforms.append(Rect2(ice.x - ICE.w * 0.5, ice.y, ICE.w, 4))
+	if veins != null:
+		for s: Dictionary in veins.slabs:
+			platforms.append(Rect2(s.x - ICE.w * 0.5, s.y, ICE.w, 4))
 	for f: Foe in foes:
 		if f.frozen > 0 and f.state != "dead" and f.state != "gone":
 			platforms.append(Rect2(f.x - 12.0, f.y - float(f.spec.tall), 24.0, 4.0))
@@ -1068,7 +1077,12 @@ func _open(g: String) -> bool:
 ## She stands on the slab of ice.
 func on_ice() -> bool:
 	var p := iris
-	return (ice.get("kind", "") == "slab" or ice.get("kind", "") == "vslab") and p.on_ground and absf(p.y - ice.y) < 0.5 \
+	if veins != null:
+		for s: Dictionary in veins.slabs:
+			if p.on_ground and absf(p.y - s.y) < 0.5 and absf(p.x - s.x) <= ICE.w * 0.5 + 0.5:
+				return true
+		return false
+	return ice.get("kind", "") == "slab" and p.on_ground and absf(p.y - ice.y) < 0.5 \
 			and absf(p.x - ice.x) <= ICE.w * 0.5 + 0.5
 
 
@@ -1207,6 +1221,9 @@ func _flowing(i: int) -> bool:
 # ---------------------------------------------------------------- ice
 ## There is only ever one ice: a slab, or a frozen fall. This takes it away.
 func _melt_ice() -> void:
+	if veins != null:
+		veins.melt_all()
+		return
 	if ice.is_empty():
 		return
 	events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y), "kind": ice.kind})
@@ -1562,6 +1579,7 @@ func _place_foe(d: Dictionary, x: float) -> Foe:
 		f.hp = int(f.spec.hp)
 	if d.has("color"):
 		f.color = String(d.color)
+	f.wake_when = String(d.get("wake_when", ""))
 	if kind == "dropper":
 		f.y = _rest_y(f)
 		f.enter("hang")
@@ -3391,24 +3409,31 @@ func _merge_pairs() -> void:
 
 ## A gurney's weight breaks the ice it runs over: a slab under it shatters, and a dam with it.
 func _crush_ice(f: Foe) -> void:
-	var kind := String(ice.get("kind", ""))
-	if kind != "slab" and kind != "vslab":
+	if veins == null:
 		return
-	if absf(float(ice.x) - f.x) < float(ICE.w) * 0.5 + float(f.spec.get("girth", 20.0)) and absf(float(ice.y) - f.y) < 10.0:
-		events.append({"type": "shatter", "what": "ice", "by": "gurney", "pos": Vector2(ice.x, ice.y)})
-		_melt_ice()
+	for sl: Dictionary in veins.slabs.duplicate():
+		if absf(float(sl.x) - f.x) < float(ICE.w) * 0.5 + float(f.spec.get("girth", 20.0)) and absf(float(sl.y) - f.y) < 10.0:
+			events.append({"type": "shatter", "what": "ice", "by": "gurney", "pos": Vector2(sl.x, sl.y)})
+			veins.melt(sl)
 
 
-## Frozen things are brittle: the red slash breaks a slab within its reach (in the Hospice, as the design has it).
+## Frozen things are brittle: the red slash breaks every slab within its reach (in the Hospice, as the design has it).
 func _slash_shatters_ice() -> void:
-	var kind := String(ice.get("kind", ""))
-	if kind != "slab" and kind != "vslab":
+	if veins == null:
 		return
 	var p := iris
-	var ahead: float = (float(ice.x) - p.x) * p.facing
-	if ahead > -float(ICE.w) * 0.5 - 12.0 and ahead < float(SLASH.reach) + float(ICE.w) * 0.5 and absf(float(ice.y) - p.y) < 40.0:
-		events.append({"type": "shatter", "what": "ice", "pos": Vector2(ice.x, ice.y)})
-		_melt_ice()
+	for gl: Dictionary in glass:
+		var near: float = (float(gl.x) - p.x) * p.facing if p.facing > 0 else (p.x - (float(gl.x) + float(gl.w)))
+		if not gl.open and near > -12.0 and near < float(SLASH.reach) and absf(stand_y(float(gl.x)) - p.y) < 20.0:
+			gl.open = true
+			blocks[int(gl.block)].open = true
+			_stand_blocks()
+			events.append({"type": "shatter", "what": "glass", "pos": Vector2(float(gl.x) + float(gl.w) * 0.5, ground - 50.0)})
+	for sl: Dictionary in veins.slabs.duplicate():
+		var ahead: float = (float(sl.x) - p.x) * p.facing
+		if ahead > -float(ICE.w) * 0.5 - 12.0 and ahead < float(SLASH.reach) + float(ICE.w) * 0.5 and absf(float(sl.y) - p.y) < 40.0:
+			events.append({"type": "shatter", "what": "ice", "pos": Vector2(sl.x, sl.y)})
+			veins.melt(sl)
 
 
 ## The rend opens a seam it reaches, on the floor the seam stands on, and it stays open for the run.
@@ -3669,6 +3694,8 @@ func _kill(f: Foe) -> void:
 
 func _awake(f: Foe) -> bool:
 	if f.wakes == "red" and not has_red:
+		return false
+	if f.wake_when != "" and veins != null and not veins.all_cond(f.wake_when):
 		return false
 	match f.kind:
 		"cog":
