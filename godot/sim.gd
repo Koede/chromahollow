@@ -1633,7 +1633,7 @@ func _feed_foes() -> void:
 			# (a cut that runs into one it has already guttered for, a second slash near the first, is the same cut)
 			if f.fed_seen.any(func(h: Array) -> bool: return int(g[0]) <= int(h[1]) and int(h[0]) <= int(g[1])):
 				continue
-			if e.pos_at(int(g[0])).distance_to(Vector2(f.x, f.y)) >= 130.0:
+			if e.pos_at(int(g[0])).distance_to(Vector2(f.home, f.y)) >= 130.0:   # (from where it stands guard, not from where it has crept to)
 				f.fed_cut = true
 				f.fed_seen = e.gaps.duplicate(true)
 				f.enter("stagger")

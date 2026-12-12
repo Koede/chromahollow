@@ -654,6 +654,7 @@ func _foe_tests() -> void:
 	_room_tests()
 	_market_tests()
 	_table_tests()
+	_head_tests()
 
 
 func _runner_tests() -> void:
@@ -791,9 +792,10 @@ func _station_tests() -> void:
 	var reached2 := -1
 	var reached3 := -1
 	var reached4 := -1
+	var reached5 := -1
 	var hurt_at := []
 	var runner_drops := 0
-	for i in 20000:
+	for i in 26000:
 		var hp := s.iris.hp
 		s.step(bot.decide(s))
 		if s.iris.hp < hp:
@@ -803,7 +805,7 @@ func _station_tests() -> void:
 				runner_drops += 1
 		if s.iris.state == "dead":
 			deaths += 1
-		for n: String in ["B1", "W2", "BC3", "GA", "B22", "ST23", "BC4", "DB31", "DS32", "ST33", "BC34"]:
+		for n: String in ["B1", "W2", "BC3", "GA", "B22", "ST23", "BC4", "DB31", "DS32", "ST33", "BC34", "DS44", "BC45"]:
 			if not lit_at.has(n) and s.flame.is_lit(n):
 				lit_at[n] = i
 		if reached < 0 and s.iris.x >= 800.0 and s.iris.on_ground:
@@ -812,14 +814,17 @@ func _station_tests() -> void:
 			reached2 = i
 		if reached3 < 0 and s.iris.x >= 3000.0 and s.iris.on_ground:
 			reached3 = i
-		if s.iris.x >= 3800.0 and s.iris.on_ground:
+		if reached4 < 0 and s.iris.x >= 3800.0 and s.iris.on_ground:
 			reached4 = i
+		if s.iris.x >= 4200.0 and s.iris.on_ground:
+			reached5 = i
 			break
 	check("the bot plays the Watch Steps to the lantern at 800 (took %d frames)" % reached, reached >= 0)
 	check("... and the Kilns to the lantern at 2000 (took %d frames, %d deaths)" % [reached2, deaths], reached2 >= 0 and deaths == 0)
 	check("... and the Ash Market to the lantern at 3000 (took %d frames, %d deaths)" % [reached3, deaths], reached3 >= 0 and deaths == 0)
 	check("... and the Long Table to the lantern at 3800 (took %d frames, %d deaths)" % [reached4, deaths], reached4 >= 0 and deaths == 0)
-	check("... every fire of the three stations is lit", lit_at.size() == 11 and lit_at.has("BC34") and lit_at.has("DS32"))
+	check("... and the head of the table and the last beacon to the lantern at 4200 (took %d frames, %d deaths)" % [reached5, deaths], reached5 >= 0 and deaths == 0)
+	check("... every fire of the stations is lit, the last beacon too", lit_at.size() == 13 and lit_at.has("BC34") and lit_at.has("DS32") and lit_at.has("BC45") and lit_at.has("DS44"))
 	check("... she cuts the fork's B and the kiln's B in time: no bowl over them is lit, no wickrunner is let down", not lit_at.has("HB") and not lit_at.has("HBL") and runner_drops == 0)
 	var wrong := hurt_at.filter(func(x: int) -> bool: return not ((x >= 540 and x <= 800) or (x >= 1450 and x <= 2000) or (x >= 2450 and x <= 2800) or (x >= 3510 and x <= 3800)))
 	check("... and the only blows she takes are the foes' (hurt at %s)" % str(hurt_at), wrong.is_empty())
@@ -1318,7 +1323,7 @@ func _table_tests() -> void:
 	s = Sim.new("orange")
 	var bm: Sim.Foe = null
 	for f: Sim.Foe in s.foes:
-		if f.kind == "bellows":
+		if f.kind == "bellows" and f.feed == "F42":
 			bm = f
 	check("4.2: the bellows-man stands on the road at 3760 with its feed", bm != null and bm.x == 3760.0 and bm.y == 150.0 and bm.feed == "F42")
 	s.iris.x = 3545.0
@@ -1476,7 +1481,7 @@ func _table_tests() -> void:
 	s = Sim.new("orange")
 	bm = null
 	for f: Sim.Foe in s.foes:
-		if f.kind == "bellows":
+		if f.kind == "bellows" and f.feed == "F42":
 			bm = f
 	s.iris.x = 3545.0
 	s.iris.y = s.ground
@@ -1486,6 +1491,345 @@ func _table_tests() -> void:
 	s.flame.cut("F42", 500)
 	s.step({})
 	check("4.2: a second slash a hair from the first is the same cut: it does not put it out again", bm.state != "stagger")
+
+
+## The head of the table and the last beacon (design doc section 9, rooms 4.4 and 4.5), set down at the lantern at 3800. The
+## 4.2 bellows-man is gone from the road behind her; the one at 4080 is not.
+func head_game(keep_f42 := false) -> Sim:
+	var s := Sim.new("orange")
+	for f: Sim.Foe in s.foes:
+		if f.feed != "b44" and not (keep_f42 and f.feed == "F42"):
+			f.enter("gone")
+	s.lit = s.lanterns.find(3800.0)
+	s._to_lantern()
+	return s
+
+
+## Both starts lit by hand, the second 87 frames after the first (the middle of the window).
+func head_lit(s: Sim) -> void:
+	s.flame.light_node("S44a")
+	for i in 87:
+		s.step({})
+	s.flame.light_node("S44b")
+
+
+func head_foe(s: Sim) -> Sim.Foe:
+	for f: Sim.Foe in s.foes:
+		if f.feed == "b44":
+			return f
+	return null
+
+
+## She stands at (x, y) in `color` facing right and holds the shine for `frames`.
+func head_shine(s: Sim, x: float, y: float, frames := 26, color := "yellow") -> void:
+	s.step({"color": color})
+	s.iris.x = x
+	s.iris.y = y
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in frames:
+		s.step({"shine": true})
+
+
+## She slashes from `x` on the ground (the third light cut: a press every 14 frames) until a gap opens in some wick. Returns the frames it took.
+func head_slash(s: Sim, x: float) -> int:
+	s.step({"color": "red"})
+	s.iris.x = x
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in 120:
+		s.step({"light": i % 14 == 0})
+		for id: String in ["tr44", "b44", "a44", "w44b"]:
+			if not (s.flame.edges[id] as Flame.Edge).gaps.is_empty():
+				return i
+	return -1
+
+
+## One go at 4.4 and 4.5 by the bot from the lantern at 3800, `idle` frames after she was set down.
+func head_bot_run(idle: int, keep_f42 := false, from_x := -1.0) -> Dictionary:
+	var s := head_game(keep_f42)
+	if from_x > 0.0:
+		s.iris.x = from_x
+	for i in idle:
+		s.step({})
+	var bot := Bot.new()
+	var out := {"ok": false, "hurt": 0, "first": -1, "second": -1, "ds": -1, "bc": -1, "frames": -1, "foe": "", "s": s}
+	for i in 3000:
+		var hp := s.iris.hp
+		s.step(bot.decide(s))
+		if s.iris.hp < hp:
+			out.hurt += 1
+		if out.first < 0 and s.flame.touched("tr44"):
+			out.first = i
+		if out.second < 0 and s.flame.touched("w44b"):
+			out.second = i
+		if out.ds < 0 and s.flame.is_lit("DS44"):
+			out.ds = i
+		if out.bc < 0 and s.flame.is_lit("BC45"):
+			out.bc = i
+		if s.iris.x >= 4200.0 and s.iris.on_ground:
+			out.ok = true
+			out.frames = i
+			break
+	out.foe = head_foe(s).state
+	for f: Sim.Foe in s.foes:
+		if f.feed == "F42":
+			out["f42"] = f.state
+	return out
+
+
+func _head_tests() -> void:
+	Sim._levels.erase("orange")
+	var s := Sim.new("orange")
+	var fl: Flame = s.flame
+	var lens := []
+	for id: String in ["tr44", "a44", "w44b", "rl45"]:
+		lens.append(int((fl.edges[id] as Flame.Edge).len))
+	check("4.4: the first wick is 130 px (87 frames), its outlet and the second wick 250 px (167 frames each), the beacon's wick 100 px %s" % str(lens),
+		absi(lens[0] - 1300) <= 5 and absi(lens[1] - 2500) <= 5 and absi(lens[2] - 2500) <= 5 and absi(lens[3] - 1000) <= 5)
+	var gate_fed := ""
+	for mm: Dictionary in Sim.level("orange").machines:
+		if String(mm.get("id", "")) == "g44":
+			gate_fed = String(mm.fed)
+	check("4.4: the gate behind the bellows-man is fed by a double hearthstone (a latched one, as every room's last gate is)", gate_fed == "DS44" and (fl.nodes["DS44"] as Flame.WNode).kind == "double_stone")
+	var bm := head_foe(s)
+	check("4.4: a bellows-man stands at 4080 on the road, fed by the wick's outlet B", bm != null and bm.x == 4080.0 and bm.y == 150.0 and bm.facing == -1 and bm.feed == "b44")
+	check("4.4: the gate is shut until the stone is lit, and no wick of the road comes within 24 px of a lantern", not s.hearth.passable("g44") and fl.clear_of_lanterns(s.lanterns, s.ground))
+	check("4.5: the beacon's wick is fed by the hearthstone for good (relay) and the beacon is a main beacon at x 4180",
+		(fl.edges["rl45"] as Flame.Edge).relay and (fl.nodes["BC45"] as Flame.WNode).kind == "beacon" and (fl.nodes["BC45"] as Flame.WNode).pos.x == 4180.0)
+
+	# the two starts are told apart by her height: the stall (20 px up) lights the first, the ground the second
+	var a := head_game()
+	head_shine(a, 3891.0, 130.0)
+	check("4.4: held from the stall, the shine lights the first start and not the second", a.flame.touched("tr44") and not a.flame.touched("w44b"))
+	var b := head_game()
+	head_shine(b, 3918.0, 150.0)
+	check("4.4: held on the ground, it lights the second start and not the first", b.flame.touched("w44b") and not b.flame.touched("tr44"))
+	var c := head_game()
+	head_shine(c, 3868.0, 150.0, 60)
+	check("4.4: the first start cannot be lit from the ground, however long she holds", not c.flame.touched("tr44") and c.flame.touched("w44b"))
+	var d := head_game()
+	head_shine(d, 3891.0, 130.0, 80)
+	check("4.4: ... nor the second from the stall", not d.flame.touched("w44b") and d.flame.touched("tr44"))
+
+	# the window: the second start must be lit 57 to 117 frames after the first, and never earlier than 80 by her own two shines
+	var res := {}
+	var lo := -1
+	var hi := -1
+	for dly in range(30, 150):
+		var w := head_game()
+		w.flame.light_node("S44a")
+		for i in dly:
+			w.step({})
+		w.flame.light_node("S44b")
+		for i in 520:
+			w.step({})
+		res[dly] = w.flame.is_lit("DS44")
+		if res[dly]:
+			lo = dly if lo < 0 else lo
+			hi = dly
+	var contiguous := true
+	for dly in range(lo, hi + 1):
+		contiguous = contiguous and res[dly]
+	check("4.4: the double stone lights if the second start is lit %d to %d frames after the first, the doc's 57 to 117 (and nothing between fails)" % [lo, hi],
+		lo >= 55 and lo <= 60 and hi >= 114 and hi <= 120 and contiguous)
+	check("4.4: 80 frames (the shine's cool-down after a full hold) is inside the window", lo <= 80 and hi >= 80)
+	# a second shine that comes too soon (the shine costs no cool-down when it is let go as soon as the start lights) burns both
+	# starts for nothing; the room is then put back by going out of it, and can be done again
+	var hasty := head_game()
+	head_shine(hasty, 3891.0, 130.0)
+	hasty.iris.x = 3918.0
+	hasty.iris.y = hasty.ground
+	hasty.iris.facing = 1
+	for i in 6:
+		hasty.step({})
+	for i in 26:
+		hasty.step({"shine": true})
+	for i in 500:
+		hasty.step({})
+	var spoilt: bool = hasty.flame.touched("tr44") and hasty.flame.touched("w44b") and not hasty.flame.is_lit("DS44")
+	hasty.iris.x = 3700.0
+	hasty.step({})
+	var mended: bool = not hasty.flame.touched("tr44") and not hasty.flame.touched("w44b")
+	hasty.iris.x = 3814.0
+	hasty.step({})
+	head_lit(hasty)
+	for i in 450:
+		hasty.step({})
+	check("4.4: shone twice in haste both starts burn out and the stone stays cold (%s); going back out of the room puts it right (%s) and it can be done again" % [str(spoilt), str(mended)],
+		spoilt and mended and hasty.flame.is_lit("DS44"))
+	var one := head_game()
+	one.flame.light_node("S44b")
+	for i in 600:
+		one.step({})
+	check("4.4: the second wick alone does not light the stone, and the stone's gate stays shut", not one.flame.is_lit("DS44") and not one.hearth.passable("g44"))
+
+	# the gate is a wall until the stone is lit
+	var gw := head_game()
+	gw.iris.x = 4040.0
+	gw.iris.y = gw.ground
+	var gfar := 0.0
+	for i in 200:
+		gw.step({"right": true, "jump": i % 20 == 0})
+		gfar = maxf(gfar, gw.iris.x)
+	check("4.4: the shut gate is a wall she cannot jump or climb (reached x %d of 4099)" % int(gfar), gfar < 4100.0)
+	head_lit(gw)
+	for i in 450:
+		gw.step({"right": true})
+	check("4.4: ... and once the stone is lit she walks through it", gw.iris.x > 4130.0)
+
+	# the slash: from x 3924 it takes B out 136 px or more from the bellows-man (130 starves it), and only B
+	var t := head_game()
+	var took := head_slash(t, 3918.0)
+	var bgap: Array = (t.flame.edges["b44"] as Flame.Edge).gaps[0] if took >= 0 and not (t.flame.edges["b44"] as Flame.Edge).gaps.is_empty() else [0, 0]
+	var gap_at: Vector2 = (t.flame.edges["b44"] as Flame.Edge).pos_at(int(bgap[0]))
+	check("4.4: red's slash from 3918 cuts wick B and no other, 134 px or more from the bellows-man (took %d frames, gap from x %d)" % [took, int(gap_at.x)],
+		took >= 0 and took < 60 and (t.flame.edges["tr44"] as Flame.Edge).gaps.is_empty() and (t.flame.edges["a44"] as Flame.Edge).gaps.is_empty() and gap_at.x > 3932.0 and gap_at.x < 3946.0 and 4080.0 - gap_at.x >= 134.0)
+	check("4.4: ... which puts the bellows-man out, 4,080 less x %d is 130 px or more away (%s)" % [int(gap_at.x), head_foe(t).state], head_foe(t).state == "stagger" and head_foe(t).fed_cut)
+	var near := head_game()
+	var bm2 := head_foe(near)
+	near.iris.x = 3918.0
+	near.step({})
+	near.flame.cut("b44", 2160)     # the gap from x 3978, 102 px from the bellows-man: too near to starve it
+	near.step({})
+	check("4.4: a cut 102 px from the bellows-man does not starve it", bm2.state != "stagger" and not bm2.fed_cut)
+	var near2 := head_game()
+	var bm4 := head_foe(near2)
+	near2.step({})
+	near2.flame.cut("b44", 1900)    # the gap from x 3928, 128 px from it: just short of the 130
+	near2.step({})
+	check("4.4: nor does a cut 128 px from it", bm4.state != "stagger" and not bm4.fed_cut)
+	var crept := head_game()
+	var bm3 := head_foe(crept)
+	bm3.x = 4030.0       # it has walked toward her
+	crept.step({})
+	crept.flame.cut("b44", 1760)    # the gap from x 3938
+	crept.step({})
+	check("4.4: it is starved by a cut 130 px from where it stands guard even if it has walked toward her", bm3.state == "stagger" and bm3.fed_cut)
+	var uncut := head_game()
+	uncut.flame.light_node("S44a")
+	for i in 700:
+		uncut.step({})
+	check("4.4: uncut, wick B burns to the bellows-man and does nothing to it", head_foe(uncut).state != "stagger" and (uncut.flame.edges["b44"] as Flame.Edge).fronts.is_empty() and not (uncut.flame.edges["b44"] as Flame.Edge).ash.is_empty())
+
+	# she can slash with 50 frames to spare: B's front is at the cut 155 frames after the first start was lit
+	var gapfront := -1
+	var race := head_game()
+	race.flame.light_node("S44a")
+	for i in 400:
+		race.step({})
+		for h: Dictionary in race.flame.heads():
+			if String(h.edge) == "b44" and not h.runner and (h.pos as Vector2).x >= 3900.0 and gapfront < 0:
+				gapfront = i
+	check("4.4: B's front is at x 3900 %d frames after the first start is lit; the slash lands after %d frames" % [gapfront, took], gapfront >= 150 and gapfront <= 190 and gapfront - took >= 100)
+
+	# 4.5: the beacon lights 67 frames after the hearthstone, and nothing but the stone sets it off
+	var r := head_game()
+	head_lit(r)
+	var ds_at := -1
+	var bc_at := -1
+	for i in 900:
+		r.step({})
+		if ds_at < 0 and r.flame.is_lit("DS44"):
+			ds_at = i
+		if bc_at < 0 and r.flame.is_lit("BC45"):
+			bc_at = i
+	check("4.5: the beacon lights %d frames after the hearthstone (the doc's 67)" % (bc_at - ds_at), ds_at >= 0 and bc_at - ds_at >= 66 and bc_at - ds_at <= 69)
+	check("4.4: the gate opens for good once the stone is lit", r.hearth.passable("g44"))
+	var cold := head_game()
+	for i in 300:
+		cold.step({})
+	check("4.5: with the stone cold the beacon stays cold and the wick is whole", not cold.flame.is_lit("BC45") and not cold.flame.touched("rl45"))
+
+	# a wick that is cut, a death, or going back out of the room does not stop the beacon from lighting
+	var cutter := head_game()
+	head_lit(cutter)
+	var cut_done := false
+	var cut_lit := -1
+	for i in 900:
+		cutter.step({})
+		if not cut_done and (cutter.flame.edges["rl45"] as Flame.Edge).fronts.size() > 0 and i - ds_at > 20:
+			cutter.flame.cut("rl45", 400)
+			cut_done = true
+		if cut_lit < 0 and cutter.flame.is_lit("BC45"):
+			cut_lit = i
+	check("4.5: a cut in the beacon's wick only delays it: it is lit again by the stone (lit at %d, would have been %d)" % [cut_lit, bc_at], cut_done and cut_lit > bc_at and cut_lit >= 0)
+	var dead := head_game()
+	head_lit(dead)
+	var reset_done := false
+	var dead_lit := -1
+	for i in 900:
+		dead.step({})
+		if not reset_done and dead.flame.is_lit("DS44") and i - ds_at > 20:
+			dead.flame.reset()
+			reset_done = true
+			check("4.5: a reset keeps the hearthstone lit (it is latched)", dead.flame.is_lit("DS44") and not dead.flame.is_lit("BC45"))
+		if dead_lit < 0 and dead.flame.is_lit("BC45"):
+			dead_lit = i
+	check("4.5: ... and the stone lights the beacon again after it (lit at %d)" % dead_lit, reset_done and dead_lit > 0)
+	dead.flame.reset()
+	dead.step({})
+	check("4.5: a lit beacon stays lit through a reset and its wick is not lit again", dead.flame.is_lit("BC45") and dead.flame.is_lit("DS44") and not dead.flame.burnt("rl45"))
+	var away := head_game()
+	head_lit(away)
+	var away_lit := -1
+	for i in 900:
+		away.iris.x = 3700.0 if i > ds_at + 5 else 3900.0      # she goes back out of the room as the stone lights
+		away.iris.y = away.ground
+		away.step({})
+		if away_lit < 0 and away.flame.is_lit("BC45"):
+			away_lit = i
+	check("4.5: she goes back out of the room as the stone lights and the beacon lights all the same (%d)" % away_lit, away_lit >= 0)
+
+	# a room that is not solved is as it began when she goes back out of it: wicks whole, the bellows-man fed again
+	var m := head_game()
+	head_shine(m, 3891.0, 130.0)
+	m.step({"color": "red"})
+	m.iris.x = 3918.0
+	m.iris.y = m.ground
+	m.iris.facing = 1
+	m.flame.cut("b44", 1760)
+	for i in 5:
+		m.step({})
+	var was := head_foe(m).fed_cut
+	m.iris.x = 3700.0
+	m.step({})
+	var dd := head_game()
+	head_shine(dd, 3891.0, 130.0)
+	dd.flame.cut("b44", 1760)
+	dd.step({})
+	dd.lit = dd.lanterns.find(3800.0)
+	dd._to_lantern()
+	check("4.4: a fall or a death sets her down at the lantern with the room put back (starts whole, the bellows-man fed again)", not dd.flame.touched("tr44") and (dd.flame.edges["b44"] as Flame.Edge).gaps.is_empty())
+	check("4.4: a room left unsolved is put back: no wick of it is touched and the bellows-man is fed again (was put out: %s)" % str(was),
+		was and not m.flame.touched("tr44") and (m.flame.edges["b44"] as Flame.Edge).gaps.is_empty() and head_foe(m).fed_seen.is_empty())
+	var solved := head_game()
+	head_lit(solved)
+	for i in 450:
+		solved.step({})
+	solved.iris.x = 3700.0
+	solved.step({})
+	check("4.4: a room that is solved stays solved when she goes back out of it", solved.flame.is_lit("DS44") and solved.hearth.passable("g44") and solved.flame.is_lit("BC45"))
+
+	# the bot plays both rooms from the lantern (the 4.2 bellows-man gone), and from the kitchen's landing with it left alive
+	var bad := []
+	var scen := {"lantern": [0, false, -1.0], "lantern, second go": [37, false, -1.0], "kitchen landing, 4.2 foe alive": [0, true, 3862.0]}
+	var report := {}
+	for name: String in scen:
+		var args: Array = scen[name]
+		var run_: Dictionary = head_bot_run(int(args[0]), bool(args[1]), float(args[2]))
+		var delay: int = int(run_.second) - int(run_.first)
+		report[name] = [int(run_.hurt), delay, int(run_.bc) - int(run_.ds), String(run_.foe)]
+		if not run_.ok or delay < 80 or delay > 117 or run_.foe != "dead" or int(run_.bc) - int(run_.ds) < 66 or int(run_.bc) - int(run_.ds) > 69:
+			bad.append("%s(%s)" % [name, str(run_.ok)])
+		if not bool(args[1]) and run_.hurt > 0:
+			bad.append("%s hurt %d" % [name, run_.hurt])
+		if bool(args[1]) and String(run_.f42) != "dead":
+			bad.append("%s: 4.2 foe %s" % [name, String(run_.f42)])
+	check("4.4/4.5: the bot plays both rooms to 4200 (lights the second start 80 to 117 frames after the first, kills the bellows-man, beacon 67 frames after the stone) from the lantern, and from the kitchen's landing with the 4.2 bellows-man left to fight %s %s" % [str(report), str(bad)], bad.is_empty())
 
 
 ## One crossing of the kitchen: the heat cycle has run `idle` frames, she is on the last table and double-jumps up to the counter.
@@ -1518,7 +1862,7 @@ func kitchen_run(idle: int) -> Dictionary:
 		s.step(inp)
 		if p.on_ground and absf(p.y - 50.0) < 0.5:
 			on_counter = true
-		if p.x >= 3880.0 and p.on_ground:
+		if p.x >= 3866.0 and p.on_ground and p.y > 140.0:
 			landed = true
 			break
 	return {"ok": on_counter and landed and s.iris.hp == hp0 and absf(s.iris.y - 150.0) < 1.0, "hp_lost": hp0 - s.iris.hp, "x": s.iris.x}
