@@ -259,7 +259,7 @@ room("3.4", 2800, 3000, n0, e0)
 n0, e0 = len(nodes), len(edges)
 TB = G - 20                      # a table's top
 TW = G - 22                      # the wick along it, at the height of her feet
-pits += [[3010, 3530]]
+pits += [[3030, 3530]]   # (the lantern puts her back at 3014: on the ground, not in the coals)
 for k in range(5):
     solid(3020 + 110 * k, TB, 60, "plateau", TB + 8)
 nodes += [node("P41a", 3036, TW, "junction"), node("Q41a", 3250, TW, "junction"),
@@ -288,8 +288,8 @@ room("4.2", 3520, 3800, n0, e0)
 # 4.3 The kitchen. A way over 4.2 for one who cannot get past the bellows-man: from the last table, a double jump up to a
 # counter that runs over the road (the bellows-man's jet runs along the floor and does not reach her up there), over two
 # heat grates, to a ledge past the lantern at 3800, and down onto the road at 3860. The grates are in the counter's own
-# floor (y), so the road below is not scorched, and the counter is a thin shelf (a ceiling for the road, 78 px up).
-CTOP = G - 86
+# floor (y), so the road below is not scorched, and the counter is a thin shelf (a ceiling for the road, 92 px up: a jump of hers under it still clears a jet).
+CTOP = G - 100
 solid(3560, CTOP, 230, "plateau", CTOP + 8)
 solid(3795, G - 50, 65, "plateau", G - 42)
 for i, hx in enumerate([3600, 3660]):
