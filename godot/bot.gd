@@ -252,6 +252,9 @@ func _go(g: Sim, dir: int, out: Dictionary) -> void:
 			var edge: float = pit[0] if dir > 0 else pit[1]
 			if (edge - p.x) * dir > 0.0 and (edge - p.x) * dir < 4.0:
 				out["jump"] = true
+		# the edge of a table over the coals: a gap in the floor ahead, from a place raised above the ground
+		if g.stage == "orange" and p.y < g.ground - 1.0 and g.floor_at(p.x + dir * 8.0, p.y) > g.ground + 40.0:
+			out["jump"] = true
 	elif p.wall == dir and p.jumps == 1 and p.vy < 0.0 and p.vy >= -3.25 and p.state == "free":
 		out["jump"] = true  # nine frames into the first jump, still rising
 	else:
@@ -259,7 +262,8 @@ func _go(g: Sim, dir: int, out: Dictionary) -> void:
 		for pit: Array in g.pits:
 			if p.x > pit[0] - 4.0 and p.x < pit[1] + 4.0:
 				over_pit = true
-		if over_pit and not dashed and p.dash_ready and p.state == "free" and p.vy > -0.5 and p.y < g.ground - 20.0:
+		if over_pit and not dashed and p.dash_ready and p.state == "free" and p.vy > -0.5 and p.y < g.ground - 20.0 \
+				and (g.stage != "orange" or g.floor_at(p.x + dir * 40.0, p.y) > g.ground + 40.0):
 			out["dodge"] = true  # forward, the way it holds: it never dashes back
 			dashed = true
 		elif over_pit and p.vy > 1.0 and p.jumps > 0 and p.y > g.ground - 30.0:
@@ -778,6 +782,12 @@ func _hearth_plan(g: Sim, out: Dictionary) -> bool:
 				elif p.state == "light" and g.frame % 14 == 0:
 					out["light"] = true
 				return true
+			if a.has("clear"):
+				if not g.runners_coming(String(a.clear)):
+					continue
+				if a.has("stand"):
+					_walk_to(g, {"stand": a.stand, "face": 1}, out)
+				return true   # (wickrunners are still to come or on their way down the wick: stand where she is safe)
 			if a.has("wait"):
 				var lit: bool = g.flame.is_lit(String(a.wait))
 				if lit and (not a.has("gate") or g.hearth.passable(String(a.gate))):
