@@ -250,3 +250,20 @@ Slice 1 of the purple build plan: the flow rules, in `godot/veins.gd` (owned by 
 - The picture is placeholder lines and boxes (`_paint_veins` in `main.gd`), the sounds borrow existing ones.
 
 Guessed: that the slab ignores where she stands (a trough is at floor level); a sluice and valve reach 56 px up and down; that a flow placed behind a new blocker vanishes at once rather than draining; a throat takes a slab within 32 px of its centre. Not done and left to their slices: brittle ice (a red slash shattering a slab), a Gurney's charge shattering one, the cistern's second slab, basins and the mix.
+
+## The purple world, slice 2: basins and the mix (2026-12-12)
+
+Slice 2 of the purple build plan: where the red and the blue meet. All in `godot/veins.gd`, with the level keys `basins`, `vessels` and a gate's `basin` (header of `veins.gd`).
+
+- A basin is where a red and a blue vein end. While both flows stand at its mouth it stirs, a frame at a time; at `stir` frames (30, a cistern 300) it hardens: its `platform` rects join the stage's ledges (`base_platforms`), it opens the gate that names it and fills the vessel it names. If either flow goes the stir begins again. Events: `stir`, `mix`, `vessel_full`.
+- A hardened basin is hard for good, but the room still resets when she leaves it unsolved or falls back to a lantern: then its glass goes. A solved room keeps its glass, gate and bowl. A vessel keeps its fill through a reset.
+- A vessel fills by a flow standing at the end of a vein that runs into it (`need` frames, 60) or by a basin that feeds it.
+- `solved_when` is now a comma-separated list of `always`, `never`, `gate:<id>`, `basin:<id>`, `vessel:<id>`, `sluice:<id>`, `valve:<id>=a|b` (`cond`/`all_cond`); the same words are the `until` of a bot plan step.
+- The design lint, `Veins.lint()`: a basin whose slab leaves less than 60 frames after the flow's travel from the fork and the stir fails, unless the basin says `second_slab`. `test_basins.gd` runs it on the debug room and on `purple.json`.
+- Debug room `purple_room.json` gains Two Basins (x 640 to 1240): basin A sets into a bridge over a 140 px pit; beyond it are B's sluice and the bowl; B's throat is back on A's side, so she plugs it from there on the way back. B's slab leaves 65 frames spare, A's 155.
+- The bot follows a room's `plans` (`[kind, id, until]`, in order): it walks to the seam, valve or throat, wears the color, and cuts every sixth frame until the `until` holds, laying a new slab whenever a throat's has thawed. It solves all three debug rooms by walking, 1084 frames in all, with no fall.
+- `tests/test_basins.gd`: 50 checks, including the stir restarting, the unsolved-room reset, a brute-force search for the shortest plan (with each move needing her to be able to reach it) and a mash run.
+
+Measured, for the real rooms: her jump and dash, as the bot plays them, cross a pit of 220 px but not one of 260. A pit that wants dusk-glass over it should be 260 or wider (the debug room's 140 is only a lesson). A flow's travel from the fork to the basin must then be at most (240 - 60 - 30) x 2 = 300 px of vein, which is why a wide pit and a far basin want a second slab or a closer fork.
+
+Guessed: a flow behind a freshly closed sluice drains at once (as with a dam), so a reopened sluice sends its red down from the seam again; a vessel needs 60 frames of flow; a basin that hardens with no gate or vessel just leaves its glass; the platforms are 4 px plates like any ledge. Not done and left to their slices: the cistern's second slab and brittle ice (slice 6 with the Dispensary), a Gurney shattering a slab (slice 4), the rotunda's three bowls (slice 5; the vessel code is ready for them).

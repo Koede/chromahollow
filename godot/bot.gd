@@ -15,6 +15,7 @@ var slid := false        # it has slid on this stretch: not again until it has s
 var dashed := false      # it has dashed on this jump over a pit
 var wear := "red"        # the color it puts on as soon as it owns it ("" keeps gray); it must be a primary to parry
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
+var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
 var vigil_mode := "timing"   # the Vigil Keeper: "timing" parries its blows and counters; "mirrors" never swings at it,
@@ -666,6 +667,8 @@ func _mirror_duty(g: Sim, out: Dictionary) -> void:
 ## swings (once the last turn is over) until the mirror is going to the step asked; a wait stands where she is
 ## until the socket burns. Returns whether it took the frame (so she does not walk on).
 func _plan(g: Sim, out: Dictionary) -> bool:
+	if g.veins != null:
+		return _vein_plan(g, out)
 	if g.light == null:
 		return false
 	var p := g.iris
@@ -695,6 +698,62 @@ func _plan(g: Sim, out: Dictionary) -> bool:
 			_cut(g, m, a, out)
 			return true
 	return false
+
+
+## The Violet Hospice's puzzles, by the room's plan (the level's `plans`): steps [kind, id, until] in order, the
+## first one whose `until` does not hold yet being the one she does. A slash or a flip walks to the seam or
+## the valve in red and swings until the third cut lands; a plug walks to the throat in blue and lays a slab
+## whenever there is none there (a slab thaws), until the thing it was for is done. Returns whether it took the frame.
+func _vein_plan(g: Sim, out: Dictionary) -> bool:
+	var room := g.room_at(g.iris.x)
+	if room.is_empty() or room.solved:
+		return false
+	var plan: Array = g.level(g.stage).get("plans", {}).get(String(room.id), [])
+	for st: Array in plan:
+		if st.size() > 2 and g.veins.all_cond(String(st[2])):
+			continue
+		_vein_step(g, st, out)
+		return true
+	return false
+
+
+func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
+	var p := g.iris
+	var vs = g.veins
+	var kind := String(st[0])
+	var id := String(st[1])
+	var at := 0.0
+	var color := "red"
+	var plugged := false
+	match kind:
+		"slash":
+			at = float(vs.sluice_by_id(id).x) - 30.0
+		"flip":
+			at = float(vs.valve_by_id(id).x) - 30.0
+		"plug":
+			at = float(vs.throat_by_id(id).x) - 20.0
+			color = "blue"
+			plugged = bool(vs.throat_by_id(id).plugged)
+	wear = color
+	if g.owns(color) and p.stance != color:
+		out["color"] = color
+	var key := "vein%s%s" % [kind, id]
+	var dx := at - p.x
+	if absf(dx) > (14.0 if spot == key else 8.0):
+		spot = ""
+		_go(g, 1 if dx > 0.0 else -1, out)
+		return
+	spot = key
+	if p.state != "free":
+		return
+	if p.facing != 1:
+		out["right"] = true
+		return
+	if p.stance != color:
+		return
+	vein_beat += 1
+	if vein_beat % 6 == 0 and not plugged and (kind != "plug" or g.ice_cool == 0):
+		out["light"] = true
 
 
 ## Whether a lens-eye that can see the spot x is still alive.
@@ -809,7 +868,7 @@ func _travel(g: Sim, out: Dictionary) -> void:
 		target = g.seat_x()  # up the bell tower, to sit beside Sable
 	elif g.stage == "home":
 		target = g.home_x  # the red cloth, now tied on the tower; she stops a little short of it
-	elif g.stage == "purple":
+	elif g.stage == "purple" or g.stage == "purple_room":
 		target = g.exit_x  # slice 0: walk the empty Hospice to its far door
 	elif g.stage == "yellow" or g.stage == "yellow_room":
 		target = g.exit_x + 4.0

@@ -74,9 +74,9 @@ func _init() -> void:
 	# ---- the level
 	var g := room()
 	var vs = g.veins
-	check("the level's veins are read, with their lengths", vs.veins.size() == 6 and absf(float(vs.veins.r1.len) - 160.0) < 0.01 \
+	check("the level's veins are read, with their lengths", vs.veins.size() == 14 and absf(float(vs.veins.r1.len) - 160.0) < 0.01 \
 		and absf(float(vs.veins.ba.len) - 114.0) < 0.01)
-	check("only the veins no valve or fork feeds are sources", vs.flows.has("r1") and vs.flows.has("b1") and vs.flows.size() == 2)
+	check("only the veins no valve or fork feeds are sources", vs.flows.has("r1") and vs.flows.has("b1") and vs.flows.size() == 6)
 	check("a sluice and a throat know how far along their vein they stand", absf(float(vs.sluices[0].d) - 80.0) < 0.01 \
 		and absf(float(vs.throats[0].d) - 60.0) < 0.01)
 
@@ -228,7 +228,7 @@ func _init() -> void:
 
 	# ---- the plans: the shortest way to solve each room, by brute force from its first state
 	var lv := Sim.level("purple_room")
-	for room_id: String in lv.plans:
+	for room_id: String in ["red_room", "blue_room"]:   # Two Basins is test_basins.gd's
 		var plan: Array = lv.plans[room_id]
 		check("plan for %s is %d moves and solves it" % [room_id, plan.size()], solves(room_id, plan))
 		var shortest := shortest_plan(room_id, plan.size())

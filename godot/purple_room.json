@@ -1,7 +1,7 @@
 {
- "note": "DEBUG ONLY. The Violet Hospice's veins in two small rooms, one red and one blue, for trying and testing the flow. Red: a sluice, a valve and a gate. Blue: a fork whose drain has a throat; plugging it sends the flow to the gate. A real Hospice level uses the same keys.",
+ "note": "DEBUG ONLY. The Violet Hospice's veins in three small rooms, for trying and testing the flow. Red room: a sluice, a valve and a gate. Blue room: a fork whose drain has a throat; plugging it sends the flow to the gate. Two Basins: red and blue meet in two basins; the first sets into a bridge over a pit, the second opens the way out and fills the bowl. A real Hospice level uses the same keys.",
  "name": "THE VIOLET HOSPICE",
- "width": 640,
+ "width": 1240,
  "ground": 150,
  "top": -200,
  "solids": [
@@ -16,16 +16,28 @@
    60,
    12,
    "wall"
+  ],
+  [
+   1160,
+   60,
+   12,
+   "wall"
   ]
  ],
  "platforms": [],
- "pits": [],
+ "pits": [
+  [
+   890,
+   1030
+  ]
+ ],
  "lanterns": [
   40,
-  340
+  340,
+  660
  ],
  "foes": [],
- "exit": 620,
+ "exit": 1220,
  "rooms": [
   {
    "id": "red_room",
@@ -38,6 +50,12 @@
    "x0": 320,
    "x1": 640,
    "solved_when": "gate:g2"
+  },
+  {
+   "id": "two_basins",
+   "x0": 640,
+   "x1": 1240,
+   "solved_when": "basin:B"
   }
  ],
  "veins": [
@@ -148,6 +166,150 @@
     "kind": "drain",
     "id": ""
    }
+  },
+  {
+   "id": "rA",
+   "color": "red",
+   "points": [
+    [
+     650,
+     110
+    ],
+    [
+     790,
+     110
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "A"
+   }
+  },
+  {
+   "id": "bA0",
+   "color": "blue",
+   "points": [
+    [
+     650,
+     150
+    ],
+    [
+     700,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "bAm",
+   "color": "blue",
+   "points": [
+    [
+     700,
+     150
+    ],
+    [
+     700,
+     130
+    ],
+    [
+     790,
+     130
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "A"
+   }
+  },
+  {
+   "id": "bAd",
+   "color": "blue",
+   "points": [
+    [
+     700,
+     150
+    ],
+    [
+     800,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "rB",
+   "color": "red",
+   "points": [
+    [
+     1030,
+     110
+    ],
+    [
+     1110,
+     110
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "B"
+   }
+  },
+  {
+   "id": "bB0",
+   "color": "blue",
+   "points": [
+    [
+     660,
+     170
+    ],
+    [
+     880,
+     170
+    ],
+    [
+     880,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "bBm",
+   "color": "blue",
+   "points": [
+    [
+     880,
+     150
+    ],
+    [
+     880,
+     170
+    ],
+    [
+     1110,
+     170
+    ],
+    [
+     1110,
+     130
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "B"
+   }
+  },
+  {
+   "id": "bBd",
+   "color": "blue",
+   "points": [
+    [
+     880,
+     150
+    ],
+    [
+     820,
+     150
+    ]
+   ]
   }
  ],
  "sluices": [
@@ -155,6 +317,18 @@
    "id": "s1",
    "vein": "r1",
    "x": 120,
+   "y": 110
+  },
+  {
+   "id": "sA",
+   "vein": "rA",
+   "x": 690,
+   "y": 110
+  },
+  {
+   "id": "sB",
+   "vein": "rB",
+   "x": 1065,
    "y": 110
   }
  ],
@@ -176,6 +350,20 @@
    "branch_a": "ba",
    "branch_b": "bb",
    "default": "bb"
+  },
+  {
+   "id": "fA",
+   "vein": "bA0",
+   "branch_a": "bAm",
+   "branch_b": "bAd",
+   "default": "bAd"
+  },
+  {
+   "id": "fB",
+   "vein": "bB0",
+   "branch_a": "bBm",
+   "branch_b": "bBd",
+   "default": "bBd"
   }
  ],
  "channels": [
@@ -184,6 +372,22 @@
    "vein": "bb",
    "x0": 480,
    "x1": 620,
+   "y": 150,
+   "depth": 12
+  },
+  {
+   "id": "cA",
+   "vein": "bAd",
+   "x0": 700,
+   "x1": 800,
+   "y": 150,
+   "depth": 12
+  },
+  {
+   "id": "cB",
+   "vein": "bBd",
+   "x0": 820,
+   "x1": 880,
    "y": 150,
    "depth": 12
   }
@@ -195,6 +399,20 @@
    "x": 540,
    "y": 150,
    "drain": "bb"
+  },
+  {
+   "id": "tA",
+   "channel": "cA",
+   "x": 750,
+   "y": 150,
+   "drain": "bAd"
+  },
+  {
+   "id": "tB",
+   "channel": "cB",
+   "x": 850,
+   "y": 150,
+   "drain": "bBd"
   }
  ],
  "gates": [
@@ -207,24 +425,86 @@
    "id": "g2",
    "vein": "ba",
    "solid": 1
+  },
+  {
+   "id": "g3",
+   "basin": "B",
+   "solid": 2
   }
  ],
  "plans": {
   "red_room": [
    [
     "slash",
-    "s1"
+    "s1",
+    "sluice:s1"
    ],
    [
     "flip",
-    "v1"
+    "v1",
+    "valve:v1=b"
    ]
   ],
   "blue_room": [
    [
     "plug",
-    "t1"
+    "t1",
+    "gate:g2"
+   ]
+  ],
+  "two_basins": [
+   [
+    "slash",
+    "sA",
+    "sluice:sA"
+   ],
+   [
+    "plug",
+    "tA",
+    "basin:A"
+   ],
+   [
+    "slash",
+    "sB",
+    "sluice:sB"
+   ],
+   [
+    "plug",
+    "tB",
+    "basin:B"
    ]
   ]
- }
+ },
+ "basins": [
+  {
+   "id": "A",
+   "x": 790,
+   "y": 120,
+   "red_vein": "rA",
+   "blue_vein": "bAm",
+   "platform": [
+    [
+     880,
+     150,
+     160
+    ]
+   ]
+  },
+  {
+   "id": "B",
+   "x": 1110,
+   "y": 120,
+   "red_vein": "rB",
+   "blue_vein": "bBm",
+   "vessel": "V"
+  }
+ ],
+ "vessels": [
+  {
+   "id": "V",
+   "color": "purple",
+   "x": 1190,
+   "y": 130
+  }
+ ]
 }
