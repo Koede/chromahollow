@@ -292,6 +292,41 @@ func light_node(id: String) -> bool:
 	return any
 
 
+## The place on a wick nearest `at`: {edge, s (tenths), dist (px), pos}, or {} with none.
+func closest(at: Vector2) -> Dictionary:
+	var best := {}
+	var bd := INF
+	for e: Edge in edges.values():
+		var walked := 0.0
+		for i in e.pts.size() - 1:
+			var q := Geometry2D.get_closest_point_to_segment(at, e.pts[i], e.pts[i + 1])
+			var d := q.distance_to(at)
+			if d < bd:
+				bd = d
+				best = {"edge": e.id, "s": roundi((walked + e.pts[i].distance_to(q)) * SCALE), "dist": d, "pos": q}
+			walked += e.pts[i].distance_to(e.pts[i + 1])
+	return best
+
+
+## The slash cuts the wick nearest `at` if it is within `reach` px: CUT_SPAN comes out around that place.
+func cut_near(at: Vector2, reach: float) -> bool:
+	var c := closest(at)
+	if c.is_empty() or float(c.dist) > reach:
+		return false
+	cut(String(c.edge), int(c.s) - CUT_SPAN / 2)
+	return true
+
+
+## Every place a wick can be lit now, for a beam to be tested against: [{pos, key}].
+func light_points() -> Array:
+	var out := []
+	for e: Edge in edges.values():
+		for c: Dictionary in _ends(e):
+			var q := e.pos_at(int(c.s))
+			out.append({"pos": q, "key": "%s:%d:%d" % [e.id, int(c.s), int(c.dir)]})
+	return out
+
+
 ## A wickrunner is let loose on a wick at `s` px going `dir` (+1 toward the edge's b).
 func spawn_runner(edge_id: String, s: float, dir: int) -> bool:
 	var e: Edge = edges[edge_id]

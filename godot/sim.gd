@@ -237,6 +237,8 @@ const POLE_AHEAD := 29.0        # the banner's pole stands this far in front of 
 const POLE_NEAR := 40.0         # this close to the pole the game walks her to her place beside it
 const POLE_STAND := 16.0        # ... which is this far beyond the pole, clear of the body
 # --- the orange stance (red and yellow together: offensive, no parry; design doc section 4) ---
+const SHINE_HOLD := 20          # a beam that crosses a wick end this long lights it
+const SHINE_WICK_SLACK := 3.0   # ... within this many px of it
 const ECHO_DELAY := 10          # every sword hit is followed this many frames later by an echo hit ...
 const ECHO_SHARE := 0.6         # ... for this share of its damage (fractions carry over to the next echo)
 const EMBER_TICKS := 3          # a hit leaves the target burning: this many ticks of 1 damage ...
@@ -704,6 +706,7 @@ var halo: Dictionary = {}          # the Keeper's halo in flight: {x, vx, t, tur
 
 # the Golden Sanctum
 var light: Light = null            # its lamps, mirrors, sockets and beams; only in the yellow stage
+var wick_hold := {}                 # the shine's hold on each wick end, in frames
 var echoes: Array = []              # orange: echo hits waiting to land {t, foe, dmg}
 var trails: Array = []              # orange: lines of flame on the ground {x0, x1, y, t, burnt}
 var flame: Flame = null            # the Amber Hearth's wicks and fires (orange only)
@@ -1254,6 +1257,13 @@ func _ring_bells() -> void:
 ## worn through the shared color input (docs/colors.md): a mix, so offensive, and no parry.
 func _setup_orange(lv: Dictionary) -> void:
 	flame = Flame.new(lv.get("wicks", {}))
+	# the light is the yellow's: her shine lights a wick end. The road has no lamps or mirrors of its own yet.
+	light = Light.new()
+	light.solids = solids
+	light.owns = owns
+	light.load_level(lv)
+	machines = Machines.new(self)
+	machines.load_level({})   # (yellow's machines read the level's "machines"; the hearth's are its own, under `hearth`)
 	for d: Dictionary in lv.get("foes", []):
 		add_hearth_foe(d)
 	hearth = HearthMachines.new(lv.get("machines", []))
@@ -1284,6 +1294,7 @@ func _story_orange() -> void:
 	for e: Dictionary in flame.events:
 		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
 	_feed_foes()
+	_shine_wicks()
 	if iris.state != "dead" and phase() == "active" and not attack_spec().is_empty():
 		# her blade puts a wickrunner out
 		var reach := float(attack_spec().reach)
@@ -1384,6 +1395,27 @@ func _orange_tick() -> void:
 			if g != f and g.ember <= 0 and g.state != "dead" and g.state != "gone" and int(g.spec.hp) > 0 \
 					and not g.spec.get("fireproof", false) and absf(g.x - f.x) <= EMBER_SPREAD and absf(g.y - f.y) < 30.0:
 				_set_ember(g)
+
+
+## Her shine on a wick end for SHINE_HOLD frames lights it; one it leaves resets.
+func _shine_wicks() -> void:
+	var touching := {}
+	for b: Light.Beam in light.beams:
+		if b.owner_id != "iris" or b.hostile:
+			continue
+		for pt: Dictionary in flame.light_points():
+			for i in b.points.size() - 1:
+				var q := Geometry2D.get_closest_point_to_segment(pt.pos, b.points[i], b.points[i + 1])
+				if q.distance_to(pt.pos) <= SHINE_WICK_SLACK:
+					touching[pt.key] = pt.pos
+					break
+	var held := {}
+	for k: String in touching:
+		held[k] = int(wick_hold.get(k, 0)) + 1
+		if int(held[k]) >= SHINE_HOLD:
+			flame.light_near(touching[k], 1.0)
+			held.erase(k)
+	wick_hold = held
 
 
 ## A bellows-man fed by a wick gutters when the wick is cut 130 px or more from it.
@@ -3221,6 +3253,10 @@ func _iris_hits() -> void:
 		_swing_event()
 		if heavy and p.stance == "orange":
 			_spawn_trail()
+		if flame != null and is_slash():
+			# the slash cuts a wick it reaches, as it opens a sealed way
+			if flame.cut_near(Vector2(p.x + p.facing * float(SLASH.reach) * 0.5, p.y - 20.0), float(SLASH.reach) * 0.55):
+				events.append({"type": "flame_cut", "by": "slash"})
 		# the answer to a parry lands on what she parried, wherever it stands within its range
 		var f := p.target
 		if (p.state == "riposte" or p.state == "crush") and f != null and _can_strike(f) \
