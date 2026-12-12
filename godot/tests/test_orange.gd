@@ -630,6 +630,7 @@ func _foe_tests() -> void:
 
 	_runner_tests()
 	_bot_tests()
+	_wiring_tests()
 
 
 func _runner_tests() -> void:
@@ -684,3 +685,63 @@ func _bot_tests() -> void:
 			if f.state == "dead":
 				break
 		check("the bot fights a %s and wins (health left %d of %d, %d frames)" % [kind, f.hp, int(f.spec.hp), s.frame], f.state == "dead")
+
+
+func _wiring_tests() -> void:
+	# her yellow shine, held on a wick end for 20 frames, lights it
+	var probe := Sim.new("orange")
+	probe.iris.x = 300.0
+	probe.iris.y = probe.ground
+	var sp: Vector2 = probe.shield_pos()
+	var lv := Sim.level("orange").duplicate(true)
+	lv.wicks = {"nodes": [{"id": "a", "x": sp.x + 80.0, "y": sp.y, "kind": "end"}, {"id": "b", "x": sp.x + 200.0, "y": sp.y - 60.0, "kind": "bowl"}],
+		"edges": [{"id": "w", "a": "a", "b": "b"}]}
+	Sim._levels["orange"] = lv
+	var s := Sim.new("orange")
+	s.grant("yellow")
+	s.step({"color": "yellow"})
+	s.iris.x = 300.0
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in 19:
+		s.step({"shine": true})
+	check("19 frames of shine on a wick end light nothing", s.flame.edges.w.fronts.is_empty() and s.flame.edges.w.ash.is_empty())
+	s.step({"shine": true})
+	s.step({})
+	check("the 20th lights it", not s.flame.edges.w.fronts.is_empty() or not s.flame.edges.w.ash.is_empty())
+	# aimed elsewhere it does not
+	s = Sim.new("orange")
+	s.grant("yellow")
+	s.step({"color": "yellow"})
+	s.iris.x = 300.0
+	s.iris.y = s.ground
+	s.iris.facing = -1
+	for i in 40:
+		s.step({"shine": true})
+	check("a shine aimed the other way lights nothing", s.flame.edges.w.fronts.is_empty() and s.flame.edges.w.ash.is_empty())
+
+	# her red slash cuts a wick it reaches
+	lv.wicks = {"nodes": [{"id": "a", "x": 250, "y": 148, "kind": "end"}, {"id": "b", "x": 400, "y": 148, "kind": "bowl"}],
+		"edges": [{"id": "w", "a": "a", "b": "b"}]}
+	s = Sim.new("orange")
+	s.grant("red")
+	s.step({"color": "red"})
+	s.iris.x = 310.0
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	var cut := false
+	for i in 90:
+		s.step({"light": i % 14 == 0})
+		for e: Dictionary in s.events:
+			cut = cut or e.type == "flame_cut"
+	check("red's third cut (the slash) takes 24 px out of a wick in reach", cut and not s.flame.edges.w.gaps.is_empty())
+	s = Sim.new("orange")
+	s.step({})
+	s.iris.x = 310.0
+	s.iris.y = s.ground
+	for i in 90:
+		s.step({"light": i % 14 == 0})
+	check("a gray cut does not", s.flame.edges.w.gaps.is_empty())
+	Sim._levels.erase("orange")
