@@ -296,8 +296,10 @@ func _init() -> void:
 	f.facing = 1
 	f.awake = true
 	f.keep_awake = true
-	g.ice = {"kind": "vslab", "x": 750.0, "y": 150.0, "t": 0, "throat": "tA"}
+	g.veins.slabs.append({"kind": "vslab", "x": 750.0, "y": 150.0, "t": 0, "throat": "tA"})
+	g.veins._sync_ice()
 	g._set_platforms()
+	g.veins._throats()
 	var broke := false
 	for i in 300:
 		g.iris.y = g.ground

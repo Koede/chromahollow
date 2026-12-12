@@ -13,8 +13,9 @@ extends RefCounted
 ##                                           branch whose throat is not plugged, else `default`
 ##   channels  {id, vein, x0, x1, y, depth}  a stretch of blue vein with a surface the ice lies on
 ##   throats   {id, channel, x, y, drain}    a one-slab gap: a slab there plugs the flow (a dam)
-##   gates     {id, vein?, basin?, solid?}   a door that opens when a flow reaches the end of `vein`, or
-##                                           when `basin` hardens, and stays open; `solid` is the index in
+##   gates     {id, vein?, basin?, when?, solid?}   a door that opens when a flow reaches the end of `vein`, or
+##                                           when `basin` hardens, or when every condition of `when` holds
+##                                           (a comma list, as `solved_when`), and stays open; `solid` is the index in
 ##                                           `solids` it removes
 ##   basins    {id, x, y, red_vein, blue_vein, stir?, platform?, vessel?, second_slab?}
 ##                                           where a red and a blue vein end (each with end.kind "basin").
@@ -34,7 +35,7 @@ extends RefCounted
 ## empty); a solved room stays as she left it.
 ##
 ## A room's `solved_when` is a list (joined by commas) of: "always", "never", "gate:<id>", "basin:<id>",
-## "vessel:<id>", "sluice:<id>", "seam:<id>", "valve:<id>=a|b". The same words are the `until` of a bot plan step.
+## "vessel:<id>", "sluice:<id>", "seam:<id>", "valve:<id>=a|b", "plug:<throat id>", "glass:<id>". The same words are the `until` of a bot plan step.
 
 const FLOW_SPEED := 2.0          # px a frame, slower than her 2.3 run
 const VALVE_WAIT := 20           # frames before a valve can be flipped again
@@ -44,6 +45,7 @@ const STIR := 30                 # frames a red and a blue flow stand together b
 const CISTERN_STIR := 300        # ... in the Dispensary's cistern
 const VESSEL_NEED := 60          # frames of a flow standing at a vessel to fill it
 const SLACK_MIN := 60            # the design lint: frames of a slab to spare after the flow's travel and the stir
+const MAX_SLABS := 4             # slabs standing at once; a new one past this melts the oldest
 const MAX_ROUTE := 16            # veins in one route: a guard against a level that loops
 
 var sim = null                   # the Sim that owns this (untyped: sim.gd preloads this file)
@@ -54,6 +56,7 @@ var forks: Array = []
 var channels: Array = []
 var throats: Array = []
 var gates: Array = []
+var slabs: Array = []            # {kind "vslab", x, y, t, throat}: every slab of ice standing (sim.ice is the newest)
 var basins: Array = []           # {id, x, y, red, blue, vessel, stir, platform, second_slab, count, hard, rects}
 var vessels: Array = []          # {id, color, need, x, y, fill, full}
 var flows := {}                  # source vein id -> {front: px along its route, route: [vein ids], len: px, blocked: bool}
@@ -110,7 +113,7 @@ func load_level(lv: Dictionary) -> void:
 			"d": _along(String(ch.vein), float(d.x), float(d.y))})
 	for d: Dictionary in lv.get("gates", []):
 		gates.append({"id": String(d.id), "vein": String(d.get("vein", "")), "basin": String(d.get("basin", "")),
-			"solid": int(d.get("solid", -1)), "open": false})
+			"solid": int(d.get("solid", -1)), "open": false, "when": String(d.get("when", ""))})
 	for d: Dictionary in lv.get("basins", []):
 		basins.append({"id": String(d.id), "x": float(d.x), "y": float(d.y), "red": String(d.red_vein),
 			"blue": String(d.blue_vein), "vessel": String(d.get("vessel", "")), "stir": int(d.get("stir", STIR)),
@@ -214,7 +217,11 @@ func vessel_by_id(id: String) -> Dictionary:
 func _gate_x(g: Dictionary) -> float:
 	if String(g.vein) != "":
 		return (veins[g.vein].pts[-1] as Vector2).x
-	return float(basin_by_id(String(g.basin)).get("x", 0.0))
+	if String(g.basin) != "":
+		return float(basin_by_id(String(g.basin)).get("x", 0.0))
+	if int(g.solid) >= 0:
+		return sim.blocks[int(g.solid)].rect.position.x
+	return 0.0
 
 
 ## The point `d` px along a vein: for drawing the flow's front.
@@ -333,6 +340,9 @@ func step() -> void:
 	for g: Dictionary in gates:
 		if not g.open and String(g.vein) != "" and present_at.has(g.vein):
 			_open_gate(g)
+	for g: Dictionary in gates:
+		if not g.open and String(g.when) != "" and all_cond(String(g.when)):
+			_open_gate(g)
 	_vessels()
 	_basins()
 	_rooms_solved()
@@ -443,8 +453,9 @@ func _in_reach(x: float, y: float) -> bool:
 
 
 ## A blue cut near a channel's surface lays a slab on it. Over a throat it plugs the flow (a dam); across
-## the rest it is a stepping stone. One slab at a time, as blue's rule has it: a new one melts the last.
-## Returns whether it made ice.
+## the rest it is a stepping stone. The Hospice may have several slabs at once (one to a spot: a second cut at
+## a spot that already holds one only restarts its 240 frames, which is how she holds a dam longer), up to
+## MAX_SLABS; a new one past that melts the oldest. Returns whether it made ice.
 func freeze(x: float, y: float) -> bool:
 	for ch: Dictionary in channels:
 		if x < float(ch.x0) - 8.0 or x > float(ch.x1) + 8.0 or y > float(ch.y) + 4.0 \
@@ -460,34 +471,63 @@ func freeze(x: float, y: float) -> bool:
 				snap = t
 		if not snap.is_empty():
 			cx = float(snap.x)
-		sim._melt_ice()
-		sim.ice = {"kind": "vslab", "x": cx, "y": float(ch.y), "t": 0, "throat": String(snap.get("id", ""))}
 		sim.ice_cool = int(sim.ICE.cooldown)
+		for s: Dictionary in slabs:
+			if absf(float(s.x) - cx) < half and absf(float(s.y) - float(ch.y)) < 1.0:
+				s.t = 0
+				sim.events.append({"type": "ice", "pos": Vector2(cx, float(ch.y))})
+				_sync_ice()
+				return true
+		while slabs.size() >= MAX_SLABS:
+			melt(slabs[0])
+		slabs.append({"kind": "vslab", "x": cx, "y": float(ch.y), "t": 0, "throat": String(snap.get("id", ""))})
 		sim.events.append({"type": "ice", "pos": Vector2(cx, float(ch.y))})
+		_sync_ice()
 		sim._set_platforms()
 		_throats()
 		return true
 	return false
 
 
-## The slab ages and cracks and thaws, as a slab of blue's does.
+## A slab goes: its platform, and the dam it made.
+func melt(s: Dictionary) -> void:
+	if not slabs.has(s):
+		return
+	sim.events.append({"type": "ice_melt", "pos": Vector2(s.x, s.y), "kind": "vslab"})
+	slabs.erase(s)
+	_sync_ice()
+	sim._set_platforms()
+	_throats()
+
+
+func melt_all() -> void:
+	for s: Dictionary in slabs.duplicate():
+		melt(s)
+
+
+## `sim.ice` is the newest slab (or {}), so what reads the one slab of blue's world still reads one here.
+func _sync_ice() -> void:
+	sim.ice = slabs[-1] if not slabs.is_empty() else {}
+
+
+## The slabs age and crack and thaw, as a slab of blue's does.
 func _slab_ages() -> void:
 	if sim.ice_cool > 0:
 		sim.ice_cool -= 1
-	if sim.ice.is_empty() or String(sim.ice.get("kind", "")) != "vslab":
-		return
-	sim.ice.t += 1
-	if sim.ice.t == int(sim.ICE.life) - int(sim.ICE.crack):
-		sim.events.append({"type": "ice_crack", "pos": Vector2(sim.ice.x, sim.ice.y)})
-	if sim.ice.t >= int(sim.ICE.life):
-		sim._melt_ice()
+	for s: Dictionary in slabs.duplicate():
+		s.t += 1
+		if s.t == int(sim.ICE.life) - int(sim.ICE.crack):
+			sim.events.append({"type": "ice_crack", "pos": Vector2(s.x, s.y)})
+		if s.t >= int(sim.ICE.life):
+			melt(s)
 
 
 ## Which throat the slab plugs, if any: a dam and a thaw are the changes.
 func _throats() -> void:
-	var on: String = String(sim.ice.get("throat", "")) if String(sim.ice.get("kind", "")) == "vslab" else ""
 	for t: Dictionary in throats:
-		var plugged: bool = t.id == on
+		var plugged := false
+		for s: Dictionary in slabs:
+			plugged = plugged or String(s.throat) == String(t.id)
 		if plugged and not t.plugged:
 			sim.events.append({"type": "dam", "id": t.id, "pos": Vector2(t.x, t.y)})
 		elif t.plugged and not plugged:
@@ -556,8 +596,9 @@ func reset_room(id: String) -> void:
 	for src: String in flows:
 		if _in_room(room, (veins[src].pts[0] as Vector2).x):
 			flows[src] = {"front": 0.0, "route": [], "len": 0.0, "blocked": false}
-	if not sim.ice.is_empty() and String(sim.ice.get("kind", "")) == "vslab" and _in_room(room, float(sim.ice.x)):
-		sim._melt_ice()
+	for s: Dictionary in slabs.duplicate():
+		if _in_room(room, float(s.x)):
+			melt(s)
 	present_at.clear()
 	sim.events.append({"type": "room_reset", "id": id})
 
@@ -595,6 +636,13 @@ func cond(word: String) -> bool:
 			for z: Dictionary in sim.seams:
 				if z.id == id:
 					return bool(z.open)
+			return false
+		"plug":
+			return bool(throat_by_id(id).get("plugged", false))
+		"glass":
+			for gl: Dictionary in sim.glass:
+				if gl.id == id:
+					return bool(gl.open)
 			return false
 		"valve":
 			var parts := id.split("=")

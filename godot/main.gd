@@ -2470,6 +2470,11 @@ func _paint_veins(c: CanvasItem) -> void:
 		c.draw_rect(Rect2(o.x - 6, o.y - 8, 12, 12), Color(0.1, 0.05, 0.16))
 		c.draw_rect(Rect2(o.x - 5, o.y + 3 - 10.0 * share, 10, 10.0 * share), Color(0.62, 0.3, 0.9))
 		c.draw_rect(Rect2(o.x - 6, o.y - 8, 12, 12), Color(0.62, 0.3, 0.9), false, 1.0)
+	for gl: Dictionary in game.glass:
+		if not gl.open:
+			var r: Rect2 = game.blocks[int(gl.block)].rect
+			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), Color(0.75, 0.9, 1.0, 0.7))
+			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), Vector2(r.size.x, 1)), Color(1, 1, 1, 0.9))
 	# a seam is drawn only once purple has been taken: before that a wall is just a wall
 	if game.owns("purple"):
 		for z: Dictionary in game.seams:
@@ -2482,10 +2487,10 @@ func _paint_veins(c: CanvasItem) -> void:
 		if int(g.solid) >= 0 and not g.open:
 			var r: Rect2 = game.blocks[int(g.solid)].rect
 			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), Color(0.35, 0.2, 0.55, 0.85))
-	if game.ice.get("kind", "") == "vslab":
+	for sl: Dictionary in vs.slabs:
 		var w := float(Sim.ICE.w)
-		var o := _screen(float(game.ice.x) - w * 0.5, float(game.ice.y))
-		var left := int(Sim.ICE.life) - int(game.ice.t)
+		var o := _screen(float(sl.x) - w * 0.5, float(sl.y))
+		var left := int(Sim.ICE.life) - int(sl.t)
 		var a := 1.0 if left > int(Sim.ICE.crack) else 0.5 + 0.5 * float(left) / float(Sim.ICE.crack)
 		c.draw_rect(Rect2(o.x, o.y, w, 4), Color(0.75, 0.9, 1.0, 0.85 * a))
 		c.draw_rect(Rect2(o.x, o.y, w, 1), Color(1, 1, 1, a))

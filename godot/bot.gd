@@ -751,6 +751,15 @@ func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
 			at = float(vs.throat_by_id(id).x) - 20.0
 			color = "blue"
 			plugged = bool(vs.throat_by_id(id).plugged)
+			if plugged:
+				# a dam held for a stir longer than a slab lives is held by pressing again as it cracks
+				for sl: Dictionary in vs.slabs:
+					if String(sl.throat) == id and int(sl.t) >= int(g.ICE.life) - int(g.ICE.crack) - 30:
+						plugged = false
+		"shatter":
+			for gl: Dictionary in g.glass:
+				if gl.id == id:
+					at = float(gl.x) - 40.0
 	wear = color
 	if g.owns(color) and p.stance != color:
 		out["color"] = color
@@ -760,7 +769,9 @@ func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
 			ty = float(vs.sluice_by_id(id).y)
 		"flip":
 			ty = float(vs.valve_by_id(id).y)
-	var ledge := _ledge_for(g, at + 30.0, ty)
+		"plug":
+			ty = float(vs.throat_by_id(id).y)
+	var ledge := _ledge_for(g, at + 30.0, ty, 6.0 if kind == "plug" else 50.0)
 	if ledge.size.x > 0.0 and _climb(g, ledge, at + 30.0, out):
 		return
 	var key := "vein%s%s" % [kind, id]
@@ -783,11 +794,11 @@ func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
 
 
 ## A seam or valve too high to reach from the floor is cut from a ledge: the ledge under (x, y), or an empty rect.
-func _ledge_for(g: Sim, x: float, y: float) -> Rect2:
-	if g.ground - y <= 50.0:
+func _ledge_for(g: Sim, x: float, y: float, reach := 50.0) -> Rect2:
+	if g.ground - y <= reach:
 		return Rect2()
 	for r: Rect2 in g.platforms:
-		if x >= r.position.x - 40.0 and x <= r.end.x + 40.0 and r.position.y > y + 4.0 and r.position.y <= y + 56.0:
+		if x >= r.position.x - 40.0 and x <= r.end.x + 40.0 and r.position.y >= y - 2.0 and r.position.y <= y + 56.0:
 			return r
 	return Rect2()
 

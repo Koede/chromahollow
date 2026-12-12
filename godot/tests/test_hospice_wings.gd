@@ -117,8 +117,10 @@ func _init() -> void:
 	check("leaving the Hall unsolved shuts its sluice again", not cond(g, "sluice:sH"))
 
 	# ---- the Pool: ice is a stepping stone, and nothing is lost if it thaws
-	check("the Pool has a blue channel across its pit and no gate", lv.channels.size() == 1 and lv.pits.size() == 1 and \
-		float(lv.pits[0][1]) - float(lv.pits[0][0]) == 70.0)
+	var pool_channels: Array = lv.channels.filter(func(c): return float(c.x0) >= 800.0 and float(c.x1) <= 1200.0)
+	var pool_pits: Array = lv.pits.filter(func(p): return float(p[0]) >= 800.0 and float(p[1]) <= 1200.0)
+	check("the Pool has a blue channel across its pit and no gate", pool_channels.size() == 1 and pool_pits.size() == 1 and \
+		float(pool_pits[0][1]) - float(pool_pits[0][0]) == 70.0)
 	g = at(840.0, "blue")
 	run(g, 14)
 	g.step({"right": true, "light": true})
@@ -187,9 +189,12 @@ func _init() -> void:
 		ok = ok and r.solved
 	check("... every room it passed is solved", ok or g.rooms[10].id == "feeder")
 	var dead := 0
+	var total := 0
 	for f: Sim.Foe in g.foes:
-		dead += 1 if f.state == "dead" else 0
-	check("... and all %d foes are dead" % g.foes.size(), dead == g.foes.size() and g.foes.size() == 5)
+		if f.x < 5520.0:
+			total += 1
+			dead += 1 if f.state == "dead" else 0
+	check("... and all %d foes of the Receiving Hall and the Fever Ward are dead" % total, dead == total and total == 5)
 	check("... the red vessel is full, as the Rotunda shows", g.veins.vessel_by_id("VR").full)
 
 	# ---- a button-masher cannot break it

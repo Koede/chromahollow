@@ -161,8 +161,7 @@ func _init() -> void:
 		waited += 1
 	g.veins.throat_by_id("tA").plugged = false
 	g.iris.stance = "blue"
-	g.ice = {}
-	g._set_platforms()
+	g.veins.melt_all()
 	step1(g)
 	step1(g)
 	check("... and so does a blue flow that stops (the slab gone)", int(a.count) == 0 and not hard(g, "A"))

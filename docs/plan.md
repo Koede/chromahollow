@@ -309,3 +309,20 @@ Five kinds in `sim.gd`'s `FOES` (hp in brackets): the Stitcher (10), the Bandage
 - **Bot.** It now climbs: a seam or valve more than 50 px above the floor is cut from the ledge under it (`_ledge_for`, `_climb`: stand under, jump, jump again at the top). It walks the Hospice from the ferry to the end of the Fever Ward in about 4,060 frames, takes no hit and kills all five foes.
 
 Guessed: the level is laid out in one line (the hub's three doors are not branches: the Fever Ward follows the Rotunda directly, and slice 6 decides how the Cold Ward and Dispensary hang off it); the doc's "G1 opens when the flow from S1 and S2 reaches it" is one vein running through both sluices, so the order does not matter; the Pool has no gate (a pit and a channel only); room gates sit 12 px wide, 110 px high, which she cannot jump; vessel `VP` is "cracked" by a `need` of 999999 rather than by a rule.
+
+## The purple world, slice 6: the Cold Ward and the Dispensary (2026-12-12)
+
+`purple.json` grows to 11,560 px (still written by `godot/tools/gen_purple.py`): nine more rooms, then the Long Ward as one empty room for slice 7's walk to the Matron. Tests: `tests/test_hospice_cold.gd` (40 checks).
+
+**New rules**
+- **Several slabs at once** (Hospice only). `veins.slabs` is the truth: the doc needs three gaps crossed at once and two throats plugged together, so blue's "one ice" does not hold here. A cut at a spot that holds a slab restarts it; at most `MAX_SLABS` (4) stand, and a fifth melts the oldest. `sim.ice` stays as "the newest slab" so old reads still work; a Gurney's charge and a red slash each shatter whatever slabs they reach.
+- **Glass walls.** Level key `glass` (`{id, x, w}`): a wall of ice that a red slash shatters (from 64 px, on its own floor) and nothing else. `cond("glass:<id>")`; the bot's `shatter` step.
+- **`cond` words** `plug:<throat>` and `glass:<id>`; a gate's `when` (a comma list of conditions, opening for good: the Dispensary's door wants `vessel:VRf` and `vessel:VBf`); a foe's `wake_when` (the Pair sleeps until `sluice:sP` is open).
+- **Bot.** It climbs to throats on ledges too, and presses the ice button again when a slab cracks if the throat's job is not done (the cistern).
+
+**Cold Ward** (2,840 px): Still Water (three 60 px gaps, a channel under each), the Fork (plug the drain, the flow reaches the gate in about 70 frames, it stays open after the thaw), the Glass Wall (48 px), Two Throats (D2 on a ledge, D1 in the Gurney's lane, the gate wants both; a Gurney and a Bandager), the Feeder (a ledge 70 px up with the blue vessel's fork).
+**Dispensary** (2,800 px): the First Basin (a 260 px pit and a bridge), Two Basins (A's bridge over a 260 px pit to B's sluice; B's throat is back on A's side, and the vein to B is long enough that B has `second_slab`), the Pair (two drops asleep until the sluice opens, kill both in 300 frames or meet the Clot), the Cistern (stir 300, a Bandager, a second press as the slab cracks).
+
+**Lint.** Every basin passes `lint()`, the cistern and Basin B by `second_slab`. Not done: "no foe on ice or dusk-glass".
+
+**Guessed**: the Two Throats vein runs fork D2, then fork D1, then the gate, so D2 is plugged first, and D2's slab must live until the flow gets from D1's fork to the gate (about 90 frames; D1 within about 150 frames of D2); the Cold Ward Feeder's throat is on the ledge, so reaching the ledge is part of the lesson; the Rotunda's blue bowl mirrors `VBf`; the way into the Dispensary is a plain wall at its first room's edge. The linear layout still stands (the Rotunda's three doors are not branches).
