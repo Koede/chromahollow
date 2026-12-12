@@ -606,6 +606,7 @@ class Foe extends Actor:
 	var bruise := 0           # frames it still carries a purple mark: the next hit on it deals double and clears it
 	var feed := ""            # the Amber Hearth: the wick that feeds it (cut, it gutters)
 	var fed_cut := false
+	var fed_seen: Array = []  # the cuts in its feed it has guttered for
 	var ember := 0            # ticks of burning it still has to take (orange)
 	var ember_t := 0
 	var dazzle := 0           # frames it is still blind from a yellow parry (counted once its stagger is over)
@@ -798,6 +799,7 @@ var hearth: HearthMachines = null   # the gates, grates and tinder the flame wor
 var bakers: Array = []              # {node, at}: the baker lights this wick end when she comes by (orange only)
 var drops: Array = []               # {node, edge, s, dir, n, gap}: a hanging bowl that, once lit, lets wickrunners down onto a wick
 var drops_due: Array = []           # [frame, edge, s, dir]: runners on their way down
+var drop_fired := {}                # the position-triggered drops (those with an `at`) that have gone off since their room was last put right
 var hearth_rooms: Array = []        # {at, past, edges, nodes}: a room she leaves behind unsolved is as it began (orange only)
 var machines: Machines = null      # ... and the machinery its sockets wake
 var beams_hostile: Array = []      # beams foes fire this frame: {origin, dir, owner, left}; the foes that make them fill it
@@ -1406,6 +1408,7 @@ func _setup_orange(lv: Dictionary) -> void:
 	bakers = lv.get("bakers", [])
 	drops = lv.get("drops", [])
 	drops_due.clear()
+	drop_fired.clear()
 	hearth_rooms = lv.get("rooms", [])
 	_sync_hearth(hearth.all_solids())
 	has_axe = true
@@ -1439,9 +1442,16 @@ func _story_orange() -> void:
 		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
 		if e.type == "lit":
 			for d: Dictionary in drops:
-				if String(d.node) == String(e.node):
+				if d.has("node") and String(d.node) == String(e.node):
 					for k in int(d.get("n", 3)):
 						drops_due.append([frame + k * int(d.get("gap", 24)), String(d.edge), float(d.get("s", 10.0)), int(d.get("dir", 1))])
+	# a drop with an `at` goes off when she steps past that x (the runners leave a far end when she steps on the first table)
+	for d: Dictionary in drops:
+		if d.has("at") and not drop_fired.has(_drop_key(d)) and iris.state != "dead" and iris.on_ground \
+				and iris.x >= float(d.at) and iris.x < float(d.get("until", float(d.at) + 400.0)):
+			drop_fired[_drop_key(d)] = true
+			for k in int(d.get("n", 3)):
+				drops_due.append([frame + int(d.get("d0", 0)) + k * int(d.get("gap", 24)), String(d.edge), float(d.get("s", 10.0)), int(d.get("dir", 1))])
 	for i in range(drops_due.size() - 1, -1, -1):
 		if frame >= int(drops_due[i][0]):
 			if flame.spawn_runner(String(drops_due[i][1]), float(drops_due[i][2]), int(drops_due[i][3])):
@@ -1449,8 +1459,8 @@ func _story_orange() -> void:
 			drops_due.remove_at(i)
 	# a room she has gone back out of, with its puzzle unsolved, is as it began: she can come at it again
 	for r: Dictionary in hearth_rooms:
-		if iris.x < float(r.at) - 6.0 and flame.room_dirty(r.edges, r.nodes) and not flame.room_solved(r.nodes):
-			flame.reset_room(r.edges, r.nodes)
+		if iris.x < float(r.at) - 6.0:
+			_mend_room(r)
 	_feed_foes()
 	_shine_wicks()
 	if iris.state != "dead" and phase() == "active" and not attack_spec().is_empty():
@@ -1466,7 +1476,7 @@ func _story_orange() -> void:
 		# the head of a front hurts what stands on the wick as it passes; a flaring grate hurts too
 		if flame.hot(Vector2(p.x, p.y - 2.0), 5.0):
 			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "flame")
-		elif hearth.scorches(p.x):
+		elif hearth.scorches(p.x, p.y):
 			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "heat")
 
 
@@ -1576,18 +1586,60 @@ func _shine_wicks() -> void:
 	wick_hold = held
 
 
-## A bellows-man fed by a wick gutters when the wick is cut 130 px or more from it.
+## A room that is not solved put back as it began: its wicks whole and unlit, its bowls out, its runners to come again.
+func _mend_room(r: Dictionary) -> void:
+	if flame.room_solved(r.nodes):
+		return
+	if flame.room_dirty(r.edges, r.nodes):
+		flame.reset_room(r.edges, r.nodes)
+	for d: Dictionary in drops:
+		if d.has("at") and float(d.at) >= float(r.at) and float(d.at) < float(r.past):
+			drop_fired.erase(_drop_key(d))
+			for i in range(drops_due.size() - 1, -1, -1):
+				if String(drops_due[i][1]) == String(d.edge):
+					drops_due.remove_at(i)
+
+
+func _drop_key(d: Dictionary) -> String:
+	return "%s@%s" % [String(d.edge), str(d.at)]
+
+
+## Whether wickrunners are still to come onto a wick (a drop on its way) or are running on it.
+func runners_coming(edge_id: String) -> bool:
+	for due: Array in drops_due:
+		if String(due[1]) == edge_id:
+			return true
+	if flame != null and flame.edges.has(edge_id):
+		for f: Flame.Front in (flame.edges[edge_id] as Flame.Edge).fronts:
+			if f.runner:
+				return true
+	return false
+
+
+## A bellows-man fed by a wick gutters when the wick is cut 130 px or more from it. It gutters for 240 frames and
+## then rekindles: a second cut (another place on the wick) puts it out again.
 func _feed_foes() -> void:
 	for f: Foe in foes:
-		if f.feed == "" or f.fed_cut or f.state == "dead" or not flame.edges.has(f.feed):
+		if f.feed == "" or f.state == "dead" or not flame.edges.has(f.feed):
 			continue
 		var e: Flame.Edge = flame.edges[f.feed]
+		if e.gaps.is_empty():
+			f.fed_seen = []   # the feed was mended (the room put right): the next cut is the first again
+		if f.fed_cut and f.state != "stagger":
+			f.fed_cut = false   # rekindled
+		if f.fed_cut:
+			continue
 		for g: Array in e.gaps:
+			# (a cut that runs into one it has already guttered for, a second slash near the first, is the same cut)
+			if f.fed_seen.any(func(h: Array) -> bool: return int(g[0]) <= int(h[1]) and int(h[0]) <= int(g[1])):
+				continue
 			if e.pos_at(int(g[0])).distance_to(Vector2(f.x, f.y)) >= 130.0:
 				f.fed_cut = true
+				f.fed_seen = e.gaps.duplicate(true)
 				f.enter("stagger")
 				f.hit_done = true
 				events.append({"type": "gutter", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+				break
 
 
 ## Stands or lowers the walls of the gates and tinder whose state changed.
@@ -1659,7 +1711,7 @@ func stand_y(x: float) -> float:
 	var y := ground
 	for b: Dictionary in blocks:
 		var r: Rect2 = b.rect
-		if b.kind == "plateau" and x >= r.position.x and x <= r.end.x and r.position.y < y:
+		if b.kind == "plateau" and not b.get("hanging", false) and x >= r.position.x and x <= r.end.x and r.position.y < y:
 			y = r.position.y
 	return y
 
@@ -5348,6 +5400,10 @@ func _count_parry(f: Foe) -> void:
 
 func _to_lantern() -> void:
 	var p := iris
+	if flame != null:
+		for r: Dictionary in hearth_rooms:
+			if p.x >= float(r.at) - 6.0 and p.x < float(r.past):
+				_mend_room(r)   # the room she fell in is as it began
 	_end_shine(false)
 	turned_beams.clear()
 	answered.clear()
@@ -5394,6 +5450,7 @@ func _respawn() -> void:
 	if flame != null:
 		flame.reset()  # a room that is not solved is as it was; what is latched stays lit
 		drops_due.clear()
+		drop_fired.clear()
 		_sync_hearth(hearth.reset())
 	# the wave she fell in comes again from its start; those of it still standing are gone
 	for f: Foe in wave_live:
@@ -5416,6 +5473,7 @@ func _respawn() -> void:
 		f.drift = 0
 		f.awake = f.keep_awake
 		f.fed_cut = false
+		f.fed_seen = []
 		f.second = false
 		f.echo = false
 		f.bleed = 0
