@@ -8,7 +8,7 @@ const Sim := preload("res://sim.gd")
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
-	"acolyte": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0}
+	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped

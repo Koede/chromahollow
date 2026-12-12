@@ -22,6 +22,9 @@ const CUT_SPAN := 240             # the red slash takes 24 px out of a wick
 const PRE_GLOW := 40              # frames before a front reaches a junction, a brazier or a gap that the point glows
 const BOWL_FRAMES := 360          # a bowl brazier burns this long
 const DOUBLE_WINDOW := 30         # the two fronts of a double brazier must arrive this close together
+const RUNNER_SPEED := 32          # a wickrunner, a small flame that rides a wick, runs 3.2 px a frame: faster than her top 2.9
+const RUNNER_LENGTH := 100        # and hurts what it touches within 10 px
+const SOOT_SPAN := 320            # a soot patch is 32 px of a wick: the only place a foe's fire can light it
 const LANTERN_CLEAR := 24.0       # no wick comes this near a lantern, in px
 
 const KINDS := ["end", "junction", "bowl", "stone", "beacon", "double_bowl", "double_stone"]
@@ -41,10 +44,17 @@ class WNode:
 class Front:
 	var s := 0                     # where its head is along the edge, in tenths of a px
 	var dir := 1                   # +1 toward b, -1 toward a
+	var speed := 15                # tenths of a px a frame (FRONT_SPEED; a wickrunner's is RUNNER_SPEED)
+	var length := 240              # how far behind the head it hurts (FRONT_LENGTH; a runner's is RUNNER_LENGTH)
+	var runner := false
 
-	func _init(at := 0, going := 1) -> void:
+	func _init(at := 0, going := 1, is_runner := false) -> void:
 		s = at
 		dir = going
+		runner = is_runner
+		if is_runner:
+			speed = 32
+			length = 100
 
 
 class Edge:
@@ -56,6 +66,7 @@ class Edge:
 	var gaps: Array = []           # cut spans [lo, hi], sorted and apart
 	var ash: Array = []            # burned spans [lo, hi], sorted and merged
 	var fronts: Array = []         # the Fronts burning along it
+	var soot: Array = []           # soot patches: where along the wick (tenths) a foe's fire can light it
 
 	## Where along the edge (tenths) a place is, as a point in px.
 	func pos_at(s: int) -> Vector2:
@@ -104,6 +115,8 @@ func _build() -> void:
 		for i in e.pts.size() - 1:
 			total += e.pts[i].distance_to(e.pts[i + 1])
 		e.len = roundi(total * SCALE)
+		for c: float in d.get("soot", []):
+			e.soot.append(roundi(c * SCALE))
 		e.a.edges.append(e)
 		e.b.edges.append(e)
 		edges[e.id] = e
@@ -153,7 +166,7 @@ func _advance(e: Edge, f: Front) -> bool:
 	var s := f.s
 	var dir := f.dir
 	var limit := _limit(e, s, dir)
-	var to := s + dir * FRONT_SPEED
+	var to := s + dir * f.speed
 	var arrived := (dir > 0 and to >= limit) or (dir < 0 and to <= limit)
 	if arrived:
 		to = limit
@@ -162,7 +175,7 @@ func _advance(e: Edge, f: Front) -> bool:
 	if not arrived:
 		return true
 	if limit == (e.len if dir > 0 else 0):
-		_arrive(e, e.b if dir > 0 else e.a)
+		_arrive(e, e.b if dir > 0 else e.a, f.runner)
 	return false  # a cut, ash or the end of the wick: this front is spent
 
 
@@ -204,12 +217,12 @@ func _add_span(spans: Array, lo: int, hi: int) -> void:
 
 
 ## A front gets to the end of a wick, at `node`.
-func _arrive(e: Edge, node: WNode) -> void:
+func _arrive(e: Edge, node: WNode, runner := false) -> void:
 	match node.kind:
 		"junction":
 			for other: Edge in node.edges:
 				if other != e:
-					_start_from(other, node)
+					_start_from(other, node, runner)
 		"bowl", "stone", "beacon":
 			_light_brazier(node)
 		"double_bowl", "double_stone":
@@ -230,18 +243,18 @@ func _light_brazier(n: WNode) -> void:
 
 ## Starts a front on `e` at the end that meets `node`, going away from it, unless that end is
 ## already burned or cut.
-func _start_from(e: Edge, node: WNode) -> bool:
+func _start_from(e: Edge, node: WNode, runner := false) -> bool:
 	var s := 0 if e.a == node else e.len
-	return _start_at(e, s, 1 if e.a == node else -1)
+	return _start_at(e, s, 1 if e.a == node else -1, runner)
 
 
-func _start_at(e: Edge, s: int, dir: int) -> bool:
+func _start_at(e: Edge, s: int, dir: int, runner := false) -> bool:
 	if _blocked(e, s, dir):
 		return false
 	for f: Front in e.fronts:
-		if f.s == s and f.dir == dir:
+		if f.s == s and f.dir == dir and f.runner == runner:
 			return false
-	e.fronts.append(Front.new(s, dir))
+	e.fronts.append(Front.new(s, dir, runner))
 	return true
 
 
@@ -277,6 +290,45 @@ func light_node(id: String) -> bool:
 	if any:
 		events.append({"type": "light", "node": id})
 	return any
+
+
+## A wickrunner is let loose on a wick at `s` px going `dir` (+1 toward the edge's b).
+func spawn_runner(edge_id: String, s: float, dir: int) -> bool:
+	var e: Edge = edges[edge_id]
+	return _start_at(e, roundi(s * SCALE), dir, true)
+
+
+## A blow at `at` puts out every wickrunner within `rx` px across and `ry` px up or down. Returns how many.
+func kill_runners(at: Vector2, rx: float, ry: float) -> int:
+	var n := 0
+	for e: Edge in edges.values():
+		var keep := []
+		for f: Front in e.fronts:
+			var q := e.pos_at(f.s)
+			if f.runner and absf(q.x - at.x) <= rx and absf(q.y - at.y) <= ry:
+				n += 1
+			else:
+				keep.append(f)
+		e.fronts = keep
+	if n > 0:
+		events.append({"type": "runner_down", "n": n})
+	return n
+
+
+## A foe's fire landed at `at`: if it is on a soot patch (within `reach` px of the middle of one),
+## the wick lights there and burns both ways. Nothing else a foe does lights a wick.
+func light_soot(at: Vector2, reach := 20.0) -> bool:
+	var lit := false
+	for e: Edge in edges.values():
+		for c: int in e.soot:
+			if e.pos_at(c).distance_to(at) > reach:
+				continue
+			var a := _start_at(e, c, -1)
+			var b := _start_at(e, c, 1)
+			lit = lit or a or b
+	if lit:
+		events.append({"type": "soot_lit", "x": at.x})
+	return lit
 
 
 ## Lights the wick end nearest `at` within `reach` px: a free end, or either side of a cut (the
@@ -321,9 +373,9 @@ func is_lit(id: String) -> bool:
 
 ## Frames until a front at `s` going `dir` reaches whatever stops it: a junction, a brazier, a cut,
 ## or ash. The wick's length in px over 1.5 is the whole of it, so a 180 px wick takes 120.
-func frames_to_stop(e: Edge, s: int, dir: int) -> int:
+func frames_to_stop(e: Edge, s: int, dir: int, speed := FRONT_SPEED) -> int:
 	var d := absi(_limit(e, s, dir) - s)
-	return ceili(float(d) / float(FRONT_SPEED))
+	return ceili(float(d) / float(speed))
 
 
 ## Every point that glows to warn of a front: within PRE_GLOW frames of a junction, a brazier or a
@@ -332,7 +384,7 @@ func glows() -> Array:
 	var out := []
 	for e: Edge in edges.values():
 		for f: Front in e.fronts:
-			var n := frames_to_stop(e, f.s, f.dir)
+			var n := frames_to_stop(e, f.s, f.dir, f.speed)
 			if n <= PRE_GLOW:
 				out.append({"pos": e.pos_at(_limit(e, f.s, f.dir)), "frames": n, "edge": e.id})
 	return out
@@ -343,7 +395,7 @@ func heads() -> Array:
 	var out := []
 	for e: Edge in edges.values():
 		for f: Front in e.fronts:
-			out.append({"pos": e.pos_at(f.s), "edge": e.id, "dir": f.dir})
+			out.append({"pos": e.pos_at(f.s), "edge": e.id, "dir": f.dir, "runner": f.runner})
 	return out
 
 
@@ -353,7 +405,7 @@ func hot(at: Vector2, slack := 4.0) -> bool:
 	for e: Edge in edges.values():
 		for f: Front in e.fronts:
 			var s := f.s
-			var back := s - f.dir * FRONT_LENGTH
+			var back := s - f.dir * f.length
 			for k in 7:
 				var q := e.pos_at(roundi(lerpf(float(back), float(s), float(k) / 6.0)))
 				if q.distance_to(at) <= slack:
