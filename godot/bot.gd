@@ -5,6 +5,7 @@ extends RefCounted
 ## walls two jumps nearly clear, the rising cut and the juggle on husks, and the answers to a parry.
 
 const Sim := preload("res://sim.gd")
+const HearthMachines := preload("res://hearth_machines.gd")
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
@@ -19,6 +20,7 @@ var juggled := 0         # air cuts made on a lifted husk this time off the grou
 var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
+var plan_color := ""     # the color the Amber Hearth's plan wants her in just now ("" for her own)
 var vigil_mode := "timing"   # the Vigil Keeper: "timing" parries its blows and counters; "mirrors" never swings at it,
 						# turns the left pair of mirrors and lets its own beam find its crown (and parries the halo)
 
@@ -36,6 +38,8 @@ func decide(g: Sim) -> Dictionary:
 	var out := {}
 	# once she has the color it wears, she wears it (by a pick, not a toggle: the bot sends what it wants)
 	var want_color := "yellow" if g.stage == "yellow" and g.owns("yellow") else wear
+	if g.stage == "orange" and plan_color != "" and g.owns(plan_color):
+		want_color = plan_color
 	if want_color != "" and g.owns(want_color) and p.stance != want_color:
 		out["color"] = want_color
 
@@ -83,8 +87,10 @@ func decide(g: Sim) -> Dictionary:
 		return out
 
 	var foe := _nearest(g, 1e9, true)
+	if foe != null:
+		plan_color = ""
 	if foe == null:
-		if not _plan(g, out):
+		if not _plan(g, out) and not _hearth_plan(g, out) and not _heat_hold(g, 1):
 			_travel(g, out)
 	elif foe.kind == "beast" or foe.kind == "gurney":
 		_fight_beast(g, foe, out)
@@ -708,6 +714,87 @@ func _plan(g: Sim, out: Dictionary) -> bool:
 			if int(m.pending) == int(a.to):
 				continue
 			_cut(g, m, a, out)
+			return true
+	return false
+
+
+## The Amber Hearth's rooms, by the level's `hearth_plan`. An entry runs while she is between its `at` and its
+## `past`: its actions in order, the first one not yet done. A `shine` stands at `stand`, faces the way it
+## says in yellow and holds her beam until its wick has had fire on it (`edge`); a `wait` stands where it
+## says until the brazier `wait` burns (and the gate `gate`, if it names one, lets her through). Returns
+## whether it took the frame.
+func _hearth_plan(g: Sim, out: Dictionary) -> bool:
+	plan_color = ""
+	if g.flame == null:
+		return false
+	var p := g.iris
+	for e: Dictionary in g.level(g.stage).get("hearth_plan", []):
+		if p.x < float(e.at) or p.x > float(e.past):
+			continue
+		for a: Dictionary in e.do:
+			if a.has("shine"):
+				if g.flame.touched(String(a.edge)) or (a.has("until") and g.flame.is_lit(String(a.until))):
+					continue
+				if _walk_to(g, a, out):
+					return true
+				plan_color = "yellow"
+				if p.state == "free" and p.facing == int(a.face) and p.stance == "yellow":
+					out["shine"] = true
+				return true
+			if a.has("cut"):
+				if not g.flame.edges[String(a.cut)].gaps.is_empty():
+					continue
+				if _walk_to(g, a, out):
+					return true
+				if p.state == "free" and p.facing == int(a.face) and p.stance == "red" and g.frame % 14 == 0:
+					out["light"] = true
+				elif p.state == "light" and g.frame % 14 == 0:
+					out["light"] = true
+				return true
+			if a.has("wait"):
+				var lit: bool = g.flame.is_lit(String(a.wait))
+				if lit and (not a.has("gate") or g.hearth.passable(String(a.gate))):
+					continue
+				if a.has("stand"):
+					_walk_to(g, {"stand": a.stand, "face": 1}, out)
+				return true
+	return false
+
+
+## Goes to where an action is done from (`stand`) and faces the way it asks, not into a flaring grate. True while on the way.
+func _walk_to(g: Sim, a: Dictionary, out: Dictionary) -> bool:
+	var p := g.iris
+	var dx := float(a.stand) - p.x
+	if absf(dx) > (14.0 if spot == "s%d" % int(a.stand) else 8.0):
+		spot = ""
+		if not _heat_hold(g, 1 if dx > 0.0 else -1):
+			_go(g, 1 if dx > 0.0 else -1, out)
+		return true
+	spot = "s%d" % int(a.stand)
+	if p.state == "free" and p.facing != int(a.face):
+		out["right" if int(a.face) > 0 else "left"] = true
+		return true
+	return false
+
+
+## Whether she should hold where she is for a grate ahead (going `dir`) to go dark: walking on now would bring her
+## onto a flaring grate, by her slowest stride or her fastest.
+func _heat_hold(g: Sim, dir: int) -> bool:
+	if g.hearth == null or g.hearth.heats.is_empty():
+		return false
+	var p := g.iris
+	for h: HearthMachines.Heat in g.hearth.heats:
+		if not h.on:
+			continue
+		var near: float = (h.x - p.x) if dir > 0 else (p.x - (h.x + h.w))
+		var far: float = (h.x + h.w - p.x) if dir > 0 else (p.x - h.x)
+		if far < -4.0 or near > 200.0:
+			continue
+		if near < 0.0 and far >= 0.0:
+			continue   # already on it: keep going
+		var t0 := maxi(0, int(near / 2.9) - 6)
+		var t1 := int(far / 2.2) + 8
+		if g.hearth.flares_between(h.x, h.x + h.w, t0, t1):
 			return true
 	return false
 
