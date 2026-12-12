@@ -74,13 +74,13 @@ func _init() -> void:
 	g = Sim.new("purple")
 	var bot := Bot.new()
 	var deaths := 0
-	for i in 60 * 90:
+	for i in 60 * 240:
 		g.step(bot.decide(g))
 		for e: Dictionary in g.events:
 			deaths += 1 if e.type == "death" else 0
 		if g.iris.x >= g.exit_x - 4.0:
 			break
-	check("the bot walks the empty Hospice to its far door without a fall (frame %d)" % g.frame, g.iris.x >= g.exit_x - 4.0 and deaths == 0)
+	check("the bot walks the Hospice to its far door without a fall (frame %d)" % g.frame, g.iris.x >= g.exit_x - 4.0 and deaths == 0)
 
 	# random keys from the start of every room never break it
 	var keys := ["left", "right", "up", "down", "jump", "light", "heavy", "parry", "dodge", "red", "blue"]
