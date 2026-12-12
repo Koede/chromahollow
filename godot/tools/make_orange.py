@@ -114,7 +114,7 @@ room("2.1", 800, 1150, n0, e0)
 # 2.2 The grates. Three heat grates of 48 px, 60 frames apart, between the entry and a gate; a 230 px wick along the
 # top is shone from the entry, and she crosses by the wave in the 153 frames its front takes (the gate holds 360).
 n0, e0 = len(nodes), len(edges)
-nodes += [end("S22", 1190, G - BEAM), node("B22", 1420, G - BEAM, "bowl")]
+nodes += [end("S22", 1190, G - BEAM), node("B22", 1420, G - BEAM, "stone")]
 edges += [{"id": "e22", "a": "S22", "b": "B22"}]
 g22 = solid(1432, G - GATE_H, 12, "gate")
 machines += [{"type": "gate", "id": "g22", "fed": "B22", "solid": g22}]
@@ -154,6 +154,99 @@ plan += [{"id": "2.4", "at": 1750, "past": 2000, "do": [
     {"cut": "e24b", "stand": 1908, "face": 1},
     {"wait": "BC4"}]}]
 room("2.4", 1750, 2000, n0, e0)
+
+
+# --- The Ash Market, x 2000 to 3000 --------------------------------------------------------------------
+import math
+
+
+def fit(a, b, length, id=None):
+    """The via point that bends a wick from a to b (x, y) up into an arch so that it runs `length` px."""
+    mx = (a[0] + b[0]) / 2.0
+    lo, hi = -600.0, (a[1] + b[1]) / 2.0     # the peak is above the chord: y from far up down to the chord's middle
+    for _ in range(60):
+        my = (lo + hi) / 2.0
+        d = math.dist(a, (mx, my)) + math.dist((mx, my), b)
+        if d > length:
+            lo = my      # too long: bring the peak down toward the chord
+        else:
+            hi = my
+    return [[round(mx, 1), round(my, 1)]]
+
+
+# A shine from the ground has its beam at G - BEAM; from a stall 20 px up at G - 20 - BEAM, so two starts on one
+# wall of the room are told apart by where she stands (an old rule here: the beam lights every start it crosses).
+ST = G - 20
+SB = ST - BEAM
+GB = G - BEAM
+
+# 3.1 The stalls. A double bowl at x 2280 wants the fronts of two wicks within 30 frames of each other. W31a is 300 px
+# (200 frames) from a start on the ground, W2 is 150 px (100 frames) from a start she shines from a stall; the cool-down
+# of the shine (60 frames) is what sets the time between.
+n0, e0 = len(nodes), len(edges)
+solid(2105, ST, 60, "plateau")
+nodes += [end("S31a", 2020, GB), end("S31b", 2140, SB), node("DB31", 2280, 100, "double_stone")]
+edges += [{"id": "w31a", "a": "S31a", "b": "DB31", "via": fit((2020, GB), (2280, 100), 300)},
+          {"id": "w31b", "a": "S31b", "b": "DB31", "via": fit((2140, SB), (2280, 100), 150)}]
+g31 = solid(2292, G - GATE_H, 12, "gate")
+machines += [{"type": "gate", "id": "g31", "fed": "DB31", "solid": g31}]
+plan += [{"id": "3.1", "at": 2000, "past": 2300, "do": [
+    {"shine": "S31a", "stand": 2004, "face": 1, "edge": "w31a"},
+    {"shine": "S31b", "stand": 2115, "face": 1, "edge": "w31b"},
+    {"wait": "DB31", "stand": 2200, "gate": "g31"}]}]
+room("3.1", 2000, 2300, n0, e0)
+
+# 3.2 The long wick. A double hearthstone at x 2580 is fed by W3 (300 px) and W4 (150 px) from a junction. Lit together,
+# W4 is far too early. She slashes W4 just past the junction first so it is a stub, shines the start (from a stall,
+# so the beam misses the cut), and relights the stub's cut end from the ground when its front will arrive with W3's.
+n0, e0 = len(nodes), len(edges)
+solid(2380, ST, 30, "plateau")
+JX, JY = 2440, GB
+nodes += [end("S32", 2425, SB), node("J32", JX, JY, "junction"), node("DS32", 2580, 100, "double_stone")]
+edges += [{"id": "tr32", "a": "S32", "b": "J32"},
+          {"id": "w32a", "a": "J32", "b": "DS32", "via": fit((JX, JY), (2580, 100), 300)},
+          {"id": "w32b", "a": "J32", "b": "DS32", "via": [[2500, GB]]}]
+g32 = solid(2588, G - GATE_H, 12, "gate")
+machines += [{"type": "gate", "id": "g32", "fed": "DS32", "solid": g32}]
+foes += [{"kind": "tender", "x": 2520, "facing": -1}]
+plan += [{"id": "3.2", "at": 2300, "past": 2600, "do": [
+    {"cut": "w32b", "stand": 2424, "face": 1},
+    {"shine": "S32", "stand": 2390, "face": 1, "edge": "tr32"},
+    {"shine": "stub", "stand": 2424, "face": 1, "fire": "w32b", "after": "tr32", "delay": 120},
+    {"wait": "DS32", "stand": 2560, "gate": "g32"}]}]
+room("3.2", 2300, 2600, n0, e0)
+
+# 3.3 The crowd. A floor wick under a soot patch in the middle of the room runs to a hearthstone that holds the exit
+# gate; two tenders and a hound are in the way. Any foe's fire on the patch lights it, or she shines the second start
+# (the gate behind it stops the beam) in a quiet moment.
+n0, e0 = len(nodes), len(edges)
+nodes += [end("A33", 2680, G - 2), node("ST33", 2780, G - 2, "stone"), end("S33", 2760, GB)]
+edges += [{"id": "e33a", "a": "A33", "b": "ST33", "soot": [20]}, {"id": "e33b", "a": "S33", "b": "ST33"}]
+g33 = solid(2788, G - GATE_H, 12, "gate")
+machines += [{"type": "gate", "id": "g33", "fed": "ST33", "solid": g33}]
+foes += [{"kind": "tender", "x": 2740, "facing": -1}, {"kind": "tender", "x": 2765, "facing": -1}, {"kind": "hearth_hound", "x": 2650, "facing": 1}]
+plan += [{"id": "3.3", "at": 2600, "past": 2800, "do": [
+    {"shine": "S33", "stand": 2640, "face": 1, "edge": "e33b", "until": "ST33"},
+    {"wait": "ST33", "gate": "g33"}]}]
+room("3.3", 2600, 2800, n0, e0)
+
+# 3.4 The beacon. The main beacon, a double hearthstone at x 2990, is fed by W5 (300 px, 200 frames) from a start she
+# shines from a ledge, and W6 (110 frames) from a start on the ground across three heat grates. The walk over the grates,
+# by the wave, is the delay between the two shines (the second cannot come sooner than 60 frames after the first).
+n0, e0 = len(nodes), len(edges)
+solid(2805, ST, 40, "plateau")
+nodes += [end("S34a", 2860, SB), end("S34b", 2975, GB), node("BC34", 2990, 60, "double_stone")]
+edges += [{"id": "w5", "a": "S34a", "b": "BC34", "via": fit((2860, SB), (2990, 60), 300)},
+          {"id": "w6", "a": "S34b", "b": "BC34", "via": fit((2975, GB), (2990, 60), 165)}]
+# A low pillar past the grates stops a level beam, so the start on the ground can only be shone from beyond them.
+solid(2942, G - 30, 8, "wall")
+for i, hx in enumerate([2850, 2882, 2914]):
+    machines += [{"type": "heat", "x": hx, "w": 24, "phase": 60 * i}]
+plan += [{"id": "3.4", "at": 2800, "past": 3000, "do": [
+    {"shine": "S34a", "stand": 2815, "face": 1, "edge": "w5", "sync": True},
+    {"shine": "S34b", "stand": 2962, "face": 1, "edge": "w6", "after": "w5", "delay": 70},
+    {"wait": "BC34", "stand": 2966}]}]
+room("3.4", 2800, 3000, n0, e0)
 
 lv = {
     "note": "The Amber Hearth, orange world. Generated by godot/tools/make_orange.py: edit that, not this. Lanterns at the "
