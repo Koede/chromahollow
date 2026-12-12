@@ -44,6 +44,8 @@ class Heat:
 	var x := 0.0
 	var w := 24.0
 	var phase := 0
+	var fed := ""                 # a brazier that wakes it ("" is always on): a heat bank under a wick that has to burn first
+	var on := true
 
 
 class Tinder:
@@ -77,6 +79,8 @@ func _init(list: Array = []) -> void:
 				h.x = float(d.x)
 				h.w = float(d.get("w", 24.0))
 				h.phase = int(d.get("phase", 0))
+				h.fed = String(d.get("fed", ""))
+				h.on = h.fed == ""
 				heats.append(h)
 			"tinder":
 				var t := Tinder.new()
@@ -101,6 +105,9 @@ func step(lit: Callable, occupied: Callable) -> Array:
 		if g.wall_stands() != was:
 			changed.append(g.solid)
 			events.append({"type": "gate_open" if not g.wall_stands() else "gate_shut", "gate": g.id})
+	for h: Heat in heats:
+		if h.fed != "":
+			h.on = bool(lit.call(h.fed))
 	for t: Tinder in tinders:
 		if t.t >= 0 and not t.gone:
 			t.t += 1
@@ -180,6 +187,17 @@ func heat_phase(h: Heat) -> String:
 ## Whether a flaring grate covers the foot at x: one hit.
 func scorches(x: float) -> bool:
 	for h: Heat in heats:
-		if heat_phase(h) == "flare" and x >= h.x and x <= h.x + h.w:
+		if h.on and heat_phase(h) == "flare" and x >= h.x and x <= h.x + h.w:
 			return true
+	return false
+
+
+## Whether any live grate overlapping x0 to x1 will be flaring at some frame from `t0` to `t1` from now.
+func flares_between(x0: float, x1: float, t0: int, t1: int) -> bool:
+	for h: Heat in heats:
+		if not h.on or h.x > x1 or h.x + h.w < x0:
+			continue
+		for t in range(t0, t1 + 1):
+			if (clock + t + h.phase) % HEAT_CYCLE >= HEAT_DARK + HEAT_GLOW:
+				return true
 	return false

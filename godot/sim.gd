@@ -712,6 +712,8 @@ var trails: Array = []              # orange: lines of flame on the ground {x0, 
 var flame: Flame = null            # the Amber Hearth's wicks and fires (orange only)
 var hearth: HearthMachines = null   # the gates, grates and tinder the flame works (orange only)
 var bakers: Array = []              # {node, at}: the baker lights this wick end when she comes by (orange only)
+var drops: Array = []               # {node, edge, s, dir, n, gap}: a hanging bowl that, once lit, lets wickrunners down onto a wick
+var drops_due: Array = []           # [frame, edge, s, dir]: runners on their way down
 var machines: Machines = null      # ... and the machinery its sockets wake
 var beams_hostile: Array = []      # beams foes fire this frame: {origin, dir, owner, left}; the foes that make them fill it
 var turned_beams: Array = []       # beams she has turned back: {origin, dir, left, hit}
@@ -1269,6 +1271,8 @@ func _setup_orange(lv: Dictionary) -> void:
 		add_hearth_foe(d)
 	hearth = HearthMachines.new(lv.get("machines", []))
 	bakers = lv.get("bakers", [])
+	drops = lv.get("drops", [])
+	drops_due.clear()
 	_sync_hearth(hearth.all_solids())
 	has_axe = true
 	has_red = true
@@ -1299,6 +1303,16 @@ func _story_orange() -> void:
 			flame.light_node(String(b.node))
 	for e: Dictionary in flame.events:
 		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
+		if e.type == "lit":
+			for d: Dictionary in drops:
+				if String(d.node) == String(e.node):
+					for k in int(d.get("n", 3)):
+						drops_due.append([frame + k * int(d.get("gap", 24)), String(d.edge), float(d.get("s", 10.0)), int(d.get("dir", 1))])
+	for i in range(drops_due.size() - 1, -1, -1):
+		if frame >= int(drops_due[i][0]):
+			flame.spawn_runner(String(drops_due[i][1]), float(drops_due[i][2]), int(drops_due[i][3]))
+			events.append({"type": "runner_drop", "edge": String(drops_due[i][1])})
+			drops_due.remove_at(i)
 	_feed_foes()
 	_shine_wicks()
 	if iris.state != "dead" and phase() == "active" and not attack_spec().is_empty():
@@ -4962,6 +4976,7 @@ func _respawn() -> void:
 	trails.clear()
 	if flame != null:
 		flame.reset()  # a room that is not solved is as it was; what is latched stays lit
+		drops_due.clear()
 		_sync_hearth(hearth.reset())
 	# the wave she fell in comes again from its start; those of it still standing are gone
 	for f: Foe in wave_live:
