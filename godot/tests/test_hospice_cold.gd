@@ -262,13 +262,13 @@ func _init() -> void:
 	var n := 0
 	var falls := 0
 	var was_y := g.iris.y
-	while n < 14000 and g.iris.x < 11480.0 and g.iris.state != "dead":
+	while n < 16000 and not g.matron_done and g.iris.state != "dead":
 		g.step(bot.decide(g))
 		n += 1
 		if g.iris.y > g.ground + 60.0 and was_y <= g.ground + 60.0:
 			falls += 1
 		was_y = g.iris.y
-	check("the bot reaches the Long Ward in %d frames" % n, g.iris.x >= 11480.0 and n < 12000)
+	check("the bot walks the Hospice and beats the Matron in %d frames" % n, g.matron_done and n < 14000)
 	check("... with %d hits, %d falls" % [g.taken, falls], g.taken <= 3 and falls == 0)
 	var solved := true
 	for r: Dictionary in g.rooms.slice(0, 20):
@@ -277,7 +277,7 @@ func _init() -> void:
 	var dead := 0
 	for f: Sim.Foe in g.foes:
 		dead += 1 if f.state == "dead" else 0
-	check("... and all %d foes are dead" % g.foes.size(), dead == g.foes.size() and g.foes.size() == 10)
+	check("... and all %d foes are dead" % g.foes.size(), dead == g.foes.size() and g.foes.size() >= 10)
 	check("... both vessels full, and the Dispensary's door is open", cond(g, "vessel:VRf") and cond(g, "vessel:VBf") and cond(g, "gate:gDin"))
 
 	# ---- a button-masher cannot break it
