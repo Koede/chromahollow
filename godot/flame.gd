@@ -335,6 +335,27 @@ func touched(edge_id: String) -> bool:
 	return not (e.fronts.is_empty() and e.ash.is_empty() and e.gaps.is_empty())
 
 
+## Whether this wick is burning or has burned (a cut alone does not count).
+func burnt(edge_id: String) -> bool:
+	var e: Edge = edges[edge_id]
+	return not (e.fronts.is_empty() and e.ash.is_empty())
+
+
+## Whether the part of this wick past its last cut (all of it if uncut) is burning or has burned: a stub that was lit.
+func burnt_beyond_cut(edge_id: String) -> bool:
+	var e: Edge = edges[edge_id]
+	var from := 0
+	if not e.gaps.is_empty():
+		from = int((e.gaps.back() as Array)[1])
+	for f: Front in e.fronts:
+		if f.s >= from:
+			return true
+	for iv: Array in e.ash:
+		if int(iv[1]) > from and int(iv[0]) >= from - 1:
+			return true
+	return false
+
+
 ## Whether fire has been on any wick that ends at this node.
 func node_touched(id: String) -> bool:
 	for e: Edge in nodes[id].edges:
