@@ -339,3 +339,18 @@ The Long Ward is the Matron's arena (level key `arena [11200, 11540]`, no door b
 - **Placeholders.** A red and a blue trough at the arena's edges, white columns, a dark overlay, the keeper's clip, sounds for stitch, linen, dark, phase and down.
 
 Guessed: the first hit of a window is a riposte lunge worth 3, so a best window is 13 rather than the doc's 11; no new cue starts while she is frozen; the arena has no left wall or door lock; the Matron wakes when Iris is 24 px inside the arena; the bot's freeze route is about 25% faster in frames and a third lighter in parries, less than the doc's "half" because the pushed-in gurney costs the same either way.
+
+## The purple world, slice 8: taking purple (2026-12-12)
+
+The Hospice now ends. `purple.json` is 13,120 px (still `tools/gen_purple.py`); `sim.gd` `_story_purple`, `_take_purple`, `_warp_doors`; `bot.quiet`. Tests: `tests/test_hospice_ending.gd` (29 checks).
+
+- **The Matron's end.** She does not fall: on her death she is set at the bed's edge (`bed`). 60 frames on the troughs run dry (`troughs_dry`), at 120 the skylight opens (`skylight`). From frame 90 Iris is walked to the bed's far side and kneels (as for the axe and the banner); the purple crosses to her eye (`absorb`, then `purple_returns`), the scarf takes a third stripe, purple is hers (`grant`), and the orderly sets the lamp down (`lamp_down`). The body and linen stay gray.
+- **Doors (`warps`).** A level key `warps` `{at, dir, to, y, needs}`: crossing `at` going `dir` on floor `y` puts her at `to` (a condition word, or `matron`, `purple`). The Hospice is one line, so these are the hub's doors: the Rotunda's seam door leads to the Quiet Ward, its west end leads back, and once the Matron is down the Long Ward's west door is the doc's shortcut to the Rotunda. A warp lights the lantern at or before its destination.
+- **The Rotunda's seam** (`rq`) stands on a 66 px ledge on the Rotunda's east side (a seam may now have a `floor`; the rend only works from the floor it stands on). It is a wall before purple and drawn only after it. A wall shuts the Long Ward's far end, so the Quiet Ward is reached only this way.
+- **The Quiet Ward** (11,600 to 13,120, behind the seam): the Cot (a seam `cs`, the first purple use), the Bruise Hall (a Stitcher and a Pair; `lint_foes` now counts a Pair once, so it is two), the Ledger (walking in mends her; the orderly writes for 240 frames, then goes with her to the dock).
+- **The way out.** Once purple is hers `exit_x` is the dock (a ferry at x 40); walking onto it ends the Hospice (`exit`) and the last card, THE VIOLET HOSPICE (any key begins the stage again). The title card was already there.
+- **Bot.** After the Matron it walks home by the shortcut (3,719 frames in all from the Matron's door, 0 hits); `bot.quiet` also rends the Rotunda's seam from the ledge, does the Quiet Ward and the Ledger first (3,698 frames; one hit from the Pair in the Bruise Hall).
+
+Not built, and why: the way in from Gray Hollow (the ferryman's second ride at dusk, question 7, still unanswered by Forest) and the purple accents on the walk home. The game has no world map yet (stages are chosen by `--stage`, and orange is the same), so the Hospice begins at its dock and ends at it; the village's second ride waits for the hub. The seams in the other worlds (question 15) are also not built. The scarf's third stripe is the next one in the scarf's own order, not purple specifically. The health mark is a full heal.
+
+Guessed: the Matron is placed at the bed at once (main draws her sitting); the orderly in the Quiet Ward and at the Long Ward's door is a placeholder figure; the Ledger's shelf is a drawn rect; the Cot has no foes; the camera cuts and fades on a warp.

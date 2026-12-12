@@ -736,8 +736,12 @@ func lint_foes() -> Array:
 		var drops := 0
 		for f in sim.foes:
 			if f.kind in ["stitcher", "bandager", "gurney", "drop", "clot"] and f.x >= float(r.x0) and f.x < float(r.x1):
-				n += 1
+				# a Pair is two drops that merge into one Clot: it counts once (the Quiet Ward's Bruise Hall has a Stitcher and a Pair)
+				if f.kind != "drop":
+					n += 1
 				drops += 1 if f.kind == "drop" else 0
+		if drops > 0:
+			n += 1
 		if n > 2:
 			out.append("room %s holds %d foes (the most is 2)" % [r.id, n])
 		if drops > 2:
