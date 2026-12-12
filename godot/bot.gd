@@ -821,8 +821,8 @@ func _heat_hold(g: Sim, dir: int, delay := 0) -> bool:
 		return false
 	var p := g.iris
 	for h: HearthMachines.Heat in g.hearth.heats:
-		if not h.on:
-			continue
+		if not h.on or (h.y >= 0.0 and absf(p.y - h.y) > 40.0):
+			continue   # (a grate in another floor, the counter over the road, is not hers to wait for)
 		var near: float = (h.x - p.x) if dir > 0 else (p.x - (h.x + h.w))
 		var far: float = (h.x + h.w - p.x) if dir > 0 else (p.x - h.x)
 		if far < -4.0 or near > 200.0:
@@ -831,7 +831,7 @@ func _heat_hold(g: Sim, dir: int, delay := 0) -> bool:
 			continue   # already on it: keep going
 		var t0 := maxi(0, int(near / 2.9) - 6) + delay
 		var t1 := int(far / 2.2) + 8 + delay
-		if g.hearth.flares_between(h.x, h.x + h.w, t0, t1):
+		if g.hearth.flares_between(h.x, h.x + h.w, t0, t1, p.y):
 			return true
 	return false
 

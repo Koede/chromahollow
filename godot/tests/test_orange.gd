@@ -1354,15 +1354,154 @@ func _table_tests() -> void:
 	s.step({})
 	check("4.2: and the first cut puts it out again, as it did", bm.state == "stagger")
 
-	# 4.3: from the last table, a double jump to the counter, over the grates (by their wave) to the ledge and down: unhurt
+	# 4.3: from the last table, a double jump to the counter, over the grates (by their wave) to the ledge and down: unhurt,
+	# whatever the moment of the heat cycle she sets out at
+	var bad_k := []
+	for idle in range(0, 180, 10):
+		var r := kitchen_run(idle)
+		if not r.ok:
+			bad_k.append("%d(hp %d, x %d)" % [idle, r.hp_lost, int(r.x)])
+	check("4.3: from the last table she double-jumps to the counter, crosses both grates by their wave and comes down past the lantern unhurt, at any of 18 moments of the heat cycle %s" % str(bad_k), bad_k.is_empty())
+	# the grates scorch only the counter: the road under them is plain, in the rules and in play
 	s = Sim.new("orange")
+	var counter_hot := false
+	var road_hot := false
+	for i in 200:
+		s.step({})
+		counter_hot = counter_hot or s.hearth.scorches(3610.0, 50.0)
+		road_hot = road_hot or s.hearth.scorches(3610.0, 150.0) or s.hearth.scorches(3670.0, 150.0)
+	check("4.3: the grates flare on the counter and never on the road under it", counter_hot and not road_hot)
+	s = Sim.new("orange")
+	for f: Sim.Foe in s.foes:
+		f.enter("gone")
+	s.iris.x = 3610.0
+	s.iris.y = 150.0
+	hp0 = s.iris.hp
+	for i in 400:
+		s.step({})
+	check("4.3: standing on the road under the grates for two heat cycles costs nothing (hp %d of %d)" % [s.iris.hp, hp0], s.iris.hp == hp0)
+	s = Sim.new("orange")
+	for f: Sim.Foe in s.foes:
+		f.enter("gone")
+	s.iris.x = 3610.0
+	s.iris.y = 50.0
+	hp0 = s.iris.hp
+	for i in 400:
+		s.step({})
+	check("4.3: ... and on the counter on the grate it costs her (hp %d of %d)" % [s.iris.hp, hp0], s.iris.hp < hp0)
+	# a jump under the counter still clears a floor jet (16 px)
+	s = Sim.new("orange")
+	for f: Sim.Foe in s.foes:
+		f.enter("gone")
+	s.iris.x = 3700.0
+	s.iris.y = 150.0
+	s.step({})
+	var apex := 150.0
+	for i in 40:
+		s.step({"jump": i == 0})
+		apex = minf(apex, s.iris.y)
+	check("4.3: a jump from the road under the counter rises %d px, over the 16 a jet needs" % int(150.0 - apex), 150.0 - apex >= 40.0)
+
+	# the lantern at 3000 puts her on the ground, not in the coals, and a fall or a death brings the runners again
+	s = Sim.new("orange")
+	s.lit = s.lanterns.find(3000.0)
+	s._to_lantern()
+	var falls := 0
+	for i in 200:
+		s.step({})
+		for e: Dictionary in s.events:
+			falls += 1 if e.type == "fell" else 0
+	check("4.1: the lantern at 3000 sets her down on the ground, not in the pit: no fall in 200 frames (%d, x %d)" % [falls, int(s.iris.x)], falls == 0 and s.iris.x < 3030.0)
+	s = Sim.new("orange")
+	s.lit = s.lanterns.find(3000.0)
+	s._to_lantern()
+	var runs := 0
+	var falls_seen := 0
+	for round in 3:
+		s.iris.x = 3070.0
+		s.iris.y = 130.0
+		for i in 120:
+			s.step({})
+			for e: Dictionary in s.events:
+				runs += 1 if e.type == "runner_drop" else 0
+		s.iris.x = 3210.0     # off the table, into the gap: the coals, and the lantern
+		s.iris.y = 140.0
+		for i in 90:
+			s.step({})
+		falls_seen += 1 if s.iris.x < 3030.0 else 0
+	check("4.1: after each fall (%d) the runners come again (%d of 9 by the third try)" % [falls_seen, runs], falls_seen == 3 and runs == 9)
+	s = Sim.new("orange")
+	s.lit = s.lanterns.find(3000.0)
+	runs = 0
+	for round in 2:
+		s.iris.x = 3070.0
+		s.iris.y = 130.0
+		for i in 120:
+			s.step({})
+			for e: Dictionary in s.events:
+				runs += 1 if e.type == "runner_drop" else 0
+		s._respawn()
+	check("4.1: after a death they come again too (%d of 6)" % runs, runs == 6)
+	s = Sim.new("orange")
+	s.iris.x = 3800.0
+	s.iris.y = s.ground
+	for i in 200:
+		s.step({})
+	check("4.1: the tables' runners do not go off for her standing at the lantern at 3800", s.drop_fired.is_empty())
+
+	# the bot, set down at the lantern at 3000 at any moment of the heat cycle, plays the tabletops and the bellows unhurt on the tables
+	var bad_b := []
+	for idle in range(0, 180, 12):
+		var sb := Sim.new("orange")
+		sb.lit = sb.lanterns.find(3000.0)
+		sb._to_lantern()
+		for i in idle:
+			sb.step({})
+		var botb := Bot.new()
+		var hurt_on_tables := 0
+		var done_b := false
+		for i in 3500:
+			var hpb := sb.iris.hp
+			sb.step(botb.decide(sb))
+			if sb.iris.hp < hpb and sb.iris.x < 3520.0:
+				hurt_on_tables += 1
+			if sb.iris.x >= 3800.0 and sb.iris.on_ground:
+				done_b = true
+				break
+		if not done_b or hurt_on_tables > 0:
+			bad_b.append("%d(%s,%d)" % [idle, str(done_b), hurt_on_tables])
+	check("4.1: the bot, set down at the lantern at any of 15 moments of the heat cycle, crosses the tables unhurt and gets to 3800 %s" % str(bad_b), bad_b.is_empty())
+
+	# the bellows-man: a second slash near the first is the same cut
+	s = Sim.new("orange")
+	bm = null
+	for f: Sim.Foe in s.foes:
+		if f.kind == "bellows":
+			bm = f
+	s.iris.x = 3545.0
+	s.iris.y = s.ground
+	s.flame.cut("F42", 480)
+	for i in 260:
+		s.step({})
+	s.flame.cut("F42", 500)
+	s.step({})
+	check("4.2: a second slash a hair from the first is the same cut: it does not put it out again", bm.state != "stagger")
+
+
+## One crossing of the kitchen: the heat cycle has run `idle` frames, she is on the last table and double-jumps up to the counter.
+func kitchen_run(idle: int) -> Dictionary:
+	var s := Sim.new("orange")
+	for f: Sim.Foe in s.foes:
+		f.enter("gone")
+	for i in idle:
+		s.step({})
 	s.iris.x = 3460.0
 	s.iris.y = 130.0
-	hp0 = s.iris.hp
+	var hp0 := s.iris.hp
 	var jumped := false
 	var t0 := 0
 	var on_counter := false
-	var landed := -1
+	var landed := false
 	for i in 900:
 		var inp := {"right": true}
 		var p := s.iris
@@ -1374,22 +1513,12 @@ func _table_tests() -> void:
 			inp["jump"] = true
 		elif on_counter and p.on_ground and p.y < 70.0:
 			for hx: float in [3600.0, 3660.0]:
-				if p.x > hx - 22.0 and p.x < hx - 2.0 and s.hearth.flares_between(hx, hx + 24.0, 0, 30, 64.0):
-					inp = {}   # (wait for the wave; she stands on the safe side)
+				if p.x > hx - 22.0 and p.x < hx - 2.0 and s.hearth.flares_between(hx, hx + 24.0, 0, 30, 50.0):
+					inp = {}   # (wait for the wave on the safe side)
 		s.step(inp)
-		if p.on_ground and absf(p.y - 64.0) < 0.5:
+		if p.on_ground and absf(p.y - 50.0) < 0.5:
 			on_counter = true
-		if landed < 0 and p.x >= 3880.0 and p.on_ground:
-			landed = i
+		if p.x >= 3880.0 and p.on_ground:
+			landed = true
 			break
-	check("4.3: she reaches the counter by a double jump from the last table, crosses both grates by their wave and comes down past the lantern, unhurt (frame %d, hp %d of %d)" % [landed, s.iris.hp, hp0],
-		on_counter and landed >= 0 and s.iris.hp == hp0 and absf(s.iris.y - 150.0) < 1.0)
-	# the grates scorch only the counter: the road under them is plain
-	s = Sim.new("orange")
-	var counter_hot := false
-	var road_hot := false
-	for i in 200:
-		s.step({})
-		counter_hot = counter_hot or s.hearth.scorches(3610.0, 64.0)
-		road_hot = road_hot or s.hearth.scorches(3610.0, 150.0) or s.hearth.scorches(3670.0, 150.0)
-	check("4.3: the grates flare on the counter and never on the road under it", counter_hot and not road_hot)
+	return {"ok": on_counter and landed and s.iris.hp == hp0 and absf(s.iris.y - 150.0) < 1.0, "hp_lost": hp0 - s.iris.hp, "x": s.iris.x}

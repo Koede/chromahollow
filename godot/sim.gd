@@ -1459,15 +1459,8 @@ func _story_orange() -> void:
 			drops_due.remove_at(i)
 	# a room she has gone back out of, with its puzzle unsolved, is as it began: she can come at it again
 	for r: Dictionary in hearth_rooms:
-		if iris.x < float(r.at) - 6.0 and not flame.room_solved(r.nodes):
-			if flame.room_dirty(r.edges, r.nodes):
-				flame.reset_room(r.edges, r.nodes)
-			for d: Dictionary in drops:
-				if d.has("at") and float(d.at) >= float(r.at) and float(d.at) < float(r.past):
-					drop_fired.erase(_drop_key(d))
-					for i in range(drops_due.size() - 1, -1, -1):
-						if String(drops_due[i][1]) == String(d.edge):
-							drops_due.remove_at(i)
+		if iris.x < float(r.at) - 6.0:
+			_mend_room(r)
 	_feed_foes()
 	_shine_wicks()
 	if iris.state != "dead" and phase() == "active" and not attack_spec().is_empty():
@@ -1593,6 +1586,20 @@ func _shine_wicks() -> void:
 	wick_hold = held
 
 
+## A room that is not solved put back as it began: its wicks whole and unlit, its bowls out, its runners to come again.
+func _mend_room(r: Dictionary) -> void:
+	if flame.room_solved(r.nodes):
+		return
+	if flame.room_dirty(r.edges, r.nodes):
+		flame.reset_room(r.edges, r.nodes)
+	for d: Dictionary in drops:
+		if d.has("at") and float(d.at) >= float(r.at) and float(d.at) < float(r.past):
+			drop_fired.erase(_drop_key(d))
+			for i in range(drops_due.size() - 1, -1, -1):
+				if String(drops_due[i][1]) == String(d.edge):
+					drops_due.remove_at(i)
+
+
 func _drop_key(d: Dictionary) -> String:
 	return "%s@%s" % [String(d.edge), str(d.at)]
 
@@ -1615,16 +1622,17 @@ func _feed_foes() -> void:
 	for f: Foe in foes:
 		if f.feed == "" or f.state == "dead" or not flame.edges.has(f.feed):
 			continue
+		var e: Flame.Edge = flame.edges[f.feed]
+		if e.gaps.is_empty():
+			f.fed_seen = []   # the feed was mended (the room put right): the next cut is the first again
 		if f.fed_cut and f.state != "stagger":
 			f.fed_cut = false   # rekindled
 		if f.fed_cut:
 			continue
-		var e: Flame.Edge = flame.edges[f.feed]
-		if e.gaps.is_empty():
-			f.fed_seen = []
 		for g: Array in e.gaps:
-			if f.fed_seen.any(func(h: Array) -> bool: return int(h[0]) <= int(g[0]) and int(g[1]) <= int(h[1])):
-				continue   # a cut it has already guttered for
+			# (a cut that runs into one it has already guttered for, a second slash near the first, is the same cut)
+			if f.fed_seen.any(func(h: Array) -> bool: return int(g[0]) <= int(h[1]) and int(h[0]) <= int(g[1])):
+				continue
 			if e.pos_at(int(g[0])).distance_to(Vector2(f.x, f.y)) >= 130.0:
 				f.fed_cut = true
 				f.fed_seen = e.gaps.duplicate(true)
@@ -5392,6 +5400,10 @@ func _count_parry(f: Foe) -> void:
 
 func _to_lantern() -> void:
 	var p := iris
+	if flame != null:
+		for r: Dictionary in hearth_rooms:
+			if p.x >= float(r.at) - 6.0 and p.x < float(r.past):
+				_mend_room(r)   # the room she fell in is as it began
 	_end_shine(false)
 	turned_beams.clear()
 	answered.clear()
