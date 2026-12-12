@@ -112,6 +112,8 @@ const PURPLE_LIGHT := [
 	{"startup": 7, "active": 5, "recovery": 18, "reach": 64.0, "damage": 2},
 	{"startup": 4, "active": 4, "recovery": 16, "reach": 40.0, "damage": 2},
 ]
+const LINEN_DROP := 30           # the Matron's columns: frames from the pale mark on the floor to the cloth
+const LINEN_HALF := 18.0         # ... and how far either side of its centre it covers
 const BRUISE_TICKS := 240       # a purple hit marks a foe this long: the next hit on it from any stance deals double
 const SHATTER_TIMES := 3        # a red slash on a frozen foe (in the Hospice) deals triple, and ends the freeze
 # up + J on the ground: a rising cut. It reaches from 10 px below her feet to `up` above them, and
@@ -377,6 +379,18 @@ const FOES := {
 	"clot": {"speed": 0.4, "windup": 64, "active": 8, "recovery": 60, "stagger": 80, "reach": 48.0,
 		"range": 40.0, "rest": 30, "hp": 20, "damage": 1, "sight": 140.0, "hit_stun": 8, "tall": 44.0, "girth": 14.0,
 		"die": 60, "cue": 21, "lands": 2, "poise": 90, "color": "purple", "calm": true},
+	# The Matron (design doc section 8): she glances every blow off except while she reels from a parry. A red
+	# parry gives a 70-frame stagger, a white one 50, a blue one freezes her for `freeze` frames (90 in the dark
+	# third), and a red slash on the frozen Matron shatters her. Her blows: the needle thrust (red), the bandage
+	# sweep (blue, along the floor: a jump clears it) and, in the third phase, the lamp (purple). A stitch pair is
+	# the thrust and then the sweep, `again` 40 frames apart.
+	"matron": {"speed": 0.45, "windup": 44, "active": 6, "recovery": 54, "stagger": 50, "owed": 30, "reach": 64.0,
+		"range": 52.0, "rest": 110, "hp": 60, "damage": 1, "sight": 0.0, "tall": 84.0, "die": 90, "again": 40,
+		"cue": 21, "lands": 2, "poise": 9999, "calm": true, "boss": true, "no_bruise": true, "no_bleed": true,
+		"stagger_red": 70, "freeze": 100, "freeze3": 90, "gap_cut": 20,
+		"blows": [{"name": "thrust", "color": "red", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
+			{"name": "sweep", "color": "blue", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
+			{"name": "lamp", "color": "purple", "windup": 60, "active": 8, "recovery": 64, "reach": 96.0, "low": false}]},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -607,6 +621,7 @@ class Foe extends Actor:
 	var locked_dir := 0       # a lens-eye: the direction its flare locked
 	var aim := Vector2.ZERO   # a moth: where its dive is going
 	var socket_was_lit := false   # a cog: its socket was lit a frame ago
+	var stitch := false       # the Matron: this attack is a pair (a thrust, then a sweep)
 	var wake_when := ""       # a Hospice foe that sleeps until this condition of the veins holds (e.g. "sluice:sP")
 	var keep_awake := false   # a cog (or any foe) the level has awake from the start: a death does not put it to sleep
 	var rest_state := "idle"       # what it goes back to after a death (a moth on its beam: feeding)
@@ -714,6 +729,11 @@ var ice := {}                      # the one slab of ice there is, or {}: {x, y,
 var ice_cool := 0
 var base_platforms: Array[Rect2] = []
 var stance_frame := -100         # the frame she last changed color (a Hospice foe waits 6 frames after it)
+var arena: Array = []            # the Matron's hall [x0, x1], or empty
+var hazards: Array = []          # the Matron's linen columns: {x, t}
+var dark := false                # the Long Ward's lamps are out (the Matron below 20 health)
+var matron_done := false         # she has been beaten
+var gurney_due := false          # her reel has ended in the second phase: a gurney is pushed in
 var glass: Array = []            # the Cold Ward's walls of ice: {id, x, w, open, block}; a red slash shatters one
 var seams: Array = []            # the Hospice's dusk-glass walls: {id, x, w, reward, open, block}
 var boat := {}                     # the ferryman's boat: {x, w, from, to, speed, on, moved}
@@ -891,11 +911,16 @@ func _setup_purple(lv: Dictionary) -> void:
 	for r: Dictionary in lv.rooms:
 		rooms.append({"id": String(r.id), "x0": float(r.x0), "x1": float(r.x1),
 			"solved_when": String(r.solved_when), "solved": false})
+	if lv.has("arena"):
+		arena = [float(lv.arena[0]), float(lv.arena[1])]
 	for d: Dictionary in lv.get("foes", []):
 		var f := _place_foe(d, float(d.x))
 		f.facing = int(d.get("facing", -1))
 		f.awake = bool(d.get("awake", false))
 		f.keep_awake = f.awake
+		if f.kind == "matron" and not arena.is_empty():
+			f.lo = float(arena[0]) + 20.0
+			f.hi = float(arena[1]) - 20.0
 	if stage == "purple_room":
 		grant("purple")   # the debug rooms try every color; the real Hospice's is the Matron's to give
 	for d: Dictionary in lv.get("glass", []):
@@ -3545,7 +3570,7 @@ func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
 		f.bruise = 0
 		events.append({"type": "bruise", "on": false, "foe": f.kind, "pos": at})
 	elif p.stance == "purple" and int(f.spec.hp) > 0 and f.state != "dead" and f.state != "gone" \
-			and not (bool(f.base.get("no_bruise_winding", false)) and f.state == "windup"):
+			and not (bool(f.base.get("no_bruise_winding", false)) and f.state == "windup") and not bool(f.base.get("no_bruise", false)):
 		f.bruise = BRUISE_TICKS
 		events.append({"type": "bruise", "on": true, "foe": f.kind, "pos": at})
 	if p.stance == "orange":
@@ -3624,7 +3649,7 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron":
 		return f.state != "stagger"
 	if f.kind == "cog":
 		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
@@ -3701,6 +3726,15 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 				return
 			if vigil_phase(f) != phase_was:
 				events.append({"type": "vigil_phase", "phase": vigil_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
+		"matron":
+			var was := matron_phase(f)
+			f.hp -= amount
+			if f.hp <= 0:
+				_kill(f)
+				return
+			if matron_phase(f) != was:
+				f.count = 0
+				events.append({"type": "matron_phase", "phase": matron_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
 		"keeper", "cog":
 			# only reached while it reels from a parry (or, for a cog, while it turns its back): the
 			# bell, or the front plates, turn everything else aside
@@ -3740,6 +3774,14 @@ func _kill(f: Foe) -> void:
 		events.append({"type": "keeper_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "warden":
 		events.append({"type": "warden_down", "pos": Vector2(f.x, f.y)})
+	elif f.kind == "matron":
+		matron_done = true
+		dark = false
+		hazards.clear()
+		for o: Foe in foes:
+			if o.kind == "gurney" and o.state != "dead" and o.state != "gone" and o.x >= float(arena[0]) - 40.0:
+				o.enter("gone")
+		events.append({"type": "matron_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "bearer":
 		front_on = false
 		locked = Vector2(-1, -1)
@@ -3773,6 +3815,9 @@ func _awake(f: Foe) -> bool:
 			return training == "on" or training == "quiet"
 		"keeper":
 			return court_on
+		"matron":
+			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0
+			return f.awake
 		"bearer":
 			return front_on
 		"vigil":
@@ -3962,7 +4007,8 @@ func _think_melee(f: Foe) -> void:
 				f.x = nx
 				if s.get("scrambles", false):
 					f.y = stand_y(f.x)  # up a step or down one, as it runs
-			elif f.t > s.rest and absf(iris.y - f.y) < 34.0 and _pair_ready(f) and _calm_ok(f):
+			elif f.t > int(s.rest) - (int(s.gap_cut) if f.kind == "matron" and matron_phase(f) >= 2 else 0) \
+					and absf(iris.y - f.y) < 34.0 and _pair_ready(f) and _calm_ok(f) and not _matron_holds(f):
 				if s.has("blows"):
 					_next_blow(f)
 				f.enter("windup")
@@ -3971,6 +4017,8 @@ func _think_melee(f: Foe) -> void:
 				f.echo = false
 				# worn down, the keeper swings twice; a pike always thrusts twice
 				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
+				if f.kind == "matron":
+					f.second = f.stitch
 				_pick_rhythm(f)
 		"windup":
 			_windup(f)
@@ -4068,10 +4116,92 @@ func _calm_ok(f: Foe) -> bool:
 
 ## The foe chooses its next blow from its `blows`: a stitcher by turns, a string (the bandager's) from the first.
 func _next_blow(f: Foe) -> void:
+	if f.kind == "matron":
+		_matron_pick(f)
+		return
 	var blows: Array = f.base.blows
 	var i := 0 if bool(f.base.get("string", false)) else f.count % blows.size()
 	f.count += 1
 	_set_blow(f, i)
+
+
+## 1 above 40 health, 2 above 20, else 3.
+func matron_phase(f: Foe) -> int:
+	return 1 if f.hp > 40 else (2 if f.hp > 20 else 3)
+
+
+## Her blows by phase: 0 thrust, 1 sweep, 2 lamp, 10 a stitch pair. Each phase starts its round over, and the lamp is
+## the second blow of the third, so the quick route meets it.
+const MATRON_PATTERN := [[0, 1], [0, 1, 10, 1, 0, 10], [0, 2, 1, 0, 2, 10, 1]]
+
+
+func _matron_pick(f: Foe) -> void:
+	var pat: Array = MATRON_PATTERN[matron_phase(f) - 1]
+	var code: int = pat[f.count % pat.size()]
+	f.count += 1
+	f.stitch = code == 10
+	_set_blow(f, 0 if code == 10 else code)
+	if f.stitch:
+		events.append({"type": "stitch", "pos": Vector2(f.x, f.y - 60.0)})
+
+
+## She waits, and starts no new blow, while a gurney she had pushed in is still alive.
+func _matron_holds(f: Foe) -> bool:
+	if f.kind != "matron":
+		return false
+	for o: Foe in foes:
+		if o.kind == "gurney" and o.state != "dead" and o.state != "gone" and o.x >= float(arena[0]) - 40.0:
+			return true
+	return false
+
+
+## A reel of hers from a parry: a red one lasts 70 frames, a white one 50, a blue one freezes her for 100 (90 in
+## the third phase) and ends with the freeze. She does not bleed.
+func _matron_reel(f: Foe, stance: String) -> void:
+	f.bleed = 0
+	f.stagger_extra = 0
+	if stance == "red":
+		f.stagger_extra = int(f.spec.stagger_red) - int(f.spec.stagger)
+	elif stance == "blue":
+		f.frozen = int(f.spec.freeze3) if matron_phase(f) >= 3 else int(f.spec.freeze)
+		f.stagger_extra = 2 - int(f.spec.stagger)
+
+
+## What the fight does apart from her blows: linen columns drop in the second and third phase, a gurney is
+## pushed in when a second-phase reel ends, and the lamps go out in the third.
+func _matron_step() -> void:
+	var m: Foe = null
+	for f: Foe in foes:
+		if f.kind == "matron":
+			m = f
+	if m == null:
+		return
+	if m.state == "dead":
+		hazards.clear()
+		return
+	if m.awake and m.state == "approach" and matron_phase(m) >= 2 and m.t == 40 and m.count % 2 == 0 and hazards.is_empty():
+		hazards.append({"x": iris.x, "t": 0})
+		events.append({"type": "linen", "x": iris.x, "pos": Vector2(iris.x, ground - 20.0)})
+	for h: Dictionary in hazards.duplicate():
+		h.t += 1
+		if h.t == LINEN_DROP and absf(iris.x - float(h.x)) < LINEN_HALF and iris.state != "dead":
+			_hurt(1, 0.0, Vector2(iris.x, iris.y - 22.0), "linen")
+		if h.t >= LINEN_DROP + 8:
+			hazards.erase(h)
+	if gurney_due:
+		gurney_due = false
+		var from_left: bool = iris.x > (float(arena[0]) + float(arena[1])) * 0.5
+		var x: float = float(arena[0]) + 8.0 if from_left else float(arena[1]) - 8.0
+		var gur := _place_foe({"kind": "gurney"}, x)
+		gur.lo = float(arena[0])
+		gur.hi = float(arena[1])
+		gur.facing = 1 if from_left else -1
+		gur.awake = true
+		gur.keep_awake = false
+		gur.count = 0
+	if not dark and matron_phase(m) >= 3:
+		dark = true
+		events.append({"type": "dark", "pos": Vector2(m.x, m.y - 80.0)})
 
 
 ## Its spec becomes the kind's with blow `i` merged in, and its color the blow's.
@@ -4084,6 +4214,8 @@ func _set_blow(f: Foe, i: int) -> void:
 func _owed_blow(f: Foe, dx: float) -> void:
 	if not f.second:
 		f.enter("approach")
+		if f.kind == "matron" and matron_phase(f) == 2 and not _matron_holds(f):
+			gurney_due = true
 		return
 	f.second = false
 	f.tolled = false
@@ -5083,6 +5215,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			elif not f.spec.get("boss", false):
 				f.dazzle = DAZZLE_FRAMES
 				events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+		if f.kind == "matron":
+			_matron_reel(f, p.stance)
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
@@ -5261,6 +5395,16 @@ func _respawn() -> void:
 		f.dazzle = 0
 		f.stagger_extra = 0
 		f.enter("hang" if f.kind == "dropper" else f.rest_state)
+		if f.kind == "gurney" and not arena.is_empty() and f.home >= float(arena[0]) - 40.0:
+			f.enter("gone")   # the one she pushed in goes with the fight
+		if f.kind == "matron":
+			f.hp = int(f.base.hp)
+			f.count = 0
+			f.stitch = false
+			f.spec = f.base.merged(f.base.blows[0], true)
+			hazards.clear()
+			dark = false
+			gurney_due = false
 		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog" or f.kind == "vigil":
 			f.hp = int(f.spec.hp)
 			f.planted = false
@@ -6252,6 +6396,7 @@ func step(input: Dictionary = {}) -> void:
 		_foe_think(f)
 	if veins != null:
 		_merge_pairs()
+		_matron_step()
 	_bolts_fly()
 	_halo_fly()
 	if light != null:

@@ -326,3 +326,16 @@ Guessed: the level is laid out in one line (the hub's three doors are not branch
 **Lint.** Every basin passes `lint()`, the cistern and Basin B by `second_slab`. Not done: "no foe on ice or dusk-glass".
 
 **Guessed**: the Two Throats vein runs fork D2, then fork D1, then the gate, so D2 is plugged first, and D2's slab must live until the flow gets from D1's fork to the gate (about 90 frames; D1 within about 150 frames of D2); the Cold Ward Feeder's throat is on the ledge, so reaching the ledge is part of the lesson; the Rotunda's blue bowl mirrors `VBf`; the way into the Dispensary is a plain wall at its first room's edge. The linear layout still stands (the Rotunda's three doors are not branches).
+
+## The purple world, slice 7: the Matron (2026-12-12)
+
+The Long Ward is the Matron's arena (level key `arena [11200, 11540]`, no door behind her; the door ahead of it lifts when the cistern sets, because basin C now feeds the cracked Rotunda vessel `VP` and gate `gD4` waits for `vessel:VP`). `tests/test_hospice_matron.gd` (34 checks). `sim.gd`: `FOES["matron"]`, `matron_phase`, `_matron_pick`, `_matron_holds`, `_matron_reel`, `_matron_step`; `bot.gd`: `_fight_matron`, `matron_plain`.
+
+- **Her blows.** Thrust (red), sweep (blue, low, long), lamp (purple, answered by red, blue or gray), each with the 23-frame cue. A stitch pair is thrust then sweep, the second cue about 70 frames after the first. Her rounds: phase 1 thrust, sweep; phase 2 thrust, sweep, pair, sweep, thrust, pair; phase 3 thrust, lamp, sweep, thrust, lamp, pair, sweep. Each phase starts its round over, so the quick route meets the lamp. Phases at 40 and 20 health.
+- **She glances everything off except a reel.** A red parry staggers her 70 frames, a white one 50, a blue one freezes her 100 (90 in phase 3). She does not bruise or bleed. The red slash on the frozen Matron shatters (triple) so the window deals 13 by the freeze route (swap to red after the parry, then a chain); no other route reaches 10 (red 7, white 6, blue-stay-blue 6, axe crush 8, riposte then crush 9). The bot beats her in 6 clean parries by the freeze route and 9 by the plain route (gray only), untouched either way.
+- **Phase 2:** linen columns (a pale mark, then a 30-frame fall onto 36 px; one hit) and a gurney pushed in from the wall behind her when a reel ends; she starts no new blow while it lives. She also starts her next blow 20 frames sooner.
+- **Phase 3:** the lamp round, the room darkens (`dark`), the 90-frame freeze leaves 28 frames spare for the slash.
+- **Reset and end.** Dying resets her, the linen, the dark and any gurney. Her death sets `matron_done`, clears the dark and fires `matron_down`; slice 8 builds the ending (she sits on a bed, purple leaves the linen).
+- **Placeholders.** A red and a blue trough at the arena's edges, white columns, a dark overlay, the keeper's clip, sounds for stitch, linen, dark, phase and down.
+
+Guessed: the first hit of a window is a riposte lunge worth 3, so a best window is 13 rather than the doc's 11; no new cue starts while she is frozen; the arena has no left wall or door lock; the Matron wakes when Iris is 24 px inside the arena; the bot's freeze route is about 25% faster in frames and a third lighter in parries, less than the doc's "half" because the pushed-in gurney costs the same either way.
