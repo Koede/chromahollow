@@ -8,6 +8,7 @@ const Light := preload("res://light.gd")   # the Golden Sanctum's beams, mirrors
 const Colors := preload("res://colors.gd")
 const Flame := preload("res://flame.gd")                      # the Amber Hearth: wicks and fires
 const HearthMachines := preload("res://hearth_machines.gd")  # ... and what the flame works: gates, heat grates, tinder
+const Veins := preload("res://veins.gd")       # the Violet Hospice: red and blue flows, sluices, valves, throats and gates
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
@@ -16,7 +17,8 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"orange": "res://orange.json",    # the Amber Hearth
 	"yellow": "res://yellow.json",    # the Golden Sanctum
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
-	"purple": "res://purple.json"}   # the Violet Hospice, opened only once red and blue are both taken
+	"purple": "res://purple.json",
+	"purple_room": "res://purple_room.json"}  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -101,6 +103,17 @@ const LATE_DODGE_WINDOW := 26
 const DODGE := {"frames": 18, "speed": 4.4, "back_speed": 2.6, "safe_from": 2, "safe_to": 14, "cooldown": 12}
 # In red, the third cut of the chain is the slash: the line that took Sable, hers now.
 const SLASH := {"startup": 7, "active": 5, "recovery": 18, "reach": 64.0, "damage": 3}
+# In purple the chain has four cuts. The third is the rend: the slash's own timing and reach, no more damage than an
+# ordinary third cut, and it opens seams and nothing else. The fourth is a short extra cut after it.
+const REND := {"startup": 7, "active": 5, "recovery": 18, "reach": 64.0, "damage": 2}
+const PURPLE_LIGHT := [
+	{"startup": 4, "active": 4, "recovery": 11, "reach": 34.0, "damage": 1},
+	{"startup": 4, "active": 4, "recovery": 11, "reach": 34.0, "damage": 1},
+	{"startup": 7, "active": 5, "recovery": 18, "reach": 64.0, "damage": 2},
+	{"startup": 4, "active": 4, "recovery": 16, "reach": 40.0, "damage": 2},
+]
+const BRUISE_TICKS := 240       # a purple hit marks a foe this long: the next hit on it from any stance deals double
+const SHATTER_TIMES := 3        # a red slash on a frozen foe (in the Hospice) deals triple, and ends the freeze
 # up + J on the ground: a rising cut. It reaches from 10 px below her feet to `up` above them, and
 # lifts a husk that could flinch.
 const RISING := {"startup": 5, "active": 5, "recovery": 16, "reach": 30.0, "up": 56.0, "damage": 1}
@@ -332,6 +345,38 @@ const FOES := {
 	"keeper": {"speed": 0.5, "windup": 64, "active": 7, "recovery": 50, "stagger": 80, "owed": 40, "reach": 62.0,
 		"range": 50.0, "rest": 40, "hp": 36, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
 		"toll": 20, "again": 44, "lands": 3, "weak": "red"},
+	# The Violet Hospice's foes (design doc section 7). Every blow is red, blue or purple, announced CUE frames
+	# before it lands (cue + lands = 23), and none begins in the 6 frames after she changes stance (`calm`).
+	# `blows` are the foe's blows in turn; each is merged over the rest of its spec when it is chosen (see
+	# _set_blow), and sets the foe's color.
+	# The stitcher: a needle thrust (red) and a thread flick (blue) by turns.
+	"stitcher": {"speed": 0.8, "windup": 40, "active": 6, "recovery": 44, "stagger": 70, "reach": 56.0,
+		"range": 46.0, "rest": 36, "hp": 10, "damage": 1, "sight": 130.0, "hit_stun": 14, "tall": 52.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "calm": true,
+		"blows": [{"name": "thrust", "color": "red", "windup": 40, "active": 6, "recovery": 44, "stagger": 70, "reach": 56.0},
+			{"name": "flick", "color": "blue", "windup": 36, "active": 8, "recovery": 40, "stagger": 70, "reach": 48.0}]},
+	# the bandager: a wrap along the ground (blue, 120 px, jumped by being in the air) and 30 frames after it,
+	# a club (red). A parried wrap leaves it a stagger of only `owed`, and then the club comes.
+	"bandager": {"speed": 0.5, "windup": 56, "active": 10, "recovery": 46, "stagger": 80, "owed": 40, "reach": 120.0,
+		"range": 100.0, "rest": 36, "hp": 14, "damage": 1, "sight": 150.0, "hit_stun": 12, "tall": 44.0, "die": 50,
+		"cue": 21, "lands": 2, "poise": 80, "calm": true, "string": true, "again": 30, "no_bruise_winding": true,
+		"blows": [{"name": "wrap", "color": "blue", "windup": 56, "active": 10, "recovery": 46, "stagger": 80, "reach": 120.0, "low": true},
+			{"name": "club", "color": "red", "active": 6, "recovery": 50, "stagger": 70, "reach": 40.0, "low": false}]},
+	# the gurney: a charge down its lane, blue first, then red, then blue again. It runs to a wall (and is stunned
+	# 90 frames) or 160 px, and ice it crosses shatters. It is low: a jump clears it.
+	"gurney": {"speed": 0.6, "hp": 16, "damage": 1, "sight": 190.0, "rest": 46, "tall": 24.0, "girth": 28.0,
+		"tell": 46, "charge_speed": 3.0, "charge_dist": 160.0, "front": 32.0, "skid": 60, "over": 26.0,
+		"toss_range": 0.0, "toss_tell": 22, "toss": 7, "toss_recover": 26, "toss_reach": 40.0,
+		"stagger": 90, "hit_stun": 14, "die": 60, "corpse": true, "calm": true, "shudder": true},
+	# a drop of the pair: a red one and a blue one (the level says which), each a quick lunge in its own color. A
+	# pair that is still whole `merge` frames after one of them wakes falls together into a clot.
+	"drop": {"speed": 1.4, "windup": 30, "active": 8, "recovery": 40, "stagger": 60, "reach": 30.0,
+		"range": 24.0, "rest": 20, "hp": 4, "damage": 1, "sight": 150.0, "hit_stun": 10, "tall": 20.0, "girth": 8.0,
+		"die": 30, "cue": 21, "lands": 2, "poise": 50, "calm": true, "lunge": 3.0, "gap": 30, "tight": 30, "merge": 300},
+	# the clot: one slow purple slam, answered by red (it bleeds) or blue (it freezes 150 frames).
+	"clot": {"speed": 0.4, "windup": 64, "active": 8, "recovery": 60, "stagger": 80, "reach": 48.0,
+		"range": 40.0, "rest": 30, "hp": 20, "damage": 1, "sight": 140.0, "hit_stun": 8, "tall": 44.0, "girth": 14.0,
+		"die": 60, "cue": 21, "lands": 2, "poise": 90, "color": "purple", "calm": true},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -517,6 +562,8 @@ class Iris extends Actor:
 class Foe extends Actor:
 	var kind := "husk"
 	var spec: Dictionary = {}
+	var base: Dictionary = {}   # the kind's own spec: `spec` is it with the blow it has chosen merged in
+	var merge_t := 0            # frames a drop has been awake with its mate whole
 	var hp := 0
 	var home := 0.0
 	var lo := 0.0             # how far it will go, left and right
@@ -539,6 +586,7 @@ class Foe extends Actor:
 	var bleed_t := 0
 	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
 	var frozen := 0           # frames it is still held in ice by a blue parry
+	var bruise := 0           # frames it still carries a purple mark: the next hit on it deals double and clears it
 	var feed := ""            # the Amber Hearth: the wick that feeds it (cut, it gutters)
 	var fed_cut := false
 	var ember := 0            # ticks of burning it still has to take (orange)
@@ -559,6 +607,7 @@ class Foe extends Actor:
 	var locked_dir := 0       # a lens-eye: the direction its flare locked
 	var aim := Vector2.ZERO   # a moth: where its dive is going
 	var socket_was_lit := false   # a cog: its socket was lit a frame ago
+	var wake_when := ""       # a Hospice foe that sleeps until this condition of the veins holds (e.g. "sluice:sP")
 	var keep_awake := false   # a cog (or any foe) the level has awake from the start: a death does not put it to sleep
 	var rest_state := "idle"       # what it goes back to after a death (a moth on its beam: feeding)
 	var queue: Array = []          # the Vigil Keeper: the blows of this attack still to come ("slam+halo": the halo)
@@ -664,6 +713,9 @@ var tide_offset := 0
 var ice := {}                      # the one slab of ice there is, or {}: {x, y, t}
 var ice_cool := 0
 var base_platforms: Array[Rect2] = []
+var stance_frame := -100         # the frame she last changed color (a Hospice foe waits 6 frames after it)
+var glass: Array = []            # the Cold Ward's walls of ice: {id, x, w, open, block}; a red slash shatters one
+var seams: Array = []            # the Hospice's dusk-glass walls: {id, x, w, reward, open, block}
 var boat := {}                     # the ferryman's boat: {x, w, from, to, speed, on, moved}
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
 var done := false
@@ -698,6 +750,8 @@ var herd: Array = []               # the beast keeper, at the start and at the e
 var exit_x := 0.0
 
 # the Violet Hospice
+var veins: Veins = null            # ... its flows (see veins.gd), when the level has any
+var swing_n := 0                   # which swing she is in, counted up at the start of each (a valve flips once a swing)
 var rooms: Array = []              # the level's `rooms`: {id, x0, x1, solved_when, solved}; a solved room stays solved
 # the Golden Sanctum's boss
 var vigil: Foe                     # the Vigil Keeper (null in every other stage and in the debug room)
@@ -752,7 +806,7 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_home(lv)
 	elif stage == "parkour":
 		_setup_parkour(lv)
-	elif stage == "purple":
+	elif stage == "purple" or stage == "purple_room":
 		_setup_purple(lv)
 	elif stage == "orange":
 		_setup_orange(lv)
@@ -837,6 +891,26 @@ func _setup_purple(lv: Dictionary) -> void:
 	for r: Dictionary in lv.rooms:
 		rooms.append({"id": String(r.id), "x0": float(r.x0), "x1": float(r.x1),
 			"solved_when": String(r.solved_when), "solved": false})
+	for d: Dictionary in lv.get("foes", []):
+		var f := _place_foe(d, float(d.x))
+		f.facing = int(d.get("facing", -1))
+		f.awake = bool(d.get("awake", false))
+		f.keep_awake = f.awake
+	if stage == "purple_room":
+		grant("purple")   # the debug rooms try every color; the real Hospice's is the Matron's to give
+	for d: Dictionary in lv.get("glass", []):
+		var top := float(d.get("top", ground - 110.0))
+		blocks.append({"rect": Rect2(float(d.x), top, float(d.w), ground - top), "kind": "glass", "open": false, "hanging": false})
+		glass.append({"id": String(d.id), "x": float(d.x), "w": float(d.w), "open": false, "block": blocks.size() - 1})
+	for d: Dictionary in lv.get("seams", []):
+		blocks.append({"rect": Rect2(float(d.x) - 12.0, float(d.get("top", ground - 40.0)), 24.0,
+			ground - float(d.get("top", ground - 40.0))), "kind": "seam", "open": false, "hanging": false})
+		seams.append({"id": String(d.id), "x": float(d.x), "reward": String(d.get("reward", "")), "open": false,
+			"block": blocks.size() - 1})
+	_stand_blocks()
+	base_platforms = platforms.duplicate()   # the Hospice's own ledges: the dusk-glass of its basins is added to these
+	veins = Veins.new(self)
+	veins.load_level(lv)
 
 
 ## The room she stands in, as its dictionary in `rooms`, or an empty one outside every room.
@@ -971,6 +1045,9 @@ func _set_platforms() -> void:
 		platforms.append(Rect2(boat.x, ground, boat.w, 4))
 	if ice.get("kind", "") == "slab":
 		platforms.append(Rect2(ice.x - ICE.w * 0.5, ice.y, ICE.w, 4))
+	if veins != null:
+		for s: Dictionary in veins.slabs:
+			platforms.append(Rect2(s.x - ICE.w * 0.5, s.y, ICE.w, 4))
 	for f: Foe in foes:
 		if f.frozen > 0 and f.state != "dead" and f.state != "gone":
 			platforms.append(Rect2(f.x - 12.0, f.y - float(f.spec.tall), 24.0, 4.0))
@@ -1007,6 +1084,11 @@ func _open(g: String) -> bool:
 ## She stands on the slab of ice.
 func on_ice() -> bool:
 	var p := iris
+	if veins != null:
+		for s: Dictionary in veins.slabs:
+			if p.on_ground and absf(p.y - s.y) < 0.5 and absf(p.x - s.x) <= ICE.w * 0.5 + 0.5:
+				return true
+		return false
 	return ice.get("kind", "") == "slab" and p.on_ground and absf(p.y - ice.y) < 0.5 \
 			and absf(p.x - ice.x) <= ICE.w * 0.5 + 0.5
 
@@ -1146,6 +1228,9 @@ func _flowing(i: int) -> bool:
 # ---------------------------------------------------------------- ice
 ## There is only ever one ice: a slab, or a frozen fall. This takes it away.
 func _melt_ice() -> void:
+	if veins != null:
+		veins.melt_all()
+		return
 	if ice.is_empty():
 		return
 	events.append({"type": "ice_melt", "pos": Vector2(ice.x, ice.y), "kind": ice.kind})
@@ -1159,7 +1244,11 @@ func _melt_ice() -> void:
 ## A blue blow near water freezes it: a falling ribbon of water whole, or a slab of a deep surface.
 ## Returns whether it made ice.
 func _freeze_water(x: float, y: float) -> bool:
-	if stage != "blue" or ice_cool > 0:
+	if ice_cool > 0:
+		return false
+	if veins != null:
+		return veins.freeze(x, y)
+	if stage != "blue":
 		return false
 	var p := iris
 	for i in falls.size():
@@ -1536,20 +1625,25 @@ func stand_y(x: float) -> float:
 ## dropper up on its rope, a lieutenant paired with the one before it that has no partner yet.
 func _place_foe(d: Dictionary, x: float) -> Foe:
 	var kind := String(d.kind)
-	var roam := 300.0 if kind == "beast" else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden"] else 0.0)
+	var roam := 300.0 if kind in ["beast", "gurney"] else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden",
+		"stitcher", "bandager", "drop", "clot"] else 0.0)
 	if kind == "scrambler":
 		roam = 420.0
 	var f := _add_foe(kind, x, roam)
 	if d.has("spec"):
 		# the same kind, run harder: its rules are the kind's, its numbers are the spec's
 		f.spec = FOES[String(d.spec)]
+		f.base = f.spec
 		f.hp = int(f.spec.hp)
+	if d.has("color"):
+		f.color = String(d.color)
+	f.wake_when = String(d.get("wake_when", ""))
 	if kind == "dropper":
 		f.y = _rest_y(f)
 		f.enter("hang")
-	if kind == "lieutenant":
+	if kind == "lieutenant" or kind == "drop":
 		for o: Foe in foes:
-			if o != f and o.kind == "lieutenant" and o.partner == null and o.state != "dead" and o.state != "gone":
+			if o != f and o.kind == kind and o.partner == null and o.state != "dead" and o.state != "gone":
 				o.partner = f
 				f.partner = o
 				break
@@ -1642,6 +1736,7 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	var f := Foe.new()
 	f.kind = kind
 	f.spec = FOES[kind]
+	f.base = f.spec
 	f.hp = f.spec.hp
 	f.armor = int(f.spec.get("armor", 0))
 	f.x = at
@@ -1858,6 +1953,16 @@ func is_slash() -> bool:
 	return iris.state == "light" and iris.combo == 2 and iris.stance == "red"
 
 
+## The third cut of a purple chain, on the ground: it opens a seam, as the slash opens a sealed way.
+func is_rend() -> bool:
+	return iris.state == "light" and iris.combo == 2 and iris.stance == "purple" and not iris.aloft
+
+
+## Index of the last cut of the chain she is wearing: purple has one more than the rest.
+func _last_cut() -> int:
+	return 3 if iris.stance == "purple" else 2
+
+
 func attack_spec() -> Dictionary:
 	var p := iris
 	match p.state:
@@ -1866,7 +1971,9 @@ func attack_spec() -> Dictionary:
 				return AIR_SLASH if p.aloft else SLASH
 			if p.stance == "orange" and not p.aloft:
 				return ORANGE_LIGHT[p.combo]
-			return AIR_LIGHT[p.combo] if p.aloft else LIGHT[p.combo]
+			if p.stance == "purple" and not p.aloft:
+				return PURPLE_LIGHT[p.combo]
+			return AIR_LIGHT[mini(p.combo, 2)] if p.aloft else LIGHT[mini(p.combo, 2)]
 		"heavy":
 			return HEAVY
 		"rising":
@@ -1933,6 +2040,7 @@ func _heavy_move() -> bool:
 func _begin_attack(state: String, weapon: String) -> void:
 	var p := iris
 	p.weapon = weapon
+	swing_n += 1
 	p.enter(state)
 	if p.stance == "blue" and weapon == "sword":
 		_freeze_water(p.x + p.facing * float(ICE.reach_x), p.y - 14.0)
@@ -1964,7 +2072,7 @@ func _cut_turns_mirror(state: String, weapon: String) -> void:
 
 func _start_light(index: int) -> void:
 	_begin_attack("light", "sword")
-	iris.combo = index
+	iris.combo = index if index <= _last_cut() else 0
 	iris.aloft = not iris.on_ground
 	if iris.aloft:
 		iris.air_cuts += 1
@@ -2157,7 +2265,7 @@ func _start_dash() -> void:
 ## Color is a layer over the sword, axe and shield. It can change at any moment, mid-swing too:
 ## what counts is the color she wears at the instant of contact.
 func _swap_stance(color: String) -> void:
-	if color != "" and not owns(color):
+	if color != "" and not wearable(color):
 		events.append({"type": "locked", "color": color})
 		return
 	_wear("" if iris.stance == color else color)
@@ -2173,6 +2281,7 @@ func _wear(color: String) -> void:
 	elif not Colors.can_parry(color):
 		p.exit_lock = 0
 	p.stance = color
+	stance_frame = frame
 	events.append({"type": "stance", "color": p.stance})
 
 
@@ -2181,10 +2290,17 @@ func _wear(color: String) -> void:
 func select_color(color: String) -> void:
 	if color == iris.stance:
 		return
-	if color != "" and not owns(color):
+	if color != "" and not wearable(color):
 		events.append({"type": "locked", "color": color})
 		return
 	_wear(color)
+
+
+## Can she put this color on: she owns it, and purple wants both its parents as well (the mix of red and blue).
+func wearable(color: String) -> bool:
+	if not owns(color):
+		return false
+	return color != "purple" or route_open("purple")
 
 
 ## Does she own this color (a boss gave it to her)?
@@ -2484,7 +2600,7 @@ func _act_cut(dir: int) -> void:
 		if special or p.state == "rising" or p.state == "slide_cut" or p.state == "dash_cut":
 			p.queued_end = true
 			p.buf_light = 0
-		elif p.combo < 2 and not (air and p.air_cuts >= AIR_CUTS):
+		elif p.combo < _last_cut() and not (air and p.air_cuts >= AIR_CUTS):
 			p.queued = true
 			p.buf_light = 0
 	if p.buf_heavy > 0:
@@ -2621,7 +2737,7 @@ func _end_cut() -> void:
 	var p := iris
 	if p.landed_hit and SWORD_CUTS.has(p.state):
 		p.link = LINK_WINDOW
-	if (p.state == "light" and p.combo < 2) or p.state == "riposte":
+	if (p.state == "light" and p.combo < _last_cut()) or p.state == "riposte":
 		# an unhurried J is still the next cut: the chain need not be pressed out fast
 		p.chain = CHAIN_WINDOW
 	if p.queued_end:
@@ -3305,6 +3421,11 @@ func _iris_hits() -> void:
 	if stage == "blue" and (SWORD_CUTS.has(p.state) or AXE_MOVES.has(p.state)):
 		_ring_bells()
 	# the red she took from the banner: the slash opens what is sealed
+	if is_slash() and veins != null:
+		veins.slash(swing_n)
+		_slash_shatters_ice()
+	if is_rend():
+		_rend_opens_seams()
 	if is_slash():
 		for s: Dictionary in seals:
 			var ahead: float = (s.x - p.x) * p.facing
@@ -3317,6 +3438,76 @@ func _iris_hits() -> void:
 					blocks[s.block].open = true
 					_stand_blocks()
 				events.append({"type": "seal_open", "id": s.id, "pos": Vector2(s.x, p.y - 24.0)})
+
+
+## No bruise carries across a room.
+func clear_bruises() -> void:
+	for f: Foe in foes:
+		f.bruise = 0
+
+
+## The pair: a drop's clock runs while it is awake and its mate is whole; at `merge` frames they fall together
+## and are a clot (20 health, a slow purple slam), where they stand between them.
+func _merge_pairs() -> void:
+	for f: Foe in foes:
+		if f.kind != "drop" or f.state == "dead" or f.state == "gone":
+			continue
+		var o := f.partner
+		if o == null or o.state == "dead" or o.state == "gone":
+			continue
+		if f.awake or o.awake:
+			f.merge_t += 1
+		if f.merge_t >= int(f.spec.merge) and o.merge_t >= int(o.spec.merge) - 1:
+			var at := (f.x + o.x) * 0.5
+			f.enter("gone")
+			o.enter("gone")
+			var c := _add_foe("clot", at, 90.0)
+			c.awake = true
+			c.keep_awake = true
+			c.facing = 1 if iris.x >= at else -1
+			events.append({"type": "merge", "pos": Vector2(at, c.y - 20.0)})
+			return
+
+
+## A gurney's weight breaks the ice it runs over: a slab under it shatters, and a dam with it.
+func _crush_ice(f: Foe) -> void:
+	if veins == null:
+		return
+	for sl: Dictionary in veins.slabs.duplicate():
+		if absf(float(sl.x) - f.x) < float(ICE.w) * 0.5 + float(f.spec.get("girth", 20.0)) and absf(float(sl.y) - f.y) < 10.0:
+			events.append({"type": "shatter", "what": "ice", "by": "gurney", "pos": Vector2(sl.x, sl.y)})
+			veins.melt(sl)
+
+
+## Frozen things are brittle: the red slash breaks every slab within its reach (in the Hospice, as the design has it).
+func _slash_shatters_ice() -> void:
+	if veins == null:
+		return
+	var p := iris
+	for gl: Dictionary in glass:
+		var near: float = (float(gl.x) - p.x) * p.facing if p.facing > 0 else (p.x - (float(gl.x) + float(gl.w)))
+		if not gl.open and near > -12.0 and near < float(SLASH.reach) and absf(stand_y(float(gl.x)) - p.y) < 20.0:
+			gl.open = true
+			blocks[int(gl.block)].open = true
+			_stand_blocks()
+			events.append({"type": "shatter", "what": "glass", "pos": Vector2(float(gl.x) + float(gl.w) * 0.5, ground - 50.0)})
+	for sl: Dictionary in veins.slabs.duplicate():
+		var ahead: float = (float(sl.x) - p.x) * p.facing
+		if ahead > -float(ICE.w) * 0.5 - 12.0 and ahead < float(SLASH.reach) + float(ICE.w) * 0.5 and absf(float(sl.y) - p.y) < 40.0:
+			events.append({"type": "shatter", "what": "ice", "pos": Vector2(sl.x, sl.y)})
+			veins.melt(sl)
+
+
+## The rend opens a seam it reaches, on the floor the seam stands on, and it stays open for the run.
+func _rend_opens_seams() -> void:
+	var p := iris
+	for s: Dictionary in seams:
+		var ahead: float = (float(s.x) - p.x) * p.facing
+		if not s.open and ahead > -12.0 and ahead < SEAL_REACH and absf(stand_y(float(s.x)) - p.y) < 20.0:
+			s.open = true
+			blocks[int(s.block)].open = true
+			_stand_blocks()
+			events.append({"type": "seam", "id": s.id, "reward": s.reward, "pos": Vector2(s.x, p.y - 24.0)})
 
 
 func _can_strike(f: Foe) -> bool:
@@ -3339,7 +3530,24 @@ func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
 	f.flash = 8
 	events.append({"type": "hit", "heavy": heavy, "foe": f.kind, "pos": at})
 	var was_up := f.state == "launched"
+	var shatter := veins != null and is_slash() and f.frozen > 0
+	var marked := f.bruise > 0
+	# a bruise doubles, a shattered foe takes triple; the larger applies, never both
+	if shatter:
+		damage *= SHATTER_TIMES
+	elif marked:
+		damage *= 2
 	_damage(f, damage, heavy, move)
+	if shatter:
+		f.frozen = 0
+		events.append({"type": "shatter", "what": "foe", "foe": f.kind, "pos": at})
+	if marked:
+		f.bruise = 0
+		events.append({"type": "bruise", "on": false, "foe": f.kind, "pos": at})
+	elif p.stance == "purple" and int(f.spec.hp) > 0 and f.state != "dead" and f.state != "gone" \
+			and not (bool(f.base.get("no_bruise_winding", false)) and f.state == "windup"):
+		f.bruise = BRUISE_TICKS
+		events.append({"type": "bruise", "on": true, "foe": f.kind, "pos": at})
 	if p.stance == "orange":
 		_orange_landed(f, damage, heavy, at)
 	if was_up and f.state == "launched":
@@ -3504,7 +3712,7 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 			if f.kind == "keeper" and before * 2 > int(f.spec.hp) and f.hp * 2 <= int(f.spec.hp):
 				# half gone: from here its bell comes down twice
 				events.append({"type": "keeper_half", "pos": Vector2(f.x, f.y - f.spec.tall)})
-		"beast":
+		"beast", "gurney":
 			f.hp -= amount
 			f.awake = true
 			if f.hp <= 0:
@@ -3549,6 +3757,8 @@ func _kill(f: Foe) -> void:
 func _awake(f: Foe) -> bool:
 	if f.wakes == "red" and not has_red:
 		return false
+	if f.wake_when != "" and veins != null and not veins.all_cond(f.wake_when):
+		return false
 	match f.kind:
 		"cog":
 			# it wakes when its socket is lit, and not by anything else
@@ -3591,6 +3801,8 @@ func _foe_think(f: Foe) -> void:
 	f.moving = false
 	if f.poise > 0:
 		f.poise -= 1
+	if f.bruise > 0:
+		f.bruise -= 1
 	if f.state == "dead":
 		if f.spec.get("fixed", false):
 			return    # an eye stays in its mount
@@ -3667,7 +3879,7 @@ func _foe_think(f: Foe) -> void:
 		_think_mate(f)
 		return
 	match f.kind:
-		"beast":
+		"beast", "gurney":
 			_think_beast(f)
 		"thrower":
 			_think_thrower(f)
@@ -3750,7 +3962,9 @@ func _think_melee(f: Foe) -> void:
 				f.x = nx
 				if s.get("scrambles", false):
 					f.y = stand_y(f.x)  # up a step or down one, as it runs
-			elif f.t > s.rest and absf(iris.y - f.y) < 34.0 and _pair_ready(f):
+			elif f.t > s.rest and absf(iris.y - f.y) < 34.0 and _pair_ready(f) and _calm_ok(f):
+				if s.has("blows"):
+					_next_blow(f)
 				f.enter("windup")
 				f.hit_done = false
 				f.tolled = false
@@ -3773,7 +3987,8 @@ func _think_melee(f: Foe) -> void:
 			if s.get("jet", false):
 				if not f.hit_done and f.t >= int(s.get("lands", 0)):
 					_jet_hits(f)
-			elif not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach):
+			elif not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach) \
+					and not (bool(s.get("low", false)) and iris.y < f.y - 16.0):
 				_resolve_strike(f, false, float(s.get("push", 3.4)))
 			if f.state == "strike" and f.t >= s.active:
 				_foe_fire(f)
@@ -3781,6 +3996,8 @@ func _think_melee(f: Foe) -> void:
 					f.second = false
 					f.tolled = false
 					f.facing = 1 if dx >= 0 else -1
+					if s.has("blows"):
+						_set_blow(f, 1)
 					f.enter("again")
 				else:
 					f.enter("recover")
@@ -3843,6 +4060,27 @@ func _foe_fire(f: Foe) -> void:
 ## A foe that was parried between the two blows of a pair still owes the second: its stagger is
 ## cut short (spec "owed", about half) and the follow-up comes out of it with its full wind-up, so
 ## the cue still comes CUE frames before the blow. A foe that is not owed one goes back to work.
+## A Hospice foe does not begin a blow in the 6 frames after she changes color: a swap for the right color is never
+## punished.
+func _calm_ok(f: Foe) -> bool:
+	return not bool(f.base.get("calm", false)) or frame - stance_frame >= 6
+
+
+## The foe chooses its next blow from its `blows`: a stitcher by turns, a string (the bandager's) from the first.
+func _next_blow(f: Foe) -> void:
+	var blows: Array = f.base.blows
+	var i := 0 if bool(f.base.get("string", false)) else f.count % blows.size()
+	f.count += 1
+	_set_blow(f, i)
+
+
+## Its spec becomes the kind's with blow `i` merged in, and its color the blow's.
+func _set_blow(f: Foe, i: int) -> void:
+	var b: Dictionary = f.base.blows[i]
+	f.spec = f.base.merged(b, true)
+	f.color = String(b.color)
+
+
 func _owed_blow(f: Foe, dx: float) -> void:
 	if not f.second:
 		f.enter("approach")
@@ -3850,6 +4088,8 @@ func _owed_blow(f: Foe, dx: float) -> void:
 	f.second = false
 	f.tolled = false
 	f.facing = 1 if dx >= 0 else -1
+	if f.spec.has("blows"):
+		_set_blow(f, 1)
 	f.enter("again")
 	if f.kind == "bearer":
 		events.append({"type": "unfurl", "pos": Vector2(f.x, f.y - 100.0)})
@@ -4014,8 +4254,14 @@ func _think_beast(f: Foe) -> void:
 					events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 58.0, f.y - 42.0)})
 				else:
 					f.enter("tell")
+					if f.kind == "gurney":
+						f.color = "blue" if f.count % 2 == 0 else "red"   # blue, then red, then blue again
+						f.count += 1
 					events.append({"type": "rake", "pos": Vector2(f.x + f.facing * 20.0, f.y)})
 		"tell":
+			if s.get("shudder", false) and f.t == int(s.tell) - CUE:
+				# the bed shudders and its wheels squeal: CUE frames before it goes
+				events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 20.0, f.y - 14.0), "color": f.color})
 			# it follows her with its head until just before it goes: walking past it is no answer
 			if f.t < int(s.tell) - 6:
 				f.facing = 1 if dx >= 0 else -1
@@ -4053,8 +4299,10 @@ func _think_beast(f: Foe) -> void:
 			if not f.hit_done:
 				# the horns catch whatever stands in front of it, unless it is over its back
 				var ahead := (p.x - f.x) * f.facing
-				if ahead > 4.0 and ahead < s.front + 8.0 and p.y > f.y - 40.0 and p.y < f.y + 20.0:
+				if ahead > 4.0 and ahead < s.front + 8.0 and p.y > f.y - float(s.get("over", 40.0)) and p.y < f.y + 20.0:
 					_resolve_strike(f, false, 5.2)
+			if f.kind == "gurney":
+				_crush_ice(f)
 			if f.state != "charge":
 				return  # turned aside
 			if crash:
@@ -4824,9 +5072,10 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		if p.stance == "blue" and int(f.spec.hp) > 0:
 			# a blue parry holds the attacker in ice, whatever color its blow was
 			f.frozen = FREEZE_TICKS
+			f.bruise = 0   # a freeze clears a bruise
 			events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 			_freeze_water((p.x + f.x) * 0.5, p.y - 14.0)
-		if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer"].has(f.kind):
+		if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer", "gurney"].has(f.kind):
 			# a yellow parry blinds the attacker for a while, after its stagger (an eyeless one
 			# staggers longer instead, and a boss is not blinded by any parry)
 			if f.spec.get("eyeless", false):
@@ -5026,6 +5275,8 @@ func _respawn() -> void:
 	if light != null:
 		light.reset_small()   # the small sockets go dark and the mirrors go back; a main lamp stays lit
 		machines.reset()
+	if veins != null:
+		veins.respawn()
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
 	events.append({"type": "respawn"})
@@ -5992,11 +6243,15 @@ func step(input: Dictionary = {}) -> void:
 		p.buf_heavy -= 1
 	if stage == "blue":
 		_blue_world()
+	if veins != null:
+		veins.step()
 	_control(input)
 	_physics()
 	_iris_hits()
 	for f: Foe in foes:
 		_foe_think(f)
+	if veins != null:
+		_merge_pairs()
 	_bolts_fly()
 	_halo_fly()
 	if light != null:
@@ -6012,7 +6267,7 @@ func step(input: Dictionary = {}) -> void:
 		_story_home()
 	elif stage == "parkour":
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
-	elif stage == "purple":
+	elif stage == "purple" or stage == "purple_room":
 		pass  # slice 0: nothing to tell yet; later slices put the flow and the rooms' solved checks here
 	elif stage == "orange":
 		_story_orange()
