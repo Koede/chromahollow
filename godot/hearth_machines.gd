@@ -44,6 +44,7 @@ class Heat:
 	var x := 0.0
 	var w := 24.0
 	var phase := 0
+	var y := -1.0                 # the height of the floor it is in (feet y); -1: any, a grate in the road itself
 	var fed := ""                 # a brazier that wakes it ("" is always on): a heat bank under a wick that has to burn first
 	var on := true
 
@@ -79,6 +80,7 @@ func _init(list: Array = []) -> void:
 				h.x = float(d.x)
 				h.w = float(d.get("w", 24.0))
 				h.phase = int(d.get("phase", 0))
+				h.y = float(d.get("y", -1.0))
 				h.fed = String(d.get("fed", ""))
 				h.on = h.fed == ""
 				heats.append(h)
@@ -185,17 +187,22 @@ func heat_phase(h: Heat) -> String:
 
 
 ## Whether a flaring grate covers the foot at x: one hit.
-func scorches(x: float) -> bool:
+## A grate with a floor of its own (`y`) scorches only what stands on that floor, not a lane above or below it.
+func _same_floor(h: Heat, y: float) -> bool:
+	return h.y < 0.0 or y < 0.0 or absf(y - h.y) < 14.0
+
+
+func scorches(x: float, y := -1.0) -> bool:
 	for h: Heat in heats:
-		if h.on and heat_phase(h) == "flare" and x >= h.x and x <= h.x + h.w:
+		if h.on and heat_phase(h) == "flare" and x >= h.x and x <= h.x + h.w and _same_floor(h, y):
 			return true
 	return false
 
 
 ## Whether any live grate overlapping x0 to x1 will be flaring at some frame from `t0` to `t1` from now.
-func flares_between(x0: float, x1: float, t0: int, t1: int) -> bool:
+func flares_between(x0: float, x1: float, t0: int, t1: int, y := -1.0) -> bool:
 	for h: Heat in heats:
-		if not h.on or h.x > x1 or h.x + h.w < x0:
+		if not h.on or h.x > x1 or h.x + h.w < x0 or not _same_floor(h, y):
 			continue
 		for t in range(t0, t1 + 1):
 			if (clock + t + h.phase) % HEAT_CYCLE >= HEAT_DARK + HEAT_GLOW:
