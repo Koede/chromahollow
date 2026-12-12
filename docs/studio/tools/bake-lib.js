@@ -223,5 +223,27 @@ module.exports=function(){
   /* the same with a flat gray lightness, for painting straight in the ramp */
   const red=l=>rampHex(l);
 
-  return {S,root,outDir,setRed:v=>{tintRed=v},redden,rampColor,rampHex,red,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
+  /* ---------- the Golden Sanctum's one ramp: yellow from near-black umber to pale cream. The hue stays
+     near 51 degrees the whole way up (no orange, so nothing reads as fire; no green, so nothing reads
+     as leaves); only the value climbs. The dark end is pushed darker than a plain yellow would give, so
+     that ink silhouettes read against the dead halls. ---------- */
+  const YELLOW=[[0,[9,7,1]],[.1,[30,25,3]],[.22,[62,53,7]],[.34,[100,87,13]],[.46,[142,124,21]],[.58,[186,163,33]],[.7,[224,201,84]],[.82,[241,223,138]],[.92,[250,238,190]],[1,[255,251,230]]];
+  function yellowColor(v){
+    v=Math.max(0,Math.min(1,v));
+    for(let i=1;i<YELLOW.length;i++)if(v<=YELLOW[i][0]){const [v0,c0]=YELLOW[i-1],[v1,c1]=YELLOW[i],u=(v-v0)/(v1-v0);return c0.map((c,k)=>Math.round(c+(c1[k]-c)*u))}
+    return YELLOW[YELLOW.length-1][1];
+  }
+  const yellowHex=v=>"#"+yellowColor(v).map(c=>c.toString(16).padStart(2,"0")).join("");
+  function yellowen(d){
+    const bytes=new Uint8Array(d.buffer,d.byteOffset,d.length*4),cache=new Map();
+    for(let i=0;i<d.length;i++){
+      if(!bytes[i*4+3])continue;
+      const r=bytes[i*4],g=bytes[i*4+1],b=bytes[i*4+2],key=r<<16|g<<8|b;
+      let c=cache.get(key);
+      if(!c){c=yellowColor((r*.299+g*.587+b*.114)/255);cache.set(key,c)}
+      bytes[i*4]=c[0];bytes[i*4+1]=c[1];bytes[i*4+2]=c[2];
+    }
+  }
+
+  return {S,root,outDir,setRed:v=>{tintRed=v},redden,rampColor,rampHex,red,yellowen,yellowColor,yellowHex,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
 };
