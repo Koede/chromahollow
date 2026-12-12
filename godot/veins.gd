@@ -667,4 +667,22 @@ func lint() -> Array:
 		var slack := slab_slack(String(b.id))
 		if slack < float(SLACK_MIN) and not bool(b.second_slab):
 			out.append("basin %s: one slab leaves %d frames (wants %d) and the room has no second slab" % [b.id, int(slack), SLACK_MIN])
+	out.append_array(lint_foes())
+	return out
+
+
+## The encounter rules of the design: no room holds more than two foes, and never two Pairs (a Pair is two drops).
+func lint_foes() -> Array:
+	var out: Array = []
+	for r: Dictionary in sim.rooms:
+		var n := 0
+		var drops := 0
+		for f in sim.foes:
+			if f.kind in ["stitcher", "bandager", "gurney", "drop", "clot"] and f.x >= float(r.x0) and f.x < float(r.x1):
+				n += 1
+				drops += 1 if f.kind == "drop" else 0
+		if n > 2:
+			out.append("room %s holds %d foes (the most is 2)" % [r.id, n])
+		if drops > 2:
+			out.append("room %s holds more than one Pair" % r.id)
 	return out

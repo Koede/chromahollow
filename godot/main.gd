@@ -2058,7 +2058,8 @@ func _loop(clip: String, offset := 0) -> Array:
 
 
 const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "husk_", "dropper": "husk_",
-	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_"}
+	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
+	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_"}
 
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.

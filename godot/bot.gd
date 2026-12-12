@@ -8,7 +8,8 @@ const Sim := preload("res://sim.gd")
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
-	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0}
+	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0,
+	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -85,7 +86,7 @@ func decide(g: Sim) -> Dictionary:
 	if foe == null:
 		if not _plan(g, out):
 			_travel(g, out)
-	elif foe.kind == "beast":
+	elif foe.kind == "beast" or foe.kind == "gurney":
 		_fight_beast(g, foe, out)
 	elif foe.kind == "bearer":
 		_fight_bearer(g, foe, out)
@@ -121,7 +122,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 		return 999.0
 	var dist := absf(f.x - p.x)
 	match f.kind:
-		"beast":
+		"beast", "gurney":
 			return _beast_eta(g, f)
 		"thrower":
 			# the next bolt it looses, if she stands in its line
@@ -140,7 +141,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 			return 999.0
-		"pike", "bulwark", "warden", "lieutenant", "scrambler":
+		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
@@ -276,6 +277,7 @@ func _press(g: Sim, foe: Sim.Foe, out: Dictionary, axe := true) -> void:
 ## Face it, and raise the shield when its blow is `eta` frames away.
 func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 	var p := g.iris
+	_wear_against(g, foe, out)
 	var toward := 1 if foe.x >= p.x else -1
 	if absf(foe.x - p.x) < 6.0 and foe.kind != "thrower":
 		toward = -foe.facing  # standing on it: face the way it faces her, not the way the pixel tips
@@ -287,6 +289,16 @@ func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 		# (in the safe frames a clean parry gives her, the blow cannot touch her: keep the shield
 		# for whatever comes after)
 		out["parry"] = true
+
+
+## The color to turn this blow with: the blow's own if it is red or blue, blue for a purple one (it freezes the
+## attacker: the cleanest shatter), and what she wears for a plain one. She puts it on as the cue shows.
+func _wear_against(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var want := foe.color
+	if want == "purple":
+		want = "blue"
+	if (want == "red" or want == "blue") and g.owns(want) and g.iris.stance != want and g.iris.state == "free":
+		out["color"] = want
 
 
 func _eta(foe: Sim.Foe) -> float:

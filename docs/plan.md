@@ -283,3 +283,18 @@ Slice 3 of the purple build plan: purple's rules in `sim.gd`. The chord and the 
 - `tests/test_purple_stance.gd`: 44 checks, ending with the bot walking all four rooms to the door.
 
 Guessed: the fourth cut's numbers; that a purple hit on an already-bruised foe doubles and does not re-mark; that a bruise marks only a hit that lands (a boss that turns the blow aside is not marked); that the brittle rule waits for the Hospice (a world-wide rule is a one-line change in `_strike` and `_slash_shatters_ice` once Forest wants it in blue too). Not done: the bruise's own picture (a violet placeholder is drawn), a parry freeze clearing a bruise is in the code but has no test (needs a foe's blow to parry; slice 4's foes will).
+
+## The purple world, slice 4: the foes (2026-12-12)
+
+Five kinds in `sim.gd`'s `FOES` (hp in brackets): the Stitcher (10), the Bandager (14), the Gurney (16), the Pair's drops (4 each) and the Clot (20, what the Pair becomes). Tests: `tests/test_hospice_foes.gd` (36 checks, the bot beats each one without a hit).
+
+- **Cues.** Every blow glints 23 frames before it lands (`cue 21 + lands 2`, the same `CUE` as everyone). The Gurney's shudder is at tell minus 23.
+- **Colors.** A foe's blow color belongs to the blow, not the kind: `Foe.base` is the kind's spec and `spec` is the base with the chosen blow merged in (`_set_blow`). The Stitcher alternates thrust (red) and flick (blue); the Bandager wraps (blue, low) then clubs (red); the Gurney alternates blue, red, blue. The Clot is purple.
+- **Calm.** A Hospice foe (`calm`) will not begin a windup within 6 frames of her changing stance (`stance_frame`).
+- **Bandager.** The club follows the wrap after `again 30` and the short `owed` stagger on a parried wrap. The wrap is `low`: a jump clears it. A bruise does not take while it winds up its roll.
+- **Gurney.** Runs on `_think_beast`; `over 26` so a jump clears the bed; a wall stuns it 90 frames; it shatters a slab or vertical slab in its lane (`shatter` event, `by: "gurney"`).
+- **Pair.** Two drops (one red, one blue, `merge 300`). Their cues are never closer than 30 frames. If both are still alive 300 frames after waking they fall into a Clot at their midpoint (`merge` event); kill one in time and there is none.
+- **Clot.** A purple blow: red and blue both parry it (a red parry bleeds it, a blue parry freezes it 150 frames, and a red slash shatters a frozen foe); gray deflects; yellow only blocks.
+- **Lint.** `veins.lint_foes()` (part of `lint()`): at most two foes in a room, never two Pairs. "No foe on ice or dusk-glass" is not checked yet; it needs slab footprints from slice 6's rooms.
+- **Bot.** `_answer` wears the red or blue the blow needs before parrying; `_fight_beast` also handles the Gurney.
+- **Guesses.** The Stitcher alternates thrust and flick where the doc says the flick follows a missed or parried thrust; a drop's lunge is 3 px a frame for 8 frames; the pair merge needs both drops awake. Placeholder pictures: the foes borrow the husk and keeper clips.
