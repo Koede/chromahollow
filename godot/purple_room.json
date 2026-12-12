@@ -1,0 +1,531 @@
+{
+ "note": "DEBUG ONLY. The Violet Hospice's veins in three small rooms, for trying and testing the flow. Red room: a sluice, a valve and a gate. Blue room: a fork whose drain has a throat; plugging it sends the flow to the gate. Two Basins: red and blue meet in two basins; the first sets into a bridge over a pit, the second opens the way out and fills the bowl. Seam room: a dusk-glass wall that only the purple rend opens. A real Hospice level uses the same keys.",
+ "name": "THE VIOLET HOSPICE",
+ "width": 1440,
+ "ground": 150,
+ "top": -200,
+ "solids": [
+  [
+   290,
+   60,
+   12,
+   "wall"
+  ],
+  [
+   570,
+   60,
+   12,
+   "wall"
+  ],
+  [
+   1160,
+   60,
+   12,
+   "wall"
+  ]
+ ],
+ "platforms": [],
+ "pits": [
+  [
+   890,
+   1030
+  ]
+ ],
+ "lanterns": [
+  40,
+  340,
+  660,
+  1260
+ ],
+ "foes": [],
+ "exit": 1420,
+ "rooms": [
+  {
+   "id": "red_room",
+   "x0": 0,
+   "x1": 320,
+   "solved_when": "gate:g1"
+  },
+  {
+   "id": "blue_room",
+   "x0": 320,
+   "x1": 640,
+   "solved_when": "gate:g2"
+  },
+  {
+   "id": "two_basins",
+   "x0": 640,
+   "x1": 1240,
+   "solved_when": "basin:B"
+  },
+  {
+   "id": "seam_room",
+   "x0": 1240,
+   "x1": 1440,
+   "solved_when": "seam:z1"
+  }
+ ],
+ "veins": [
+  {
+   "id": "r1",
+   "color": "red",
+   "points": [
+    [
+     40,
+     110
+    ],
+    [
+     200,
+     110
+    ]
+   ]
+  },
+  {
+   "id": "ra",
+   "color": "red",
+   "points": [
+    [
+     200,
+     110
+    ],
+    [
+     284,
+     110
+    ]
+   ],
+   "end": {
+    "kind": "gate",
+    "id": "g1"
+   }
+  },
+  {
+   "id": "rb",
+   "color": "red",
+   "points": [
+    [
+     200,
+     110
+    ],
+    [
+     200,
+     70
+    ],
+    [
+     240,
+     70
+    ]
+   ],
+   "end": {
+    "kind": "drain",
+    "id": ""
+   }
+  },
+  {
+   "id": "b1",
+   "color": "blue",
+   "points": [
+    [
+     330,
+     150
+    ],
+    [
+     480,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "ba",
+   "color": "blue",
+   "points": [
+    [
+     480,
+     150
+    ],
+    [
+     480,
+     120
+    ],
+    [
+     564,
+     120
+    ]
+   ],
+   "end": {
+    "kind": "gate",
+    "id": "g2"
+   }
+  },
+  {
+   "id": "bb",
+   "color": "blue",
+   "points": [
+    [
+     480,
+     150
+    ],
+    [
+     620,
+     150
+    ]
+   ],
+   "end": {
+    "kind": "drain",
+    "id": ""
+   }
+  },
+  {
+   "id": "rA",
+   "color": "red",
+   "points": [
+    [
+     650,
+     110
+    ],
+    [
+     790,
+     110
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "A"
+   }
+  },
+  {
+   "id": "bA0",
+   "color": "blue",
+   "points": [
+    [
+     650,
+     150
+    ],
+    [
+     700,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "bAm",
+   "color": "blue",
+   "points": [
+    [
+     700,
+     150
+    ],
+    [
+     700,
+     130
+    ],
+    [
+     790,
+     130
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "A"
+   }
+  },
+  {
+   "id": "bAd",
+   "color": "blue",
+   "points": [
+    [
+     700,
+     150
+    ],
+    [
+     800,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "rB",
+   "color": "red",
+   "points": [
+    [
+     1030,
+     110
+    ],
+    [
+     1110,
+     110
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "B"
+   }
+  },
+  {
+   "id": "bB0",
+   "color": "blue",
+   "points": [
+    [
+     660,
+     170
+    ],
+    [
+     880,
+     170
+    ],
+    [
+     880,
+     150
+    ]
+   ]
+  },
+  {
+   "id": "bBm",
+   "color": "blue",
+   "points": [
+    [
+     880,
+     150
+    ],
+    [
+     880,
+     170
+    ],
+    [
+     1110,
+     170
+    ],
+    [
+     1110,
+     130
+    ]
+   ],
+   "end": {
+    "kind": "basin",
+    "id": "B"
+   }
+  },
+  {
+   "id": "bBd",
+   "color": "blue",
+   "points": [
+    [
+     880,
+     150
+    ],
+    [
+     820,
+     150
+    ]
+   ]
+  }
+ ],
+ "sluices": [
+  {
+   "id": "s1",
+   "vein": "r1",
+   "x": 120,
+   "y": 110
+  },
+  {
+   "id": "sA",
+   "vein": "rA",
+   "x": 690,
+   "y": 110
+  },
+  {
+   "id": "sB",
+   "vein": "rB",
+   "x": 1065,
+   "y": 110
+  }
+ ],
+ "valves": [
+  {
+   "id": "v1",
+   "vein": "r1",
+   "x": 200,
+   "y": 110,
+   "branch_a": "rb",
+   "branch_b": "ra",
+   "start": "a"
+  }
+ ],
+ "forks": [
+  {
+   "id": "f1",
+   "vein": "b1",
+   "branch_a": "ba",
+   "branch_b": "bb",
+   "default": "bb"
+  },
+  {
+   "id": "fA",
+   "vein": "bA0",
+   "branch_a": "bAm",
+   "branch_b": "bAd",
+   "default": "bAd"
+  },
+  {
+   "id": "fB",
+   "vein": "bB0",
+   "branch_a": "bBm",
+   "branch_b": "bBd",
+   "default": "bBd"
+  }
+ ],
+ "channels": [
+  {
+   "id": "c1",
+   "vein": "bb",
+   "x0": 480,
+   "x1": 620,
+   "y": 150,
+   "depth": 12
+  },
+  {
+   "id": "cA",
+   "vein": "bAd",
+   "x0": 700,
+   "x1": 800,
+   "y": 150,
+   "depth": 12
+  },
+  {
+   "id": "cB",
+   "vein": "bBd",
+   "x0": 820,
+   "x1": 880,
+   "y": 150,
+   "depth": 12
+  }
+ ],
+ "throats": [
+  {
+   "id": "t1",
+   "channel": "c1",
+   "x": 540,
+   "y": 150,
+   "drain": "bb"
+  },
+  {
+   "id": "tA",
+   "channel": "cA",
+   "x": 750,
+   "y": 150,
+   "drain": "bAd"
+  },
+  {
+   "id": "tB",
+   "channel": "cB",
+   "x": 850,
+   "y": 150,
+   "drain": "bBd"
+  }
+ ],
+ "gates": [
+  {
+   "id": "g1",
+   "vein": "ra",
+   "solid": 0
+  },
+  {
+   "id": "g2",
+   "vein": "ba",
+   "solid": 1
+  },
+  {
+   "id": "g3",
+   "basin": "B",
+   "solid": 2
+  }
+ ],
+ "plans": {
+  "red_room": [
+   [
+    "slash",
+    "s1",
+    "sluice:s1"
+   ],
+   [
+    "flip",
+    "v1",
+    "valve:v1=b"
+   ]
+  ],
+  "blue_room": [
+   [
+    "plug",
+    "t1",
+    "gate:g2"
+   ]
+  ],
+  "two_basins": [
+   [
+    "slash",
+    "sA",
+    "sluice:sA"
+   ],
+   [
+    "plug",
+    "tA",
+    "basin:A"
+   ],
+   [
+    "slash",
+    "sB",
+    "sluice:sB"
+   ],
+   [
+    "plug",
+    "tB",
+    "basin:B"
+   ]
+  ],
+  "seam_room": [
+   [
+    "rend",
+    "z1",
+    "seam:z1"
+   ]
+  ]
+ },
+ "basins": [
+  {
+   "id": "A",
+   "x": 790,
+   "y": 120,
+   "red_vein": "rA",
+   "blue_vein": "bAm",
+   "platform": [
+    [
+     880,
+     150,
+     160
+    ]
+   ]
+  },
+  {
+   "id": "B",
+   "x": 1110,
+   "y": 120,
+   "red_vein": "rB",
+   "blue_vein": "bBm",
+   "vessel": "V"
+  }
+ ],
+ "vessels": [
+  {
+   "id": "V",
+   "color": "purple",
+   "x": 1190,
+   "y": 130
+  }
+ ],
+ "seams": [
+  {
+   "id": "z1",
+   "x": 1330,
+   "reward": "test"
+  }
+ ]
+}

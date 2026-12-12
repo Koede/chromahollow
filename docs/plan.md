@@ -237,3 +237,92 @@ Built from the purple design doc's build plan (section 12). Only the stage exist
 - `tests/test_purple.gd`: about 20 checks; `test_sim.gd`'s mash run now also starts in the Hospice.
 
 Guessed: that she gets `stripes = 2` and the axe on arrival; that `solved_when` is a string for now ("always" or "never"), to be replaced by real conditions in slices 1 and 2. The chord and stick slot already exist in PR 8, so slice 3 is only purple's rules. Blue's PR 3 also edits `STAGES` and `has_blue`, so whichever lands second needs a small rebase.
+
+## The purple world, slice 1: veins and ice (2026-12-11)
+
+Slice 1 of the purple build plan: the flow rules, in `godot/veins.gd` (owned by the sim in the Hospice, called once a frame, like `machines.gd`), with their own debug room.
+
+- Level keys read: `veins`, `sluices`, `valves`, `forks`, `channels`, `throats`, `gates`, `plans` (see the header of `veins.gd`). Basins, vessels and seams are slice 2.
+- A flow runs 2 px a frame along a vein until a closed sluice or a plugged throat stops it, then on down the branch a valve or fork picks. Where the route changes the flow beyond the change is gone and runs again down the new branch. A flow standing at a vein's end opens that vein's gate for good.
+- The red slash (third cut) opens a sluice and flips a valve within `SEAL_REACH` (64 px) ahead, 12 behind, 56 up or down; a valve flips once a swing and not again for 20 frames. A blue cut near a channel lays blue's own slab (240 frames, cracks at 210, one at a time): over a throat it plugs it (a dam), elsewhere it is a stepping stone. A fork takes the branch whose throat is not plugged.
+- A room she leaves unsolved resets (sluices shut, valves back, gates closed, flows empty, slab melted); so does falling back to a lantern. `solved_when` now means `always`, `never` or `gate:<id>`.
+- Debug room: `--stage=purple_room` (`purple_room.json`), a red room (sluice, valve, gate) and a blue room (fork, throat, gate). `tests/test_veins.gd` runs it: 47 checks, including a brute-force search that each room's plan is the shortest and a mash run.
+- The picture is placeholder lines and boxes (`_paint_veins` in `main.gd`), the sounds borrow existing ones.
+
+Guessed: that the slab ignores where she stands (a trough is at floor level); a sluice and valve reach 56 px up and down; that a flow placed behind a new blocker vanishes at once rather than draining; a throat takes a slab within 32 px of its centre. Not done and left to their slices: brittle ice (a red slash shattering a slab), a Gurney's charge shattering one, the cistern's second slab, basins and the mix.
+
+## The purple world, slice 2: basins and the mix (2026-12-12)
+
+Slice 2 of the purple build plan: where the red and the blue meet. All in `godot/veins.gd`, with the level keys `basins`, `vessels` and a gate's `basin` (header of `veins.gd`).
+
+- A basin is where a red and a blue vein end. While both flows stand at its mouth it stirs, a frame at a time; at `stir` frames (30, a cistern 300) it hardens: its `platform` rects join the stage's ledges (`base_platforms`), it opens the gate that names it and fills the vessel it names. If either flow goes the stir begins again. Events: `stir`, `mix`, `vessel_full`.
+- A hardened basin is hard for good, but the room still resets when she leaves it unsolved or falls back to a lantern: then its glass goes. A solved room keeps its glass, gate and bowl. A vessel keeps its fill through a reset.
+- A vessel fills by a flow standing at the end of a vein that runs into it (`need` frames, 60) or by a basin that feeds it.
+- `solved_when` is now a comma-separated list of `always`, `never`, `gate:<id>`, `basin:<id>`, `vessel:<id>`, `sluice:<id>`, `valve:<id>=a|b` (`cond`/`all_cond`); the same words are the `until` of a bot plan step.
+- The design lint, `Veins.lint()`: a basin whose slab leaves less than 60 frames after the flow's travel from the fork and the stir fails, unless the basin says `second_slab`. `test_basins.gd` runs it on the debug room and on `purple.json`.
+- Debug room `purple_room.json` gains Two Basins (x 640 to 1240): basin A sets into a bridge over a 140 px pit; beyond it are B's sluice and the bowl; B's throat is back on A's side, so she plugs it from there on the way back. B's slab leaves 65 frames spare, A's 155.
+- The bot follows a room's `plans` (`[kind, id, until]`, in order): it walks to the seam, valve or throat, wears the color, and cuts every sixth frame until the `until` holds, laying a new slab whenever a throat's has thawed. It solves all three debug rooms by walking, 1084 frames in all, with no fall.
+- `tests/test_basins.gd`: 50 checks, including the stir restarting, the unsolved-room reset, a brute-force search for the shortest plan (with each move needing her to be able to reach it) and a mash run.
+
+Measured, for the real rooms: her jump and dash, as the bot plays them, cross a pit of 220 px but not one of 260. A pit that wants dusk-glass over it should be 260 or wider (the debug room's 140 is only a lesson). A flow's travel from the fork to the basin must then be at most (240 - 60 - 30) x 2 = 300 px of vein, which is why a wide pit and a far basin want a second slab or a closer fork.
+
+Guessed: a flow behind a freshly closed sluice drains at once (as with a dam), so a reopened sluice sends its red down from the seam again; a vessel needs 60 frames of flow; a basin that hardens with no gate or vessel just leaves its glass; the platforms are 4 px plates like any ledge. Not done and left to their slices: the cistern's second slab and brittle ice (slice 6 with the Dispensary), a Gurney shattering a slab (slice 4), the rotunda's three bowls (slice 5; the vessel code is ready for them).
+
+## The purple world, slice 3: the mix and the stance (2026-12-12)
+
+Slice 3 of the purple build plan: purple's rules in `sim.gd`. The chord and the stick slot were already there (PR 8), so this is what purple does once she wears it.
+
+- **The lock.** `wearable(color)`: she must own the color, and purple also wants both its parents (`route_open("purple")`). Before that the chord and the stick show the `locked` cue and leave the first key's color on.
+- **The chain.** In purple the chain has four cuts (`_last_cut()`, `PURPLE_LIGHT`). The third is the rend: the slash's timing and reach (7 / 5 / 18, 64 px), damage 2 as an ordinary third cut. The fourth is a short extra cut (reach 40, damage 2, recovery 16). In the air purple's cuts are the ordinary air cuts. A red or blue chain is still three.
+- **No shield.** The generic mixed-color rule already stops the parry key in purple (`no_parry`); a dodge still works.
+- **The bruise.** A purple hit that lands leaves a bruise for 240 frames (`Foe.bruise`). The next hit on that foe from any stance deals double and clears it; a purple hit on a bruised foe doubles and clears too. Multipliers never stack: the largest applies. A parry's freeze clears it, and so does leaving a room. Events: `bruise` (`on`: true/false).
+- **Brittle** (Q8, yes), in the Hospice only for now: a red slash shatters a frozen foe (triple damage, the freeze ends) and a slab within its reach (a dam breaks). A purple chain does neither. Outside the Hospice the blue world is unchanged. Event: `shatter` (`what`: foe/ice).
+- **Seams.** Level key `seams` (`{id, x, reward, top?}`): a 24 px wall that only the rend opens, from 64 px ahead on its own floor, never from the air; it stays open for the run. Event `seam` with its reward. Seams are drawn only once purple is taken. `cond("seam:<id>")` and the bot's `rend` step work on them.
+- **Purple blows** (a foe's blow of color `purple`): already handled by `Colors.blow_matches`; red, blue and white answer them and yellow only blocks. Tested here, built in slice 4.
+- **Debug room.** `purple_room.json` grows a fourth room (x 1240 to 1440) with a seam; the debug room grants purple (`stage == "purple_room"`). The bot now plans in solved rooms too, and a `["rend", id, until]` step walks to the seam in purple and cuts.
+- `tests/test_purple_stance.gd`: 44 checks, ending with the bot walking all four rooms to the door.
+
+Guessed: the fourth cut's numbers; that a purple hit on an already-bruised foe doubles and does not re-mark; that a bruise marks only a hit that lands (a boss that turns the blow aside is not marked); that the brittle rule waits for the Hospice (a world-wide rule is a one-line change in `_strike` and `_slash_shatters_ice` once Forest wants it in blue too). Not done: the bruise's own picture (a violet placeholder is drawn), a parry freeze clearing a bruise is in the code but has no test (needs a foe's blow to parry; slice 4's foes will).
+
+## The purple world, slice 4: the foes (2026-12-12)
+
+Five kinds in `sim.gd`'s `FOES` (hp in brackets): the Stitcher (10), the Bandager (14), the Gurney (16), the Pair's drops (4 each) and the Clot (20, what the Pair becomes). Tests: `tests/test_hospice_foes.gd` (36 checks, the bot beats each one without a hit).
+
+- **Cues.** Every blow glints 23 frames before it lands (`cue 21 + lands 2`, the same `CUE` as everyone). The Gurney's shudder is at tell minus 23.
+- **Colors.** A foe's blow color belongs to the blow, not the kind: `Foe.base` is the kind's spec and `spec` is the base with the chosen blow merged in (`_set_blow`). The Stitcher alternates thrust (red) and flick (blue); the Bandager wraps (blue, low) then clubs (red); the Gurney alternates blue, red, blue. The Clot is purple.
+- **Calm.** A Hospice foe (`calm`) will not begin a windup within 6 frames of her changing stance (`stance_frame`).
+- **Bandager.** The club follows the wrap after `again 30` and the short `owed` stagger on a parried wrap. The wrap is `low`: a jump clears it. A bruise does not take while it winds up its roll.
+- **Gurney.** Runs on `_think_beast`; `over 26` so a jump clears the bed; a wall stuns it 90 frames; it shatters a slab or vertical slab in its lane (`shatter` event, `by: "gurney"`).
+- **Pair.** Two drops (one red, one blue, `merge 300`). Their cues are never closer than 30 frames. If both are still alive 300 frames after waking they fall into a Clot at their midpoint (`merge` event); kill one in time and there is none.
+- **Clot.** A purple blow: red and blue both parry it (a red parry bleeds it, a blue parry freezes it 150 frames, and a red slash shatters a frozen foe); gray deflects; yellow only blocks.
+- **Lint.** `veins.lint_foes()` (part of `lint()`): at most two foes in a room, never two Pairs. "No foe on ice or dusk-glass" is not checked yet; it needs slab footprints from slice 6's rooms.
+- **Bot.** `_answer` wears the red or blue the blow needs before parrying; `_fight_beast` also handles the Gurney.
+- **Guesses.** The Stitcher alternates thrust and flick where the doc says the flick follows a missed or parried thrust; a drop's lunge is 3 px a frame for 8 frames; the pair merge needs both drops awake. Placeholder pictures: the foes borrow the husk and keeper clips.
+
+## The purple world, slice 5: the Receiving Hall, the Rotunda and the Fever Ward (2026-12-12)
+
+`purple.json` is now a real level (6,720 px). `godot/tools/gen_purple.py` writes it; edit the script and run it, not the json. The Cold Ward, Dispensary and Long Ward are still empty rooms (slices 6 and 7); their lanterns are there so no room is more than a room's walk from one. Tests: `tests/test_hospice_wings.gd` (33 checks).
+
+- **Receiving Hall** (2,080 px): the Dock, the Hall (a red vein, one sluice, a gate), the Pool (a 70 px pit under a blue channel; a slab is a stepping stone and nothing is lost if it thaws), the Corridor (one Stitcher), the Orderly (a lantern and a thin red thread that runs into the cracked purple vessel and stops: its `need` is out of reach).
+- **Rotunda**: one room with three bowls (cracked purple, red, blue). The red bowl is a `mirror` of the Feeder's vessel (a vessel key added to `veins.gd`): the Feeder is 3,000 px away, so the hub only shows what the far room has done. The blue bowl waits for the Cold Ward.
+- **Fever Ward** (2,960 px): Long Vein (S1 on the floor, S2 on a ledge, one vein through both to G1, S3 behind it), Sluice Row (Stitcher between two sluices), Lane (a sluice on a 66 px ledge, a Gurney below), Valves (two valves in series, each slash flips, a wrong flip is undone by another), Feeder (a Stitcher and a Gurney, the last sluice, the red vessel). All red; no blue vein anywhere in it.
+- **Bot.** It now climbs: a seam or valve more than 50 px above the floor is cut from the ledge under it (`_ledge_for`, `_climb`: stand under, jump, jump again at the top). It walks the Hospice from the ferry to the end of the Fever Ward in about 4,060 frames, takes no hit and kills all five foes.
+
+Guessed: the level is laid out in one line (the hub's three doors are not branches: the Fever Ward follows the Rotunda directly, and slice 6 decides how the Cold Ward and Dispensary hang off it); the doc's "G1 opens when the flow from S1 and S2 reaches it" is one vein running through both sluices, so the order does not matter; the Pool has no gate (a pit and a channel only); room gates sit 12 px wide, 110 px high, which she cannot jump; vessel `VP` is "cracked" by a `need` of 999999 rather than by a rule.
+
+## The purple world, slice 6: the Cold Ward and the Dispensary (2026-12-12)
+
+`purple.json` grows to 11,560 px (still written by `godot/tools/gen_purple.py`): nine more rooms, then the Long Ward as one empty room for slice 7's walk to the Matron. Tests: `tests/test_hospice_cold.gd` (40 checks).
+
+**New rules**
+- **Several slabs at once** (Hospice only). `veins.slabs` is the truth: the doc needs three gaps crossed at once and two throats plugged together, so blue's "one ice" does not hold here. A cut at a spot that holds a slab restarts it; at most `MAX_SLABS` (4) stand, and a fifth melts the oldest. `sim.ice` stays as "the newest slab" so old reads still work; a Gurney's charge and a red slash each shatter whatever slabs they reach.
+- **Glass walls.** Level key `glass` (`{id, x, w}`): a wall of ice that a red slash shatters (from 64 px, on its own floor) and nothing else. `cond("glass:<id>")`; the bot's `shatter` step.
+- **`cond` words** `plug:<throat>` and `glass:<id>`; a gate's `when` (a comma list of conditions, opening for good: the Dispensary's door wants `vessel:VRf` and `vessel:VBf`); a foe's `wake_when` (the Pair sleeps until `sluice:sP` is open).
+- **Bot.** It climbs to throats on ledges too, and presses the ice button again when a slab cracks if the throat's job is not done (the cistern).
+
+**Cold Ward** (2,840 px): Still Water (three 60 px gaps, a channel under each), the Fork (plug the drain, the flow reaches the gate in about 70 frames, it stays open after the thaw), the Glass Wall (48 px), Two Throats (D2 on a ledge, D1 in the Gurney's lane, the gate wants both; a Gurney and a Bandager), the Feeder (a ledge 70 px up with the blue vessel's fork).
+**Dispensary** (2,800 px): the First Basin (a 260 px pit and a bridge), Two Basins (A's bridge over a 260 px pit to B's sluice; B's throat is back on A's side, and the vein to B is long enough that B has `second_slab`), the Pair (two drops asleep until the sluice opens, kill both in 300 frames or meet the Clot), the Cistern (stir 300, a Bandager, a second press as the slab cracks).
+
+**Lint.** Every basin passes `lint()`, the cistern and Basin B by `second_slab`. Not done: "no foe on ice or dusk-glass".
+
+**Guessed**: the Two Throats vein runs fork D2, then fork D1, then the gate, so D2 is plugged first, and D2's slab must live until the flow gets from D1's fork to the gate (about 90 frames; D1 within about 150 frames of D2); the Cold Ward Feeder's throat is on the ledge, so reaching the ledge is part of the lesson; the Rotunda's blue bowl mirrors `VBf`; the way into the Dispensary is a plain wall at its first room's edge. The linear layout still stands (the Rotunda's three doors are not branches).

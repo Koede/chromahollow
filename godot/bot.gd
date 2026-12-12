@@ -9,13 +9,15 @@ const HearthMachines := preload("res://hearth_machines.gd")
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
-	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0}
+	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0,
+	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
 var dashed := false      # it has dashed on this jump over a pit
 var wear := "red"        # the color it puts on as soon as it owns it ("" keeps gray); it must be a primary to parry
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
+var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
 var plan_color := ""     # the color the Amber Hearth's plan wants her in just now ("" for her own)
@@ -90,7 +92,7 @@ func decide(g: Sim) -> Dictionary:
 	if foe == null:
 		if not _plan(g, out) and not _hearth_plan(g, out) and not _heat_hold(g, 1):
 			_travel(g, out)
-	elif foe.kind == "beast":
+	elif foe.kind == "beast" or foe.kind == "gurney":
 		_fight_beast(g, foe, out)
 	elif foe.kind == "bearer":
 		_fight_bearer(g, foe, out)
@@ -126,7 +128,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 		return 999.0
 	var dist := absf(f.x - p.x)
 	match f.kind:
-		"beast":
+		"beast", "gurney":
 			return _beast_eta(g, f)
 		"thrower":
 			# the next bolt it looses, if she stands in its line
@@ -145,7 +147,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 			return 999.0
-		"pike", "bulwark", "warden", "lieutenant", "scrambler":
+		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
@@ -281,6 +283,7 @@ func _press(g: Sim, foe: Sim.Foe, out: Dictionary, axe := true) -> void:
 ## Face it, and raise the shield when its blow is `eta` frames away.
 func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 	var p := g.iris
+	_wear_against(g, foe, out)
 	var toward := 1 if foe.x >= p.x else -1
 	if absf(foe.x - p.x) < 6.0 and foe.kind != "thrower":
 		toward = -foe.facing  # standing on it: face the way it faces her, not the way the pixel tips
@@ -292,6 +295,16 @@ func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 		# (in the safe frames a clean parry gives her, the blow cannot touch her: keep the shield
 		# for whatever comes after)
 		out["parry"] = true
+
+
+## The color to turn this blow with: the blow's own if it is red or blue, blue for a purple one (it freezes the
+## attacker: the cleanest shatter), and what she wears for a plain one. She puts it on as the cue shows.
+func _wear_against(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var want := foe.color
+	if want == "purple":
+		want = "blue"
+	if (want == "red" or want == "blue") and g.owns(want) and g.iris.stance != want and g.iris.state == "free":
+		out["color"] = want
 
 
 func _eta(foe: Sim.Foe) -> float:
@@ -672,6 +685,8 @@ func _mirror_duty(g: Sim, out: Dictionary) -> void:
 ## swings (once the last turn is over) until the mirror is going to the step asked; a wait stands where she is
 ## until the socket burns. Returns whether it took the frame (so she does not walk on).
 func _plan(g: Sim, out: Dictionary) -> bool:
+	if g.veins != null:
+		return _vein_plan(g, out)
 	if g.light == null:
 		return false
 	var p := g.iris
@@ -782,6 +797,118 @@ func _heat_hold(g: Sim, dir: int) -> bool:
 		if g.hearth.flares_between(h.x, h.x + h.w, t0, t1):
 			return true
 	return false
+
+
+## The Violet Hospice's puzzles, by the room's plan (the level's `plans`): steps [kind, id, until] in order, the
+## first one whose `until` does not hold yet being the one she does. A slash or a flip walks to the seam or
+## the valve in red and swings until the third cut lands; a plug walks to the throat in blue and lays a slab
+## whenever there is none there (a slab thaws), until the thing it was for is done. Returns whether it took the frame.
+func _vein_plan(g: Sim, out: Dictionary) -> bool:
+	var room := g.room_at(g.iris.x)
+	if room.is_empty():
+		return false
+	var plan: Array = g.level(g.stage).get("plans", {}).get(String(room.id), [])
+	for st: Array in plan:
+		if st.size() > 2 and g.veins.all_cond(String(st[2])):
+			continue
+		_vein_step(g, st, out)
+		return true
+	return false
+
+
+func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
+	var p := g.iris
+	var vs = g.veins
+	var kind := String(st[0])
+	var id := String(st[1])
+	var at := 0.0
+	var color := "red"
+	var plugged := false
+	match kind:
+		"rend":
+			for z: Dictionary in g.seams:
+				if z.id == id:
+					at = float(z.x) - 30.0
+			color = "purple"
+		"slash":
+			at = float(vs.sluice_by_id(id).x) - 30.0
+		"flip":
+			at = float(vs.valve_by_id(id).x) - 30.0
+		"plug":
+			at = float(vs.throat_by_id(id).x) - 20.0
+			color = "blue"
+			plugged = bool(vs.throat_by_id(id).plugged)
+			if plugged:
+				# a dam held for a stir longer than a slab lives is held by pressing again as it cracks
+				for sl: Dictionary in vs.slabs:
+					if String(sl.throat) == id and int(sl.t) >= int(g.ICE.life) - int(g.ICE.crack) - 30:
+						plugged = false
+		"shatter":
+			for gl: Dictionary in g.glass:
+				if gl.id == id:
+					at = float(gl.x) - 40.0
+	wear = color
+	if g.owns(color) and p.stance != color:
+		out["color"] = color
+	var ty := g.ground
+	match kind:
+		"slash":
+			ty = float(vs.sluice_by_id(id).y)
+		"flip":
+			ty = float(vs.valve_by_id(id).y)
+		"plug":
+			ty = float(vs.throat_by_id(id).y)
+	var ledge := _ledge_for(g, at + 30.0, ty, 6.0 if kind == "plug" else 50.0)
+	if ledge.size.x > 0.0 and _climb(g, ledge, at + 30.0, out):
+		return
+	var key := "vein%s%s" % [kind, id]
+	var dx := at - p.x
+	if absf(dx) > (14.0 if spot == key else 8.0):
+		spot = ""
+		_go(g, 1 if dx > 0.0 else -1, out)
+		return
+	spot = key
+	if p.state != "free":
+		return
+	if p.facing != 1:
+		out["right"] = true
+		return
+	if p.stance != color:
+		return
+	vein_beat += 1
+	if vein_beat % 6 == 0 and not plugged and (kind != "plug" or g.ice_cool == 0):
+		out["light"] = true
+
+
+## A seam or valve too high to reach from the floor is cut from a ledge: the ledge under (x, y), or an empty rect.
+func _ledge_for(g: Sim, x: float, y: float, reach := 50.0) -> Rect2:
+	if g.ground - y <= reach:
+		return Rect2()
+	for r: Rect2 in g.platforms:
+		if x >= r.position.x - 40.0 and x <= r.end.x + 40.0 and r.position.y >= y - 2.0 and r.position.y <= y + 56.0:
+			return r
+	return Rect2()
+
+
+## Get up onto a ledge: stand under it, jump, and jump again at the top of the first if it was not enough.
+## True while she is still getting there.
+func _climb(g: Sim, r: Rect2, x: float, out: Dictionary) -> bool:
+	var p := g.iris
+	if p.on_ground and absf(p.y - r.position.y) < 3.0 and p.x > r.position.x - 4.0 and p.x < r.end.x + 4.0:
+		return false
+	var under := clampf(x, r.position.x + 10.0, r.end.x - 10.0)
+	var dx := under - p.x
+	if p.on_ground:
+		if absf(dx) > 6.0:
+			_go(g, 1 if dx > 0.0 else -1, out)
+		else:
+			out["jump"] = true
+	else:
+		if absf(dx) > 3.0:
+			out["right" if dx > 0.0 else "left"] = true
+		if p.vy > -0.4 and p.jumps > 0 and p.y > r.position.y + 2.0:
+			out["jump"] = true
+	return true
 
 
 ## Whether a lens-eye that can see the spot x is still alive.
@@ -896,7 +1023,7 @@ func _travel(g: Sim, out: Dictionary) -> void:
 		target = g.seat_x()  # up the bell tower, to sit beside Sable
 	elif g.stage == "home":
 		target = g.home_x  # the red cloth, now tied on the tower; she stops a little short of it
-	elif g.stage == "purple":
+	elif g.stage == "purple" or g.stage == "purple_room":
 		target = g.exit_x  # slice 0: walk the empty Hospice to its far door
 	elif g.stage == "yellow" or g.stage == "yellow_room":
 		target = g.exit_x + 4.0
