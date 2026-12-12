@@ -170,7 +170,8 @@ func _advance(e: Edge, f: Front) -> bool:
 	var arrived := (dir > 0 and to >= limit) or (dir < 0 and to <= limit)
 	if arrived:
 		to = limit
-	_burn(e, mini(s, to), maxi(s, to))
+	if not f.runner:
+		_burn(e, mini(s, to), maxi(s, to))   # (a wickrunner rides the wick; it does not eat it)
 	f.s = to
 	if not arrived:
 		return true
@@ -290,6 +291,42 @@ func light_node(id: String) -> bool:
 	if any:
 		events.append({"type": "light", "node": id})
 	return any
+
+
+## Whether a room's wicks and bowls are anything but as they began.
+func room_dirty(edge_ids: Array, node_ids: Array) -> bool:
+	for id: String in edge_ids:
+		if touched(id):
+			return true
+	for id: String in node_ids:
+		var n: WNode = nodes[id]
+		if n.lit and (n.kind == "bowl" or n.kind == "double_bowl"):
+			return true
+	return false
+
+
+## Whether a room has a latched brazier lit (a hearthstone or a beacon): it is solved and stays so.
+func room_solved(node_ids: Array) -> bool:
+	for id: String in node_ids:
+		var n: WNode = nodes[id]
+		if n.lit and (n.kind == "stone" or n.kind == "beacon" or n.kind == "double_stone"):
+			return true
+	return false
+
+
+## A room put back as it began: its wicks whole and unlit, its bowls out. What is latched stays lit.
+func reset_room(edge_ids: Array, node_ids: Array) -> void:
+	for id: String in edge_ids:
+		var e: Edge = edges[id]
+		e.fronts.clear()
+		e.ash.clear()
+		e.gaps.clear()
+	for id: String in node_ids:
+		var n: WNode = nodes[id]
+		if n.kind == "bowl" or n.kind == "double_bowl":
+			n.lit = false
+			n.timer = 0
+			n.arrivals = {}
 
 
 ## Whether fire has been on this wick (burning now, burned or cut): a wick that was lit and is out has ash.

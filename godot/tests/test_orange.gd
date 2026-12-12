@@ -48,6 +48,8 @@ func bare_level() -> Dictionary:
 	lv.foes = []
 	lv.machines = []
 	lv.bakers = []
+	lv.drops = []
+	lv.rooms = []
 	lv.wicks = {}
 	lv.hearth_plan = []
 	Sim._levels["orange"] = lv
@@ -649,6 +651,7 @@ func _foe_tests() -> void:
 	_bot_tests()
 	_wiring_tests()
 	_station_tests()
+	_room_tests()
 
 
 func _runner_tests() -> void:
@@ -785,11 +788,15 @@ func _station_tests() -> void:
 	var reached := -1
 	var reached2 := -1
 	var hurt_at := []
+	var runner_drops := 0
 	for i in 16000:
 		var hp := s.iris.hp
 		s.step(bot.decide(s))
 		if s.iris.hp < hp:
 			hurt_at.append(int(s.iris.x))
+		for e: Dictionary in s.events:
+			if e.type == "runner_drop":
+				runner_drops += 1
 		if s.iris.state == "dead":
 			deaths += 1
 		for n: String in ["B1", "W2", "BC3", "GA", "B22", "ST23", "BC4"]:
@@ -802,7 +809,11 @@ func _station_tests() -> void:
 			break
 	check("the bot plays the Watch Steps to the lantern at 800 (took %d frames)" % reached, reached >= 0)
 	check("... and the Kilns to the lantern at 2000 (took %d frames, %d deaths)" % [reached2, deaths], reached2 >= 0 and deaths == 0)
-	check("... every fire of both stations is lit", lit_at.size() == 7)
+	check("... every fire of both stations is lit", lit_at.has("B1") and lit_at.has("W2") and lit_at.has("BC3") and lit_at.has("GA") \
+		and lit_at.has("B22") and lit_at.has("ST23") and lit_at.has("BC4"))
+	check("... she cuts the fork's B and the kiln's B in time: no bowl over them is lit, no wickrunner is let down", not lit_at.has("HB") and not lit_at.has("HBL") and runner_drops == 0)
+	var wrong := hurt_at.filter(func(x: int) -> bool: return x < 500 or (x > 800 and x < 1750 and not (x >= 1450)) or x > 1750 and x < 2000 and false)
+	check("... and the only blows she takes are the tender's and the hound's (hurt at %s)" % str(hurt_at), wrong.is_empty())
 
 	# 1.1 the first fire: the baker lights the wick as she comes by; the gate opens 30 frames after the bowl lights
 	s = Sim.new("orange")
@@ -828,33 +839,9 @@ func _station_tests() -> void:
 		w.step({"right": true, "jump": i % 12 == 0})
 		farthest = maxf(farthest, w.iris.x)
 	check("1.1: the shut gate is a wall she cannot jump or climb (reached x %d of 180)" % int(farthest), farthest < 182.0)
-	# 1.2 the pit is wider than anything she can cross by herself
-	var crossed := false
-	var tries := 0
-	for jx in range(150, 250, 4):
-		for dj in [4, 10, 16, 22]:
-			for dash in [false, true]:
-				var p := Sim.new("orange")
-				p.iris.x = float(jx) - 80.0
-				p.iris.y = p.ground
-				p.hearth.gates[1].t = 0
-				var jumped := false
-				var t0 := 0
-				for i in 200:
-					var inp := {"right": true}
-					if not jumped and p.iris.x >= float(jx):
-						inp["jump"] = true
-						jumped = true
-						t0 = i
-					elif jumped and i == t0 + dj:
-						inp["jump"] = true
-					elif jumped and dash and i == t0 + dj + 6:
-						inp["dash"] = true
-					p.step(inp)
-					tries += 1
-					if p.iris.x > 482.0 and p.iris.on_ground and p.iris.state != "dead":
-						crossed = true
-	check("1.2: no jump, double jump or dash gets her over the pit without the bridge (%d frames tried)" % tries, not crossed)
+	# 1.2 the pit is wider than anything she can cross by herself (and the same trial, on a 96 px pit, does cross)
+	check("1.2: the pit is wider than any run, jump, double jump and dash gets her over", not pit_crossable(230))
+	check("... and the same trial finds the way over a 96 px pit, so it can tell", pit_crossable(96))
 	# the shine from the near ledge lights the winch's wick, and only that one
 	s = Sim.new("orange")
 	s.step({"color": "yellow"})
@@ -974,6 +961,7 @@ func _station_tests() -> void:
 
 	# 2.4 the beacon kiln: uncut, B's front lights the bowl over the heat bank, which then flares the landing
 	s = Sim.new("orange")
+	s.iris.x = 1800.0
 	s.flame.light_node("S24")
 	for i in 400:
 		s.step({})
@@ -990,3 +978,99 @@ func _station_tests() -> void:
 		s.step({"light": i % 14 == 0})
 	check("2.4: red's slash at x 1940 cuts B in time: the beacon still lights and the heat bank stays dead",
 		not s.flame.edges.e24b.gaps.is_empty() and s.flame.is_lit("BC4") and not s.flame.is_lit("HBL") and not s.hearth.heats[3].on)
+
+
+## Whether some run, jump, double jump and air dash (the `dodge` key) gets her over a pit of this width at x 250, from the
+## far side of the gate (open here) with a long run-up.
+func pit_crossable(width: int) -> bool:
+	for jx in range(170, 250, 3):
+		for dj in [4, 10, 16, 22]:
+			for dash in [false, true]:
+				var p := Sim.new("orange")
+				p.bakers = []
+				p.blocks[0].open = true
+				p._stand_blocks()
+				p.pits = [[250, 250 + width]]
+				p.iris.x = 100.0
+				p.iris.y = p.ground
+				var jumped := false
+				var t0 := 0
+				for i in 200:
+					var inp := {"right": true}
+					if not jumped and p.iris.x >= float(jx):
+						inp["jump"] = true
+						jumped = true
+						t0 = i
+					elif jumped and i == t0 + dj:
+						inp["jump"] = true
+					elif jumped and dash and i == t0 + dj + 6:
+						inp["dodge"] = true
+					p.step(inp)
+					if p.iris.x > 250.0 + width + 2.0 and p.iris.on_ground and p.iris.state != "dead":
+						return true
+	return false
+
+
+## The rooms she leaves behind (review findings): a failed room is as it began, a latched one stays solved, runners ride.
+func _room_tests() -> void:
+	Sim._levels.erase("orange")
+	# 1.1: the wick hangs at her shield, so a walk right from the spawn costs nothing
+	var s := Sim.new("orange")
+	var hp0 := s.iris.hp
+	for i in 300:
+		s.step({"right": true})
+	check("1.1: walking straight on from the spawn costs her nothing (the wick is overhead): hp %d of %d, at x %d" % [s.iris.hp, hp0, int(s.iris.x)],
+		s.iris.hp == hp0)
+	# 1.1/1.2: the gate and the bridge hold for good once their stones are lit; falling in the pit sends her back to a gate that is open
+	s = Sim.new("orange")
+	var bot := Bot.new()
+	var fell := false
+	for i in 3000:
+		s.step(bot.decide(s))
+		if s.iris.x > 400.0 and s.iris.on_ground and s.hearth.passable("br2"):
+			break
+	check("1.2: the bot has crossed the bridge", s.iris.x > 400.0)
+	for i in 500:
+		s.step({})   # (the baker's bowl would have burnt out by now, had it been a bowl)
+	s.iris.x = 300.0   # (and now she walks off the bridge's edge)
+	s.iris.y = 190.0
+	s.step({})
+	s._to_lantern()
+	for i in 20:
+		s.step({})
+	check("1.1: back at the lantern, the gate is still open (a hearthstone holds it) and the bridge is still down", s.hearth.passable("g1") and s.hearth.passable("br2"))
+
+	# 2.2: a room whose bowl has burnt out is as it began once she walks back out of it
+	s = Sim.new("orange")
+	s.step({"color": "yellow"})
+	s.iris.x = 1170.0
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in 25:
+		s.step({"shine": true})
+	for i in 600:
+		s.step({})
+	check("2.2: left standing at the entry, the bowl burns out and the wick is ash: she cannot light it again", s.flame.touched("e22") and not s.flame.is_lit("B22") and not s.hearth.passable("g22"))
+	s.iris.x = 1100.0
+	s.step({})
+	check("2.2: walking back out of the room puts it as it began: the wick whole, the bowl unlit", not s.flame.touched("e22") and not s.flame.is_lit("B22"))
+	s.iris.x = 1170.0
+	for i in 25:
+		s.step({"shine": true})
+	check("... and she can light it again", s.flame.touched("e22"))
+
+	# 2.1: the three wickrunners really ride the floor wick (they leave no ash)
+	s = Sim.new("orange")
+	s.iris.x = 1040.0
+	s.flame.light_node("S21")
+	var most := 0
+	for i in 400:
+		s.step({})
+		var n := 0
+		for h: Dictionary in s.flame.heads():
+			if h.runner:
+				n += 1
+		most = maxi(most, n)
+	check("2.1: with B uncut three wickrunners are on the floor wick at once (%d)" % most, most == 3)

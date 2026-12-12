@@ -714,6 +714,7 @@ var hearth: HearthMachines = null   # the gates, grates and tinder the flame wor
 var bakers: Array = []              # {node, at}: the baker lights this wick end when she comes by (orange only)
 var drops: Array = []               # {node, edge, s, dir, n, gap}: a hanging bowl that, once lit, lets wickrunners down onto a wick
 var drops_due: Array = []           # [frame, edge, s, dir]: runners on their way down
+var hearth_rooms: Array = []        # {at, past, edges, nodes}: a room she leaves behind unsolved is as it began (orange only)
 var machines: Machines = null      # ... and the machinery its sockets wake
 var beams_hostile: Array = []      # beams foes fire this frame: {origin, dir, owner, left}; the foes that make them fill it
 var turned_beams: Array = []       # beams she has turned back: {origin, dir, left, hit}
@@ -1273,6 +1274,7 @@ func _setup_orange(lv: Dictionary) -> void:
 	bakers = lv.get("bakers", [])
 	drops = lv.get("drops", [])
 	drops_due.clear()
+	hearth_rooms = lv.get("rooms", [])
 	_sync_hearth(hearth.all_solids())
 	has_axe = true
 	has_red = true
@@ -1310,9 +1312,13 @@ func _story_orange() -> void:
 						drops_due.append([frame + k * int(d.get("gap", 24)), String(d.edge), float(d.get("s", 10.0)), int(d.get("dir", 1))])
 	for i in range(drops_due.size() - 1, -1, -1):
 		if frame >= int(drops_due[i][0]):
-			flame.spawn_runner(String(drops_due[i][1]), float(drops_due[i][2]), int(drops_due[i][3]))
-			events.append({"type": "runner_drop", "edge": String(drops_due[i][1])})
+			if flame.spawn_runner(String(drops_due[i][1]), float(drops_due[i][2]), int(drops_due[i][3])):
+				events.append({"type": "runner_drop", "edge": String(drops_due[i][1])})
 			drops_due.remove_at(i)
+	# a room she has gone back out of, with its puzzle unsolved, is as it began: she can come at it again
+	for r: Dictionary in hearth_rooms:
+		if iris.x < float(r.at) - 6.0 and flame.room_dirty(r.edges, r.nodes) and not flame.room_solved(r.nodes):
+			flame.reset_room(r.edges, r.nodes)
 	_feed_foes()
 	_shine_wicks()
 	if iris.state != "dead" and phase() == "active" and not attack_spec().is_empty():
