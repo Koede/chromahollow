@@ -33,7 +33,7 @@ extends RefCounted
 ## empty); a solved room stays as she left it.
 ##
 ## A room's `solved_when` is a list (joined by commas) of: "always", "never", "gate:<id>", "basin:<id>",
-## "vessel:<id>", "sluice:<id>", "valve:<id>=a|b". The same words are the `until` of a bot plan step.
+## "vessel:<id>", "sluice:<id>", "seam:<id>", "valve:<id>=a|b". The same words are the `until` of a bot plan step.
 
 const FLOW_SPEED := 2.0          # px a frame, slower than her 2.3 run
 const VALVE_WAIT := 20           # frames before a valve can be flipped again
@@ -499,6 +499,7 @@ func _room_of(x: float) -> Dictionary:
 func _leave_room() -> void:
 	var here := String(_room_of(sim.iris.x).get("id", ""))
 	if _room != "" and here != _room:
+		sim.clear_bruises()
 		var gone := _room_named(_room)
 		if not gone.is_empty() and not gone.solved:
 			reset_room(_room)
@@ -581,6 +582,11 @@ func cond(word: String) -> bool:
 			return bool(vessel_by_id(id).get("full", false))
 		"sluice":
 			return bool(sluice_by_id(id).get("open", false))
+		"seam":
+			for z: Dictionary in sim.seams:
+				if z.id == id:
+					return bool(z.open)
+			return false
 		"valve":
 			var parts := id.split("=")
 			return parts.size() == 2 and String(valve_by_id(parts[0]).get("branch", "")) == parts[1]
