@@ -219,7 +219,7 @@ func _init() -> void:
 	g = at(10000.0, "red")
 	var drops: Array = []
 	for f: Sim.Foe in g.foes:
-		if f.kind == "drop":
+		if f.kind == "drop" and f.x < 11000.0:
 			drops.append(f)
 	run(g, 120)
 	check("the drops sleep while the sluice is shut, even with her near", drops.size() == 2 and not drops[0].awake and not drops[1].awake)
@@ -275,9 +275,12 @@ func _init() -> void:
 		solved = solved and r.solved
 	check("... every room before the Long Ward is solved", solved)
 	var dead := 0
+	var main_foes := 0
 	for f: Sim.Foe in g.foes:
-		dead += 1 if f.state == "dead" else 0
-	check("... and all %d foes are dead" % g.foes.size(), dead == g.foes.size() and g.foes.size() >= 10)
+		if f.x < 11600.0:          # (the Quiet Ward past the seam is slice 8's)
+			main_foes += 1
+			dead += 1 if f.state == "dead" else 0
+	check("... and all %d foes of the main wards are dead" % main_foes, dead == main_foes and main_foes >= 10)
 	check("... both vessels full, and the Dispensary's door is open", cond(g, "vessel:VRf") and cond(g, "vessel:VBf") and cond(g, "gate:gDin"))
 
 	# ---- a button-masher cannot break it

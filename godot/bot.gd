@@ -19,6 +19,7 @@ var wear := "red"        # the color it puts on as soon as it owns it ("" keeps 
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
 ## The Matron: `false` plays the doc's best route (blue for her sweeps, then red inside the freeze); `true` parries in white and
 ## cuts in white, the plain route that takes about twice as long.
+var quiet := false       # it also does the optional Quiet Ward after purple is hers (the Rotunda's seam, then the Ledger)
 var matron_plain := false
 ## Windows the bot has opened on her (a clean parry), for the test that counts them.
 var matron_windows := 0
@@ -824,6 +825,9 @@ func _vein_plan(g: Sim, out: Dictionary) -> bool:
 	for st: Array in plan:
 		if st.size() > 2 and g.veins.all_cond(String(st[2])):
 			continue
+		# a step marked "quiet" is the optional wing's: only when asked for, and once purple is hers
+		if st.size() > 3 and String(st[3]) == "quiet" and not (quiet and g.owns("purple")):
+			continue
 		_vein_step(g, st, out)
 		return true
 	return false
@@ -865,14 +869,19 @@ func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
 		out["color"] = color
 	var ty := g.ground
 	match kind:
+		"rend":
+			for z: Dictionary in g.seams:
+				if z.id == id and float(z.floor) >= 0.0:
+					ty = float(z.floor)
 		"slash":
 			ty = float(vs.sluice_by_id(id).y)
 		"flip":
 			ty = float(vs.valve_by_id(id).y)
 		"plug":
 			ty = float(vs.throat_by_id(id).y)
-	var ledge := _ledge_for(g, at + 30.0, ty, 6.0 if kind == "plug" else 50.0)
-	if ledge.size.x > 0.0 and _climb(g, ledge, at + 30.0, out):
+	var up_x := at if kind == "rend" else at + 30.0     # (a seam is climbed to from beside it, not from under it)
+	var ledge := _ledge_for(g, up_x, ty, 6.0 if kind == "plug" else 50.0)
+	if ledge.size.x > 0.0 and _climb(g, ledge, up_x, out):
 		return
 	var key := "vein%s%s" % [kind, id]
 	var dx := at - p.x
@@ -1069,7 +1078,19 @@ func _travel(g: Sim, out: Dictionary) -> void:
 	elif g.stage == "home":
 		target = g.home_x  # the red cloth, now tied on the tower; she stops a little short of it
 	elif g.stage == "purple" or g.stage == "purple_room":
-		target = g.exit_x  # slice 0: walk the empty Hospice to its far door
+		target = g.exit_x  # the Matron's hall; after her, the dock
+		if g.stage == "purple" and quiet and g.owns("purple") and not g.ledger_done:
+			# the optional wing: the Ledger ends it. From the main wards, back through the shortcut to the Rotunda first
+			var wing := 1e9
+			var shortcut := 0.0
+			for w: Dictionary in g.warps:
+				if w.id == "to_quiet":
+					wing = float(w.to) - 40.0
+				elif w.id == "shortcut":
+					shortcut = float(w.at)
+			target = g.ledger_x + 4.0
+			if p.x > 2600.0 and p.x < wing:
+				target = shortcut - 4.0
 	elif g.stage == "yellow" or g.stage == "yellow_room":
 		target = g.exit_x + 4.0
 	elif g.stage == "red":

@@ -112,6 +112,9 @@ const PURPLE_LIGHT := [
 	{"startup": 7, "active": 5, "recovery": 18, "reach": 64.0, "damage": 2},
 	{"startup": 4, "active": 4, "recovery": 16, "reach": 40.0, "damage": 2},
 ]
+const ENDING_DRAIN := 60          # the Matron is beaten: the troughs run dry this many frames on
+const ENDING_SKY := 120           # ... and the skylight opens a hand's width
+const LEDGER_WAIT := 240          # the orderly writes this long, then goes with her to the dock
 const LINEN_DROP := 30           # the Matron's columns: frames from the pale mark on the floor to the cloth
 const LINEN_HALF := 18.0         # ... and how far either side of its centre it covers
 const BRUISE_TICKS := 240       # a purple hit marks a foe this long: the next hit on it from any stance deals double
@@ -733,6 +736,13 @@ var arena: Array = []            # the Matron's hall [x0, x1], or empty
 var hazards: Array = []          # the Matron's linen columns: {x, t}
 var dark := false                # the Long Ward's lamps are out (the Matron below 20 health)
 var matron_done := false         # she has been beaten
+var ending_t := -1               # frames since she was beaten (the troughs drain at ENDING_DRAIN, the skylight opens at ENDING_SKY)
+var bed_x := 0.0                 # the Long Ward's bed, where the Matron sits down when she is done
+var dock_x := 0.0                # the Hospice's ferry: the way out, once purple is hers
+var ledger_x := -1.0             # the Quiet Ward's last room: walking in ends it
+var ledger_t := -1               # frames since she walked into the Ledger
+var ledger_done := false         # the orderly has written and gone with her to the dock
+var warps: Array = []            # {at, dir, to, y, face, needs}: crossing `at` moving `dir` puts her at `to` (a door between parts of the Hospice)
 var gurney_due := false          # her reel has ended in the second phase: a gurney is pushed in
 var glass: Array = []            # the Cold Ward's walls of ice: {id, x, w, open, block}; a red slash shatters one
 var seams: Array = []            # the Hospice's dusk-glass walls: {id, x, w, reward, open, block}
@@ -913,6 +923,12 @@ func _setup_purple(lv: Dictionary) -> void:
 			"solved_when": String(r.solved_when), "solved": false})
 	if lv.has("arena"):
 		arena = [float(lv.arena[0]), float(lv.arena[1])]
+	bed_x = float(lv.get("bed", 0.0))
+	dock_x = float(lv.get("dock", 0.0))
+	ledger_x = float(lv.get("ledger", -1.0))
+	for d: Dictionary in lv.get("warps", []):
+		warps.append({"id": String(d.id), "at": float(d.at), "dir": int(d.dir), "to": float(d.to), "y": float(d.get("y", ground)),
+			"face": int(d.get("face", int(d.dir))), "needs": String(d.get("needs", "")), "to_y": float(d.get("to_y", ground))})
 	for d: Dictionary in lv.get("foes", []):
 		var f := _place_foe(d, float(d.x))
 		f.facing = int(d.get("facing", -1))
@@ -928,10 +944,12 @@ func _setup_purple(lv: Dictionary) -> void:
 		blocks.append({"rect": Rect2(float(d.x), top, float(d.w), ground - top), "kind": "glass", "open": false, "hanging": false})
 		glass.append({"id": String(d.id), "x": float(d.x), "w": float(d.w), "open": false, "block": blocks.size() - 1})
 	for d: Dictionary in lv.get("seams", []):
-		blocks.append({"rect": Rect2(float(d.x) - 12.0, float(d.get("top", ground - 40.0)), 24.0,
-			ground - float(d.get("top", ground - 40.0))), "kind": "seam", "open": false, "hanging": false})
+		# a seam stands on the floor (the ground, or a ledge: `floor`) and is `top` to that floor high
+		var fl := float(d.get("floor", ground))
+		blocks.append({"rect": Rect2(float(d.x) - 12.0, float(d.get("top", fl - 40.0)), 24.0,
+			fl - float(d.get("top", fl - 40.0))), "kind": "seam", "open": false, "hanging": false})
 		seams.append({"id": String(d.id), "x": float(d.x), "reward": String(d.get("reward", "")), "open": false,
-			"block": blocks.size() - 1})
+			"block": blocks.size() - 1, "floor": float(d.get("floor", -1.0))})
 	_stand_blocks()
 	base_platforms = platforms.duplicate()   # the Hospice's own ledges: the dusk-glass of its basins is added to these
 	veins = Veins.new(self)
@@ -2412,6 +2430,9 @@ func _follow_lead() -> void:
 	elif stage == "yellow":
 		p.facing = 1 if vigil.x > p.x else -1       # to the fallen Keeper, her head bowed to its crown
 		p.enter("take")
+	elif stage == "purple":
+		p.facing = 1 if bed_x > p.x else -1         # at the bed's far side, to the Matron's linen
+		p.enter("take")
 	else:
 		var pole := pole_x()
 		p.facing = -bearer.facing if absf(pole - p.x) < 1.0 else (1 if pole > p.x else -1)
@@ -2865,6 +2886,8 @@ func _advance() -> void:
 		"take":
 			if stage == "yellow":
 				_take_yellow()
+			elif stage == "purple":
+				_take_purple()
 			else:
 				# kneeling at the fallen banner: the red leaves the cloth and comes to her
 				if p.t == TAKE_KNEEL:
@@ -3528,7 +3551,8 @@ func _rend_opens_seams() -> void:
 	var p := iris
 	for s: Dictionary in seams:
 		var ahead: float = (float(s.x) - p.x) * p.facing
-		if not s.open and ahead > -12.0 and ahead < SEAL_REACH and absf(stand_y(float(s.x)) - p.y) < 20.0:
+		var fy: float = float(s.floor) if float(s.floor) >= 0.0 else stand_y(float(s.x))
+		if not s.open and ahead > -12.0 and ahead < SEAL_REACH and absf(fy - p.y) < 20.0:
 			s.open = true
 			blocks[int(s.block)].open = true
 			_stand_blocks()
@@ -3776,8 +3800,12 @@ func _kill(f: Foe) -> void:
 		events.append({"type": "warden_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "matron":
 		matron_done = true
+		ending_t = 0
 		dark = false
 		hazards.clear()
+		if bed_x > 0.0:
+			f.x = bed_x - 26.0          # she does not fall: she walks to the bed and sits at its edge
+			f.facing = 1
 		for o: Foe in foes:
 			if o.kind == "gurney" and o.state != "dead" and o.state != "gone" and o.x >= float(arena[0]) - 40.0:
 				o.enter("gone")
@@ -6172,6 +6200,113 @@ func _take_yellow() -> void:
 		events.append({"type": "daylight", "pos": Vector2(p.x, p.y - 200.0)})     # the roof opens; the tower's machines all start
 
 
+## The Hospice's story, a frame at a time: the doors between its parts, the end of the Matron (she sits on a bed, the
+## troughs drain, the skylight opens, and the purple leaves her linen for Iris), the Ledger in the Quiet Ward, and the
+## ferry at the dock that takes her home.
+func _story_purple(from_x: float) -> void:
+	var p := iris
+	if done:
+		return
+	_warp_doors(from_x)
+	if matron_done:
+		ending_t += 1
+		if ending_t == ENDING_DRAIN:
+			events.append({"type": "troughs_dry", "pos": Vector2((float(arena[0]) + float(arena[1])) * 0.5, ground - 10.0)})
+		if ending_t == ENDING_SKY:
+			events.append({"type": "skylight", "pos": Vector2(bed_x, ground - 120.0)})
+		# the fight is over, the Matron sits: she is walked round to the bed's far side and kneels
+		if ending_t > 90 and not owns("purple") and not led and p.state == "free" and p.on_ground and not arena.is_empty() \
+				and p.x > float(arena[0]):
+			_begin_lead(bed_x + 52.0)
+	if owns("purple") and matron_done:
+		exit_x = dock_x
+		# the Ledger: the orderly sits and writes, and then goes with her to the dock
+		if ledger_x > 0.0 and ledger_t < 0 and p.x >= ledger_x and p.state != "dead":
+			ledger_t = 0
+			iris.hp = max_hp()
+			events.append({"type": "ledger", "pos": Vector2(ledger_x, ground - 30.0)})
+		if ledger_t >= 0 and not ledger_done:
+			ledger_t += 1
+			if ledger_t >= LEDGER_WAIT and p.state == "free":
+				ledger_done = true
+				_warp_to(dock_x + 90.0, -1, ground)
+		# the ferry: the Hospice is done with her
+		if p.x <= dock_x + 10.0 and p.on_ground and p.state == "free":
+			done = true
+			p.vx = 0.0
+			p.enter("end")
+			events.append({"type": "exit"})
+
+
+## Where she kneels to the sitting Matron: the bed's far side.
+func purple_take_spot() -> float:
+	return bed_x + 52.0
+
+
+## Purple leaves the linen as drops and crosses to her eye; then she rises, and the orderly sets the lamp down.
+func _take_purple() -> void:
+	var p := iris
+	var m: Foe = null
+	for f: Foe in foes:
+		if f.kind == "matron":
+			m = f
+	var at := Vector2(bed_x - 20.0, ground - 40.0) if m == null else Vector2(m.x, m.y - 50.0)
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": at})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		grant("purple")
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = "purple"
+		exit_x = dock_x
+		events.append({"type": "purple_returns", "pos": at})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
+		events.append({"type": "lamp_down", "pos": Vector2(float(arena[0]) + 20.0, ground - 30.0)})
+
+
+## The Hospice's doors: crossing a warp's `at`, going its way, on its floor, with what it needs, puts her at `to`.
+func _warp_doors(from_x: float) -> void:
+	var p := iris
+	if p.state != "free" or not p.on_ground or led:
+		return
+	for w: Dictionary in warps:
+		if absf(float(w.y) - p.y) > 20.0:
+			continue
+		var d: int = int(w.dir)
+		if (from_x - float(w.at)) * d < 0.0 and (p.x - float(w.at)) * d >= 0.0 and _warp_ok(String(w.needs)):
+			_warp_to(float(w.to), int(w.face), float(w.to_y))
+			return
+
+
+func _warp_ok(needs: String) -> bool:
+	for word: String in needs.split(",", false):
+		if word == "matron":
+			if not matron_done:
+				return false
+		elif word == "purple":
+			if not owns("purple"):
+				return false
+		elif not veins.cond(word):
+			return false
+	return true
+
+
+## She is somewhere else in the Hospice, standing: its lantern, for a fall, is the last one at or before her.
+func _warp_to(x: float, face: int, y: float) -> void:
+	var p := iris
+	var from := p.x
+	p.x = x
+	p.y = y
+	p.vx = 0.0
+	p.vy = 0.0
+	p.facing = face
+	lit = 0
+	for i in lanterns.size():
+		if float(lanterns[i]) <= x:
+			lit = i
+	events.append({"type": "warp", "from": from, "to": x})
+
+
 ## The floor under the way out's end (where the lamplighter stands and the door is drawn).
 func ground_of_exit() -> float:
 	return stand_y(exit_x)
@@ -6412,8 +6547,10 @@ func step(input: Dictionary = {}) -> void:
 		_story_home()
 	elif stage == "parkour":
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
-	elif stage == "purple" or stage == "purple_room":
-		pass  # slice 0: nothing to tell yet; later slices put the flow and the rooms' solved checks here
+	elif stage == "purple":
+		_story_purple(from_x)
+	elif stage == "purple_room":
+		pass  # the debug rooms have no story
 	elif stage == "orange":
 		_story_orange()
 	elif stage == "yellow" or stage == "yellow_room":
