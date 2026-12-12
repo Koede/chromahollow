@@ -67,6 +67,7 @@ class Edge:
 	var ash: Array = []            # burned spans [lo, hi], sorted and merged
 	var fronts: Array = []         # the Fronts burning along it
 	var soot: Array = []           # soot patches: where along the wick (tenths) a foe's fire can light it
+	var relay := false             # fed by the brazier at `a` for good: it lights the wick again until the brazier at `b` burns
 
 	## Where along the edge (tenths) a place is, as a point in px.
 	func pos_at(s: int) -> Vector2:
@@ -117,6 +118,8 @@ func _build() -> void:
 		e.len = roundi(total * SCALE)
 		for c: float in d.get("soot", []):
 			e.soot.append(roundi(c * SCALE))
+		e.relay = bool(d.get("relay", false))
+		assert(not e.relay or (["stone", "double_stone", "beacon"].has(e.a.kind) and ["stone", "double_stone", "beacon"].has(e.b.kind)), "a relay wick runs from one latched brazier to another: " + e.id)
 		e.a.edges.append(e)
 		e.b.edges.append(e)
 		edges[e.id] = e
@@ -152,6 +155,12 @@ func step() -> void:
 			if n.timer <= 0:
 				n.lit = false
 				events.append({"type": "out", "node": n.id})
+	# a hearthstone feeds its own wick for good (the main beacon's, in the Amber Hearth): a cut, or a room put back, only delays it
+	for e: Edge in edges.values():
+		if e.relay and e.a.lit and not e.b.lit and e.fronts.is_empty():
+			e.ash.clear()
+			e.gaps.clear()
+			_start_from(e, e.a)
 	var moving := []
 	for e: Edge in edges.values():
 		for f: Front in e.fronts:
