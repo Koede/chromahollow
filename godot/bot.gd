@@ -5,6 +5,7 @@ extends RefCounted
 ## walls two jumps nearly clear, the rising cut and the juggle on husks, and the answers to a parry.
 
 const Sim := preload("res://sim.gd")
+const HearthMachines := preload("res://hearth_machines.gd")
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
@@ -87,7 +88,7 @@ func decide(g: Sim) -> Dictionary:
 	if foe != null:
 		plan_color = ""
 	if foe == null:
-		if not _plan(g, out) and not _hearth_plan(g, out):
+		if not _plan(g, out) and not _hearth_plan(g, out) and not _heat_hold(g, 1):
 			_travel(g, out)
 	elif foe.kind == "beast":
 		_fight_beast(g, foe, out)
@@ -717,20 +718,69 @@ func _hearth_plan(g: Sim, out: Dictionary) -> bool:
 			continue
 		for a: Dictionary in e.do:
 			if a.has("shine"):
-				if g.flame.touched(String(a.edge)):
+				if g.flame.touched(String(a.edge)) or (a.has("until") and g.flame.is_lit(String(a.until))):
 					continue
-				_stand_at(g, {"at": a.stand, "face": a.face}, out)
+				if _walk_to(g, a, out):
+					return true
 				plan_color = "yellow"
-				if p.state == "free" and p.facing == int(a.face) and p.stance == "yellow" and absf(float(a.stand) - p.x) <= 14.0:
+				if p.state == "free" and p.facing == int(a.face) and p.stance == "yellow":
 					out["shine"] = true
+				return true
+			if a.has("cut"):
+				if not g.flame.edges[String(a.cut)].gaps.is_empty():
+					continue
+				if _walk_to(g, a, out):
+					return true
+				if p.state == "free" and p.facing == int(a.face) and p.stance == "red" and g.frame % 14 == 0:
+					out["light"] = true
+				elif p.state == "light" and g.frame % 14 == 0:
+					out["light"] = true
 				return true
 			if a.has("wait"):
 				var lit: bool = g.flame.is_lit(String(a.wait))
 				if lit and (not a.has("gate") or g.hearth.passable(String(a.gate))):
 					continue
 				if a.has("stand"):
-					_stand_at(g, {"at": a.stand, "face": 1}, out)
+					_walk_to(g, {"stand": a.stand, "face": 1}, out)
 				return true
+	return false
+
+
+## Goes to where an action is done from (`stand`) and faces the way it asks, not into a flaring grate. True while on the way.
+func _walk_to(g: Sim, a: Dictionary, out: Dictionary) -> bool:
+	var p := g.iris
+	var dx := float(a.stand) - p.x
+	if absf(dx) > (14.0 if spot == "s%d" % int(a.stand) else 8.0):
+		spot = ""
+		if not _heat_hold(g, 1 if dx > 0.0 else -1):
+			_go(g, 1 if dx > 0.0 else -1, out)
+		return true
+	spot = "s%d" % int(a.stand)
+	if p.state == "free" and p.facing != int(a.face):
+		out["right" if int(a.face) > 0 else "left"] = true
+		return true
+	return false
+
+
+## Whether she should hold where she is for a grate ahead (going `dir`) to go dark: walking on now would bring her
+## onto a flaring grate, by her slowest stride or her fastest.
+func _heat_hold(g: Sim, dir: int) -> bool:
+	if g.hearth == null or g.hearth.heats.is_empty():
+		return false
+	var p := g.iris
+	for h: HearthMachines.Heat in g.hearth.heats:
+		if not h.on:
+			continue
+		var near: float = (h.x - p.x) if dir > 0 else (p.x - (h.x + h.w))
+		var far: float = (h.x + h.w - p.x) if dir > 0 else (p.x - h.x)
+		if far < -4.0 or near > 200.0:
+			continue
+		if near < 0.0 and far >= 0.0:
+			continue   # already on it: keep going
+		var t0 := maxi(0, int(near / 2.9) - 6)
+		var t1 := int(far / 2.2) + 8
+		if g.hearth.flares_between(h.x, h.x + h.w, t0, t1):
+			return true
 	return false
 
 
