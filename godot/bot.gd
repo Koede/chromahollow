@@ -20,6 +20,7 @@ var juggled := 0         # air cuts made on a lifted husk this time off the grou
 var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
+var seen_fire := {}      # the frame the Amber Hearth's bot first saw each wick burning
 var plan_color := ""     # the color the Amber Hearth's plan wants her in just now ("" for her own)
 var vigil_mode := "timing"   # the Vigil Keeper: "timing" parries its blows and counters; "mirrors" never swings at it,
 						# turns the left pair of mirrors and lets its own beam find its crown (and parries the halo)
@@ -728,15 +729,27 @@ func _hearth_plan(g: Sim, out: Dictionary) -> bool:
 	if g.flame == null:
 		return false
 	var p := g.iris
+	for id: String in g.flame.edges:
+		if not g.flame.burnt(id):
+			seen_fire.erase(id)
+		elif not seen_fire.has(id):
+			seen_fire[id] = g.frame
 	for e: Dictionary in g.level(g.stage).get("hearth_plan", []):
 		if p.x < float(e.at) or p.x > float(e.past):
 			continue
 		for a: Dictionary in e.do:
 			if a.has("shine"):
-				if g.flame.touched(String(a.edge)) or (a.has("until") and g.flame.is_lit(String(a.until))):
+				if a.has("fire"):
+					if g.flame.burnt_beyond_cut(String(a.fire)):
+						continue
+				elif g.flame.touched(String(a.edge)) or (a.has("until") and g.flame.is_lit(String(a.until))):
 					continue
 				if _walk_to(g, a, out):
 					return true
+				if a.has("sync") and p.shine_t == 0 and _heat_hold(g, 1, 26):
+					return true   # (the walk across the grates after this shine is the delay before the next: start it when the wave allows)
+				if a.has("after") and g.frame - int(seen_fire.get(String(a.after), g.frame)) < int(a.get("delay", 0)) and p.shine_t == 0:
+					return true   # (a wick is relit a set time after another began: wait that long first)
 				plan_color = "yellow"
 				if p.state == "free" and p.facing == int(a.face) and p.stance == "yellow":
 					out["shine"] = true
@@ -779,7 +792,7 @@ func _walk_to(g: Sim, a: Dictionary, out: Dictionary) -> bool:
 
 ## Whether she should hold where she is for a grate ahead (going `dir`) to go dark: walking on now would bring her
 ## onto a flaring grate, by her slowest stride or her fastest.
-func _heat_hold(g: Sim, dir: int) -> bool:
+func _heat_hold(g: Sim, dir: int, delay := 0) -> bool:
 	if g.hearth == null or g.hearth.heats.is_empty():
 		return false
 	var p := g.iris
@@ -792,8 +805,8 @@ func _heat_hold(g: Sim, dir: int) -> bool:
 			continue
 		if near < 0.0 and far >= 0.0:
 			continue   # already on it: keep going
-		var t0 := maxi(0, int(near / 2.9) - 6)
-		var t1 := int(far / 2.2) + 8
+		var t0 := maxi(0, int(near / 2.9) - 6) + delay
+		var t1 := int(far / 2.2) + 8 + delay
 		if g.hearth.flares_between(h.x, h.x + h.w, t0, t1):
 			return true
 	return false

@@ -652,6 +652,7 @@ func _foe_tests() -> void:
 	_wiring_tests()
 	_station_tests()
 	_room_tests()
+	_market_tests()
 
 
 func _runner_tests() -> void:
@@ -787,9 +788,10 @@ func _station_tests() -> void:
 	var lit_at := {}
 	var reached := -1
 	var reached2 := -1
+	var reached3 := -1
 	var hurt_at := []
 	var runner_drops := 0
-	for i in 16000:
+	for i in 20000:
 		var hp := s.iris.hp
 		s.step(bot.decide(s))
 		if s.iris.hp < hp:
@@ -799,21 +801,23 @@ func _station_tests() -> void:
 				runner_drops += 1
 		if s.iris.state == "dead":
 			deaths += 1
-		for n: String in ["B1", "W2", "BC3", "GA", "B22", "ST23", "BC4"]:
+		for n: String in ["B1", "W2", "BC3", "GA", "B22", "ST23", "BC4", "DB31", "DS32", "ST33", "BC34"]:
 			if not lit_at.has(n) and s.flame.is_lit(n):
 				lit_at[n] = i
 		if reached < 0 and s.iris.x >= 800.0 and s.iris.on_ground:
 			reached = i
-		if s.iris.x >= 2000.0 and s.iris.on_ground:
+		if reached2 < 0 and s.iris.x >= 2000.0 and s.iris.on_ground:
 			reached2 = i
+		if s.iris.x >= 3000.0 and s.iris.on_ground:
+			reached3 = i
 			break
 	check("the bot plays the Watch Steps to the lantern at 800 (took %d frames)" % reached, reached >= 0)
 	check("... and the Kilns to the lantern at 2000 (took %d frames, %d deaths)" % [reached2, deaths], reached2 >= 0 and deaths == 0)
-	check("... every fire of both stations is lit", lit_at.has("B1") and lit_at.has("W2") and lit_at.has("BC3") and lit_at.has("GA") \
-		and lit_at.has("B22") and lit_at.has("ST23") and lit_at.has("BC4"))
+	check("... and the Ash Market to the lantern at 3000 (took %d frames, %d deaths)" % [reached3, deaths], reached3 >= 0 and deaths == 0)
+	check("... every fire of the three stations is lit", lit_at.size() == 11 and lit_at.has("BC34") and lit_at.has("DS32"))
 	check("... she cuts the fork's B and the kiln's B in time: no bowl over them is lit, no wickrunner is let down", not lit_at.has("HB") and not lit_at.has("HBL") and runner_drops == 0)
-	var wrong := hurt_at.filter(func(x: int) -> bool: return x < 500 or (x > 800 and x < 1750 and not (x >= 1450)) or x > 1750 and x < 2000 and false)
-	check("... and the only blows she takes are the tender's and the hound's (hurt at %s)" % str(hurt_at), wrong.is_empty())
+	var wrong := hurt_at.filter(func(x: int) -> bool: return not ((x >= 540 and x <= 800) or (x >= 1450 and x <= 2000) or (x >= 2450 and x <= 2800)))
+	check("... and the only blows she takes are the foes' (hurt at %s)" % str(hurt_at), wrong.is_empty())
 
 	# 1.1 the first fire: the baker lights the wick as she comes by; the gate opens 30 frames after the bowl lights
 	s = Sim.new("orange")
@@ -875,7 +879,7 @@ func _station_tests() -> void:
 		s.step({})
 	check("1.3: the flame climbs the ledges and lights the beacon", s.flame.is_lit("BC3"))
 
-	check("no wick of the first two stations comes within 24 px of a lantern", s.flame.clear_of_lanterns(s.lanterns, s.ground))
+	check("no wick of the three stations comes within 24 px of a lantern", s.flame.clear_of_lanterns(s.lanterns, s.ground))
 
 	# 2.1 the fork: lit from the ledge, the front takes 147 frames to the cut point; uncut, B's bowl lets three wickrunners down
 	s = Sim.new("orange")
@@ -1074,3 +1078,84 @@ func _room_tests() -> void:
 				n += 1
 		most = maxi(most, n)
 	check("2.1: with B uncut three wickrunners are on the floor wick at once (%d)" % most, most == 3)
+
+
+## The Ash Market's doubles: a double brazier lights only when its two fronts come within 30 frames of each other.
+func _market_tests() -> void:
+	Sim._levels.erase("orange")
+	# 3.1: the second start must be lit 70 to 130 frames after the first (200 against 100 frames of wick, 30 either way)
+	var lit_at := {}
+	for d in [0, 40, 70, 100, 130, 160, 220]:
+		var s := Sim.new("orange")
+		s.iris.x = 2100.0
+		s.flame.light_node("S31a")
+		for i in d:
+			s.step({})
+		s.flame.light_node("S31b")
+		for i in 400:
+			s.step({})
+		lit_at[d] = s.flame.is_lit("DB31")
+	check("3.1: the double bowl lights if the second start is lit 70 to 130 frames after the first, not otherwise %s" % str(lit_at),
+		not lit_at[0] and not lit_at[40] and lit_at[70] and lit_at[100] and lit_at[130] and not lit_at[160] and not lit_at[220])
+	# 3.1 by her own hands: the second shine cannot come sooner than the cool-down allows, which is inside the window
+	var s2 := Sim.new("orange")
+	s2.step({"color": "yellow"})
+	s2.iris.x = 2004.0
+	s2.iris.y = s2.ground
+	s2.iris.facing = 1
+	for i in 30:
+		s2.step({})
+	for i in 25:
+		s2.step({"shine": true})
+	check("3.1: a shine held on S1 lights W1 and not W2", s2.flame.burnt("w31a") and not s2.flame.burnt("w31b"))
+	# 3.2: lit whole, W4's front is far too early for W3's; cut and relit within the window, they meet
+	var res := {}
+	for mode in ["whole", "early", "right", "late"]:
+		var s := Sim.new("orange")
+		s.iris.x = 2300.0
+		if mode != "whole":
+			s.flame.cut("w32b", 139)
+		s.flame.light_node("S32")
+		var wait: int = {"early": 40, "right": 120, "late": 220}.get(mode, 0)
+		for i in wait:
+			s.step({})
+		if mode != "whole":
+			s.flame.light_near(s.flame.edges.w32b.pos_at(int((s.flame.edges.w32b.gaps[0] as Array)[1])), 2.0)
+		for i in 500:
+			s.step({})
+		res[mode] = s.flame.is_lit("DS32")
+	check("3.2: the double stone lights only if W4 was cut to a stub and relit 90 to 150 frames after the start %s" % str(res),
+		not res.whole and not res.early and res.right and not res.late)
+	# 3.3: the second start lights the floor wick's stone (the gate behind it stops the beam)
+	var s3 := Sim.new("orange")
+	s3.iris.x = 2640.0
+	s3.flame.light_node("S33")
+	for i in 120:
+		s3.step({})
+	check("3.3: the second start lights the stone, which opens the gate for good", s3.flame.is_lit("ST33") and s3.hearth.passable("g33"))
+	# 3.4: the second wick (110 frames) must be lit 60 to 120 frames after the first (200 frames)
+	var r4 := {}
+	for d in [20, 60, 90, 120, 150, 200]:
+		var s4 := Sim.new("orange")
+		s4.iris.x = 2900.0
+		s4.flame.light_node("S34a")
+		for i in d:
+			s4.step({})
+		s4.flame.light_node("S34b")
+		for i in 400:
+			s4.step({})
+		r4[d] = s4.flame.is_lit("BC34")
+	check("3.4: the beacon lights if the ground start is lit 60 to 120 frames after the ledge start %s" % str(r4),
+		not r4[20] and r4[60] and r4[90] and r4[120] and not r4[150] and not r4[200])
+	# 3.4: her own two shines, the second as soon as the cool-down lets her, are inside that window
+	var s5 := Sim.new("orange")
+	s5.step({"color": "yellow"})
+	s5.iris.x = 2815.0
+	s5.iris.y = 130.0
+	s5.iris.facing = 1
+	for i in 30:
+		s5.step({})
+	for i in 25:
+		s5.step({"shine": true})
+	check("3.4: a shine from the ledge lights W5 and not W6", s5.flame.burnt("w5") and not s5.flame.burnt("w6"))
+	check("3.4: the beam from the ledge (y 106) does not find the start on the ground (y 126)", not s5.flame.burnt("w6"))
