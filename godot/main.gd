@@ -1522,6 +1522,13 @@ func _react() -> void:
 				_play("land", 1.2, -8.0)
 			"room_reset":
 				_play("creak", 0.8, -8.0)
+			"stir":
+				_play("tick", 0.7, -6.0)
+			"mix":
+				_play("swell", 0.9, -2.0)
+				_play("glance", 1.2, -8.0)
+			"vessel_full":
+				_play("swell", 1.3, -4.0)
 			"ice_melt":
 				_play("land", 1.4, -8.0)
 			"boat_stall":
@@ -2445,6 +2452,14 @@ func _paint_veins(c: CanvasItem) -> void:
 	for t: Dictionary in vs.throats:
 		var o := _screen(float(t.x), float(t.y))
 		c.draw_rect(Rect2(o.x - 1, o.y - 8, 2, 8), Color(BLUE, 0.9 if t.plugged else 0.4))
+	for b: Dictionary in vs.basins:
+		_paint_basin(c, b)
+	for v: Dictionary in vs.vessels:
+		var o := _screen(float(v.x), float(v.y))
+		var share := float(v.fill) / float(v.need)
+		c.draw_rect(Rect2(o.x - 6, o.y - 8, 12, 12), Color(0.1, 0.05, 0.16))
+		c.draw_rect(Rect2(o.x - 5, o.y + 3 - 10.0 * share, 10, 10.0 * share), Color(0.62, 0.3, 0.9))
+		c.draw_rect(Rect2(o.x - 6, o.y - 8, 12, 12), Color(0.62, 0.3, 0.9), false, 1.0)
 	for g: Dictionary in vs.gates:
 		if int(g.solid) >= 0 and not g.open:
 			var r: Rect2 = game.blocks[int(g.solid)].rect
@@ -2456,6 +2471,26 @@ func _paint_veins(c: CanvasItem) -> void:
 		var a := 1.0 if left > int(Sim.ICE.crack) else 0.5 + 0.5 * float(left) / float(Sim.ICE.crack)
 		c.draw_rect(Rect2(o.x, o.y, w, 4), Color(0.75, 0.9, 1.0, 0.85 * a))
 		c.draw_rect(Rect2(o.x, o.y, w, 1), Color(1, 1, 1, a))
+
+
+## A basin as a bowl: red and blue meet in it, the stir is a swirl of the two, and when it sets it is dusk-glass.
+## (Placeholder.) The ledges it leaves are drawn here too, since they are not a stage ledge until it sets.
+func _paint_basin(c: CanvasItem, b: Dictionary) -> void:
+	var o := _screen(float(b.x), float(b.y))
+	var violet := Color(0.55, 0.3, 0.85)
+	c.draw_rect(Rect2(o.x - 8, o.y - 4, 16, 10), Color(0.1, 0.05, 0.16))
+	if b.hard:
+		c.draw_rect(Rect2(o.x - 7, o.y - 3, 14, 8), Color(violet, 0.9))
+		for r: Rect2 in b.rects:
+			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), Vector2(r.size.x, 3.0)), Color(violet, 0.85))
+			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), Vector2(r.size.x, 1.0)), Color(0.85, 0.7, 1.0))
+	else:
+		var share := float(b.count) / float(b.stir)
+		c.draw_rect(Rect2(o.x - 7, o.y - 3, 7, 8), Color(RED, 0.25 + 0.5 * share))
+		c.draw_rect(Rect2(o.x, o.y - 3, 7, 8), Color(BLUE, 0.25 + 0.5 * share))
+		if share > 0.0:
+			c.draw_rect(Rect2(o.x - 7.0 * share, o.y - 3, 14.0 * share, 8), Color(violet, share))
+	c.draw_rect(Rect2(o.x - 8, o.y - 4, 16, 10), violet, false, 1.0)
 
 
 ## The light that lies on her: red in the Red Kingdom, blue in the blue world.

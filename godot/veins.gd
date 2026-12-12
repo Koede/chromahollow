@@ -13,19 +13,36 @@ extends RefCounted
 ##                                           branch whose throat is not plugged, else `default`
 ##   channels  {id, vein, x0, x1, y, depth}  a stretch of blue vein with a surface the ice lies on
 ##   throats   {id, channel, x, y, drain}    a one-slab gap: a slab there plugs the flow (a dam)
-##   gates     {id, vein, solid?}            a door that opens when a flow reaches the end of `vein`,
-##                                           and stays open; `solid` is the index in `solids` it removes
+##   gates     {id, vein?, basin?, solid?}   a door that opens when a flow reaches the end of `vein`, or
+##                                           when `basin` hardens, and stays open; `solid` is the index in
+##                                           `solids` it removes
+##   basins    {id, x, y, red_vein, blue_vein, stir?, platform?, vessel?, second_slab?}
+##                                           where a red and a blue vein end (each with end.kind "basin").
+##                                           Both flows present for `stir` frames (30; a cistern 300) in a
+##                                           row harden it for good: `platform` [[x, y, w], ...] are the
+##                                           dusk-glass ledges it leaves; `vessel` is a vessel it fills as
+##                                           it sets (a gate names its `basin`). `second_slab` says the
+##                                           room makes a second slab possible (the design lint wants it
+##                                           for a stir the one slab cannot cover)
+##   vessels   {id, color, need?, x?, y?}    a bowl a vein ending in it (end.kind "vessel") fills while a
+##                                           flow stands there, and a basin that feeds it fills it at once.
+##                                           A full vessel stays full, and a room resetting does not empty it
 ##
 ## A vein that is not named as some valve's or fork's branch is a source: it starts running at once.
 ## A room she leaves unsolved resets (its sluices shut, its valves back, its gates closed, its flows
 ## empty); a solved room stays as she left it.
 ##
-## Basins and vessels (slice 2) read `present()` and `flows_at()`; they are not here yet.
+## A room's `solved_when` is a list (joined by commas) of: "always", "never", "gate:<id>", "basin:<id>",
+## "vessel:<id>", "sluice:<id>", "valve:<id>=a|b". The same words are the `until` of a bot plan step.
 
 const FLOW_SPEED := 2.0          # px a frame, slower than her 2.3 run
 const VALVE_WAIT := 20           # frames before a valve can be flipped again
 const SLUICE_REACH_BEHIND := 12.0  # a slash lands this far behind her as well, as it does on a sealed way
 const SLUICE_REACH_UP := 56.0    # how far above or below her the seam may be and still be cut
+const STIR := 30                 # frames a red and a blue flow stand together before a basin hardens
+const CISTERN_STIR := 300        # ... in the Dispensary's cistern
+const VESSEL_NEED := 60          # frames of a flow standing at a vessel to fill it
+const SLACK_MIN := 60            # the design lint: frames of a slab to spare after the flow's travel and the stir
 const MAX_ROUTE := 16            # veins in one route: a guard against a level that loops
 
 var sim = null                   # the Sim that owns this (untyped: sim.gd preloads this file)
@@ -36,6 +53,8 @@ var forks: Array = []
 var channels: Array = []
 var throats: Array = []
 var gates: Array = []
+var basins: Array = []           # {id, x, y, red, blue, vessel, stir, platform, second_slab, count, hard, rects}
+var vessels: Array = []          # {id, color, need, x, y, fill, full}
 var flows := {}                  # source vein id -> {front: px along its route, route: [vein ids], len: px, blocked: bool}
 var present_at := {}             # "<vein id>" -> true while a flow stands at that vein's end
 var _branch_of := {}             # vein id -> true when a valve or fork feeds it
@@ -89,7 +108,16 @@ func load_level(lv: Dictionary) -> void:
 			"drain": String(d.get("drain", "")), "vein": String(ch.vein), "plugged": false,
 			"d": _along(String(ch.vein), float(d.x), float(d.y))})
 	for d: Dictionary in lv.get("gates", []):
-		gates.append({"id": String(d.id), "vein": String(d.vein), "solid": int(d.get("solid", -1)), "open": false})
+		gates.append({"id": String(d.id), "vein": String(d.get("vein", "")), "basin": String(d.get("basin", "")),
+			"solid": int(d.get("solid", -1)), "open": false})
+	for d: Dictionary in lv.get("basins", []):
+		basins.append({"id": String(d.id), "x": float(d.x), "y": float(d.y), "red": String(d.red_vein),
+			"blue": String(d.blue_vein), "vessel": String(d.get("vessel", "")), "stir": int(d.get("stir", STIR)),
+			"platform": d.get("platform", []), "second_slab": bool(d.get("second_slab", false)), "count": 0,
+			"hard": false, "rects": []})
+	for d: Dictionary in lv.get("vessels", []):
+		vessels.append({"id": String(d.id), "color": String(d.color), "need": int(d.get("need", VESSEL_NEED)),
+			"x": float(d.get("x", 0.0)), "y": float(d.get("y", 0.0)), "fill": 0, "full": false})
 	for id: String in veins:
 		if not _branch_of.has(id):
 			flows[id] = {"front": 0.0, "route": [], "len": 0.0, "blocked": false}
@@ -130,6 +158,14 @@ func _gate_of(vein_id: String) -> Dictionary:
 	return {}
 
 
+## The gate a basin feeds, or {}.
+func _gate_of_basin(basin_id: String) -> Dictionary:
+	for g: Dictionary in gates:
+		if g.basin == basin_id:
+			return g
+	return {}
+
+
 func throat_by_id(id: String) -> Dictionary:
 	for t: Dictionary in throats:
 		if t.id == id:
@@ -156,6 +192,27 @@ func gate_by_id(id: String) -> Dictionary:
 		if g.id == id:
 			return g
 	return {}
+
+
+func basin_by_id(id: String) -> Dictionary:
+	for b: Dictionary in basins:
+		if b.id == id:
+			return b
+	return {}
+
+
+func vessel_by_id(id: String) -> Dictionary:
+	for v: Dictionary in vessels:
+		if v.id == id:
+			return v
+	return {}
+
+
+## Where a gate stands, for the room it belongs to: the end of its vein, or its basin.
+func _gate_x(g: Dictionary) -> float:
+	if String(g.vein) != "":
+		return (veins[g.vein].pts[-1] as Vector2).x
+	return float(basin_by_id(String(g.basin)).get("x", 0.0))
 
 
 ## The point `d` px along a vein: for drawing the flow's front.
@@ -272,9 +329,67 @@ func step() -> void:
 				"pos": veins[id].pts[-1]})
 	present_at = now
 	for g: Dictionary in gates:
-		if not g.open and present_at.has(g.vein):
+		if not g.open and String(g.vein) != "" and present_at.has(g.vein):
 			_open_gate(g)
+	_vessels()
+	_basins()
 	_rooms_solved()
+
+
+## A vessel fills while a flow stands at the end of a vein that runs into it, and stays full.
+func _vessels() -> void:
+	for v: Dictionary in vessels:
+		if v.full:
+			continue
+		var fed := false
+		for id: String in present_at:
+			var e: Dictionary = veins[id].end
+			if e.kind == "vessel" and e.id == v.id:
+				fed = true
+		if fed:
+			v.fill = int(v.fill) + 1
+			if int(v.fill) >= int(v.need):
+				_fill(v)
+
+
+func _fill(v: Dictionary) -> void:
+	v.fill = int(v.need)
+	v.full = true
+	sim.events.append({"type": "vessel_full", "id": v.id, "color": v.color, "pos": Vector2(v.x, v.y)})
+
+
+## A basin stirs while the red and the blue both stand at its mouth, and hardens when it has stirred long
+## enough. If either goes it begins again.
+func _basins() -> void:
+	for b: Dictionary in basins:
+		if b.hard:
+			continue
+		if present_at.has(b.red) and present_at.has(b.blue):
+			if int(b.count) == 0:
+				sim.events.append({"type": "stir", "id": b.id, "pos": Vector2(b.x, b.y)})
+			b.count = int(b.count) + 1
+			if int(b.count) >= int(b.stir):
+				_harden(b)
+		else:
+			b.count = 0
+
+
+## The mix sets: dusk-glass ledges stand (for as long as the room is left as it is), and what the basin
+## feeds is fed.
+func _harden(b: Dictionary) -> void:
+	b.hard = true
+	for r: Array in b.platform:
+		var rect := Rect2(float(r[0]), float(r[1]), float(r[2]), 4.0)
+		b.rects.append(rect)
+		sim.base_platforms.append(rect)
+	sim._set_platforms()
+	sim.events.append({"type": "mix", "id": b.id, "pos": Vector2(b.x, b.y)})
+	var g := _gate_of_basin(String(b.id))
+	if not g.is_empty() and not g.open:
+		_open_gate(g)
+	var v := vessel_by_id(String(b.vessel))
+	if not v.is_empty() and not v.full:
+		_fill(v)
 
 
 func _open_gate(g: Dictionary) -> void:
@@ -282,7 +397,9 @@ func _open_gate(g: Dictionary) -> void:
 	if int(g.solid) >= 0:
 		sim.blocks[int(g.solid)].open = true
 		sim._stand_blocks()
-	var at: Vector2 = veins[g.vein].pts[-1]
+	var at := Vector2(_gate_x(g), sim.ground - 20.0)
+	if String(g.vein) != "":
+		at = veins[g.vein].pts[-1]
 	sim.events.append({"type": "gate_open", "id": g.id, "pos": at})
 
 
@@ -412,11 +529,20 @@ func reset_room(id: String) -> void:
 			v.wait = 0
 			v.swing = -1
 	for g: Dictionary in gates:
-		if _in_room(room, veins[g.vein].pts[-1].x):
+		if _in_room(room, _gate_x(g)):
 			if g.open and int(g.solid) >= 0:
 				sim.blocks[int(g.solid)].open = false
 				sim._stand_blocks()
 			g.open = false
+	for b: Dictionary in basins:
+		if _in_room(room, float(b.x)):
+			b.count = 0
+			if b.hard:
+				b.hard = false
+				for rect: Rect2 in b.rects:
+					sim.base_platforms.erase(rect)
+				b.rects = []
+				sim._set_platforms()
 	for src: String in flows:
 		if _in_room(room, (veins[src].pts[0] as Vector2).x):
 			flows[src] = {"front": 0.0, "route": [], "len": 0.0, "blocked": false}
@@ -433,14 +559,106 @@ func respawn() -> void:
 			reset_room(r.id)
 
 
-## A room's `solved_when`: "always", "never", or "gate:<id>" (solved once that gate has opened). Slice 2 adds
-## the basins' and vessels'. A solved room stays solved.
+## Whether a condition holds: one word of a room's `solved_when`, or of a bot plan's `until`.
+func cond(word: String) -> bool:
+	word = word.strip_edges()
+	match word:
+		"always":
+			return true
+		"never", "":
+			return false
+	var at := word.find(":")
+	if at < 0:
+		return false
+	var kind := word.substr(0, at)
+	var id := word.substr(at + 1)
+	match kind:
+		"gate":
+			return bool(gate_by_id(id).get("open", false))
+		"basin":
+			return bool(basin_by_id(id).get("hard", false))
+		"vessel":
+			return bool(vessel_by_id(id).get("full", false))
+		"sluice":
+			return bool(sluice_by_id(id).get("open", false))
+		"valve":
+			var parts := id.split("=")
+			return parts.size() == 2 and String(valve_by_id(parts[0]).get("branch", "")) == parts[1]
+	return false
+
+
+## Whether every condition in a comma-joined list holds.
+func all_cond(words: String) -> bool:
+	for w: String in words.split(","):
+		if not cond(w):
+			return false
+	return true
+
+
+## A room's `solved_when` (see cond). A solved room stays solved.
 func _rooms_solved() -> void:
 	for r: Dictionary in sim.rooms:
 		if r.solved:
 			continue
-		var w := String(r.solved_when)
-		var done := w == "always" or (w.begins_with("gate:") and bool(gate_by_id(w.substr(5)).get("open", false)))
-		if done:
+		if all_cond(String(r.solved_when)):
 			r.solved = true
 			sim.events.append({"type": "room_solved", "id": r.id})
+
+
+# ---------------------------------------------------------------- the design lint
+
+## Frames of one slab to spare in a basin's room: what its life leaves after the blue flow has run from the
+## fork the slab turns it at to the basin's mouth, and the stir. A basin with no fork before it takes no
+## slab, so it has none to spare (INF). The design wants SLACK_MIN of them, or `second_slab`.
+func slab_slack(basin_id: String) -> float:
+	var b := basin_by_id(basin_id)
+	for f: Dictionary in forks:
+		for branch: String in [f.a, f.b]:
+			var travel := _travel_to(branch, String(b.blue))
+			if travel >= 0.0:
+				return float(sim.ICE.life) - travel / FLOW_SPEED - float(b.stir)
+	return INF
+
+
+## px of vein from the start of `from` to the end of `to`, following the junctions, or -1.
+func _travel_to(from: String, to: String) -> float:
+	var total := 0.0
+	var id := from
+	for i in MAX_ROUTE:
+		total += float(veins[id].len)
+		if id == to:
+			return total
+		if String(veins[id].junction) == "":
+			return -1.0
+		id = _branch_toward(veins[id], to)
+		if id == "":
+			return -1.0
+	return -1.0
+
+
+## The branch of a vein's junction from which `to` can be reached, or "".
+func _branch_toward(v: Dictionary, to: String) -> String:
+	var j := String(v.junction)
+	var pair: Array = []
+	if j.begins_with("valve:"):
+		var valve := valve_by_id(j.substr(6))
+		pair = [valve.a, valve.b]
+	else:
+		for f: Dictionary in forks:
+			if f.id == j.substr(5):
+				pair = [f.a, f.b]
+	for id: String in pair:
+		if _travel_to(id, to) >= 0.0:
+			return id
+	return ""
+
+
+## Every basin whose slab leaves less than SLACK_MIN and has no second slab: a list of messages, empty when
+## the level is fair.
+func lint() -> Array:
+	var out: Array = []
+	for b: Dictionary in basins:
+		var slack := slab_slack(String(b.id))
+		if slack < float(SLACK_MIN) and not bool(b.second_slab):
+			out.append("basin %s: one slab leaves %d frames (wants %d) and the room has no second slab" % [b.id, int(slack), SLACK_MIN])
+	return out
