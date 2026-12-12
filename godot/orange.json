@@ -90,6 +90,12 @@
    "plateau"
   ],
   [
+   2588,
+   20,
+   12,
+   "gate"
+  ],
+  [
    2788,
    20,
    12,
@@ -100,6 +106,12 @@
    130,
    40,
    "plateau"
+  ],
+  [
+   2942,
+   120,
+   8,
+   "wall"
   ]
  ],
  "platforms": [],
@@ -215,7 +227,7 @@
     "id": "B22",
     "x": 1420,
     "y": 126,
-    "kind": "bowl"
+    "kind": "stone"
    },
    {
     "id": "A23",
@@ -275,7 +287,7 @@
     "id": "DB31",
     "x": 2280,
     "y": 100,
-    "kind": "double_bowl"
+    "kind": "double_stone"
    },
    {
     "id": "S32",
@@ -609,9 +621,15 @@
   },
   {
    "type": "gate",
+   "id": "g32",
+   "fed": "DS32",
+   "solid": 14
+  },
+  {
+   "type": "gate",
    "id": "g33",
    "fed": "ST33",
-   "solid": 14
+   "solid": 15
   },
   {
    "type": "heat",
@@ -1022,7 +1040,8 @@
     },
     {
      "wait": "DS32",
-     "stand": 2560
+     "stand": 2560,
+     "gate": "g32"
     }
    ]
   },
@@ -1058,7 +1077,7 @@
     },
     {
      "shine": "S34b",
-     "stand": 2950,
+     "stand": 2962,
      "face": 1,
      "edge": "w6",
      "after": "w5",
@@ -1066,7 +1085,7 @@
     },
     {
      "wait": "BC34",
-     "stand": 2960
+     "stand": 2966
     }
    ]
   }

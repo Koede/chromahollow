@@ -751,7 +751,7 @@ func _hearth_plan(g: Sim, out: Dictionary) -> bool:
 				if a.has("after") and g.frame - int(seen_fire.get(String(a.after), g.frame)) < int(a.get("delay", 0)) and p.shine_t == 0:
 					return true   # (a wick is relit a set time after another began: wait that long first)
 				plan_color = "yellow"
-				if p.state == "free" and p.facing == int(a.face) and p.stance == "yellow":
+				if p.state == "free" and p.on_ground and p.facing == int(a.face) and p.stance == "yellow":
 					out["shine"] = true
 				return true
 			if a.has("cut"):

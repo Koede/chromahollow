@@ -114,7 +114,7 @@ room("2.1", 800, 1150, n0, e0)
 # 2.2 The grates. Three heat grates of 48 px, 60 frames apart, between the entry and a gate; a 230 px wick along the
 # top is shone from the entry, and she crosses by the wave in the 153 frames its front takes (the gate holds 360).
 n0, e0 = len(nodes), len(edges)
-nodes += [end("S22", 1190, G - BEAM), node("B22", 1420, G - BEAM, "bowl")]
+nodes += [end("S22", 1190, G - BEAM), node("B22", 1420, G - BEAM, "stone")]
 edges += [{"id": "e22", "a": "S22", "b": "B22"}]
 g22 = solid(1432, G - GATE_H, 12, "gate")
 machines += [{"type": "gate", "id": "g22", "fed": "B22", "solid": g22}]
@@ -185,7 +185,7 @@ GB = G - BEAM
 # of the shine (60 frames) is what sets the time between.
 n0, e0 = len(nodes), len(edges)
 solid(2105, ST, 60, "plateau")
-nodes += [end("S31a", 2020, GB), end("S31b", 2140, SB), node("DB31", 2280, 100, "double_bowl")]
+nodes += [end("S31a", 2020, GB), end("S31b", 2140, SB), node("DB31", 2280, 100, "double_stone")]
 edges += [{"id": "w31a", "a": "S31a", "b": "DB31", "via": fit((2020, GB), (2280, 100), 300)},
           {"id": "w31b", "a": "S31b", "b": "DB31", "via": fit((2140, SB), (2280, 100), 150)}]
 g31 = solid(2292, G - GATE_H, 12, "gate")
@@ -206,12 +206,14 @@ nodes += [end("S32", 2425, SB), node("J32", JX, JY, "junction"), node("DS32", 25
 edges += [{"id": "tr32", "a": "S32", "b": "J32"},
           {"id": "w32a", "a": "J32", "b": "DS32", "via": fit((JX, JY), (2580, 100), 300)},
           {"id": "w32b", "a": "J32", "b": "DS32", "via": [[2500, GB]]}]
+g32 = solid(2588, G - GATE_H, 12, "gate")
+machines += [{"type": "gate", "id": "g32", "fed": "DS32", "solid": g32}]
 foes += [{"kind": "tender", "x": 2520, "facing": -1}]
 plan += [{"id": "3.2", "at": 2300, "past": 2600, "do": [
     {"cut": "w32b", "stand": 2424, "face": 1},
     {"shine": "S32", "stand": 2390, "face": 1, "edge": "tr32"},
     {"shine": "stub", "stand": 2424, "face": 1, "fire": "w32b", "after": "tr32", "delay": 120},
-    {"wait": "DS32", "stand": 2560}]}]
+    {"wait": "DS32", "stand": 2560, "gate": "g32"}]}]
 room("3.2", 2300, 2600, n0, e0)
 
 # 3.3 The crowd. A floor wick under a soot patch in the middle of the room runs to a hearthstone that holds the exit
@@ -236,12 +238,14 @@ solid(2805, ST, 40, "plateau")
 nodes += [end("S34a", 2860, SB), end("S34b", 2975, GB), node("BC34", 2990, 60, "double_stone")]
 edges += [{"id": "w5", "a": "S34a", "b": "BC34", "via": fit((2860, SB), (2990, 60), 300)},
           {"id": "w6", "a": "S34b", "b": "BC34", "via": fit((2975, GB), (2990, 60), 165)}]
+# A low pillar past the grates stops a level beam, so the start on the ground can only be shone from beyond them.
+solid(2942, G - 30, 8, "wall")
 for i, hx in enumerate([2850, 2882, 2914]):
     machines += [{"type": "heat", "x": hx, "w": 24, "phase": 60 * i}]
 plan += [{"id": "3.4", "at": 2800, "past": 3000, "do": [
     {"shine": "S34a", "stand": 2815, "face": 1, "edge": "w5", "sync": True},
-    {"shine": "S34b", "stand": 2950, "face": 1, "edge": "w6", "after": "w5", "delay": 70},
-    {"wait": "BC34", "stand": 2960}]}]
+    {"shine": "S34b", "stand": 2962, "face": 1, "edge": "w6", "after": "w5", "delay": 70},
+    {"wait": "BC34", "stand": 2966}]}]
 room("3.4", 2800, 3000, n0, e0)
 
 lv = {

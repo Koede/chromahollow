@@ -1044,26 +1044,18 @@ func _room_tests() -> void:
 		s.step({})
 	check("1.1: back at the lantern, the gate is still open (a hearthstone holds it) and the bridge is still down", s.hearth.passable("g1") and s.hearth.passable("br2"))
 
-	# 2.2: a room whose bowl has burnt out is as it began once she walks back out of it
+	# 3.2: a double that missed its window leaves both wicks ash; walking back out of the room (the gate behind it is a
+	# hearthstone, so she can) puts it as it began, and she can try again
 	s = Sim.new("orange")
-	s.step({"color": "yellow"})
-	s.iris.x = 1170.0
+	s.iris.x = 2350.0
 	s.iris.y = s.ground
-	s.iris.facing = 1
-	for i in 30:
+	s.flame.light_node("S32")
+	for i in 400:
 		s.step({})
-	for i in 25:
-		s.step({"shine": true})
-	for i in 600:
-		s.step({})
-	check("2.2: left standing at the entry, the bowl burns out and the wick is ash: she cannot light it again", s.flame.touched("e22") and not s.flame.is_lit("B22") and not s.hearth.passable("g22"))
-	s.iris.x = 1100.0
+	check("3.2: lit whole, the double stone misses (W4 comes far too early): both wicks are ash", s.flame.touched("w32a") and not s.flame.is_lit("DS32"))
+	s.iris.x = 2200.0
 	s.step({})
-	check("2.2: walking back out of the room puts it as it began: the wick whole, the bowl unlit", not s.flame.touched("e22") and not s.flame.is_lit("B22"))
-	s.iris.x = 1170.0
-	for i in 25:
-		s.step({"shine": true})
-	check("... and she can light it again", s.flame.touched("e22"))
+	check("3.2: walking back out of the room puts it as it began: whole and unlit", not s.flame.touched("w32a") and not s.flame.touched("tr32") and not s.flame.is_lit("DS32"))
 
 	# 2.1: the three wickrunners really ride the floor wick (they leave no ash)
 	s = Sim.new("orange")
@@ -1097,26 +1089,38 @@ func _market_tests() -> void:
 		lit_at[d] = s.flame.is_lit("DB31")
 	check("3.1: the double bowl lights if the second start is lit 70 to 130 frames after the first, not otherwise %s" % str(lit_at),
 		not lit_at[0] and not lit_at[40] and lit_at[70] and lit_at[100] and lit_at[130] and not lit_at[160] and not lit_at[220])
-	# 3.1 by her own hands: the second shine cannot come sooner than the cool-down allows, which is inside the window
-	var s2 := Sim.new("orange")
-	s2.step({"color": "yellow"})
-	s2.iris.x = 2004.0
-	s2.iris.y = s2.ground
-	s2.iris.facing = 1
-	for i in 30:
-		s2.step({})
-	for i in 25:
-		s2.step({"shine": true})
-	check("3.1: a shine held on S1 lights W1 and not W2", s2.flame.burnt("w31a") and not s2.flame.burnt("w31b"))
+	# 3.1 by her own hands: a shine on S31a from the ground, then (the cool-down is 60 frames) a shine on S31b from the stall
+	var own := {}
+	for gap in [0, 40, 100]:
+		var s2 := Sim.new("orange")
+		s2.step({"color": "yellow"})
+		s2.iris.x = 2004.0
+		s2.iris.y = s2.ground
+		s2.iris.facing = 1
+		for i in 30:
+			s2.step({})
+		for i in 30:
+			s2.step({"shine": true})
+		if gap == 0:
+			check("3.1: a shine held on S31a lights W31a and not W31b", s2.flame.burnt("w31a") and not s2.flame.burnt("w31b"))
+		s2.iris.x = 2115.0
+		s2.iris.y = 130.0
+		for i in gap + 30:
+			s2.step({})
+		for i in 260:
+			s2.step({"shine": true})
+		own[gap] = s2.flame.is_lit("DB31")
+	check("3.1: by her own hands the double bowl lights when the second shine follows the first after a short pause, not at once or after a long one %s" % str(own),
+		not own[0] and own[40] and not own[100])
 	# 3.2: lit whole, W4's front is far too early for W3's; cut and relit within the window, they meet
 	var res := {}
-	for mode in ["whole", "early", "right", "late"]:
+	for mode in ["whole", "early", "edge_lo_out", "edge_lo", "right", "edge_hi", "edge_hi_out", "late"]:
 		var s := Sim.new("orange")
 		s.iris.x = 2300.0
 		if mode != "whole":
 			s.flame.cut("w32b", 139)
 		s.flame.light_node("S32")
-		var wait: int = {"early": 40, "right": 120, "late": 220}.get(mode, 0)
+		var wait: int = {"early": 40, "edge_lo_out": 112, "edge_lo": 118, "right": 146, "edge_hi": 174, "edge_hi_out": 180, "late": 220}.get(mode, 0)
 		for i in wait:
 			s.step({})
 		if mode != "whole":
@@ -1124,8 +1128,8 @@ func _market_tests() -> void:
 		for i in 500:
 			s.step({})
 		res[mode] = s.flame.is_lit("DS32")
-	check("3.2: the double stone lights only if W4 was cut to a stub and relit 90 to 150 frames after the start %s" % str(res),
-		not res.whole and not res.early and res.right and not res.late)
+	check("3.2: the double stone lights only if W4 was cut to a stub and relit 116 to 176 frames after the start %s" % str(res),
+		not res.whole and not res.early and not res.edge_lo_out and res.edge_lo and res.right and res.edge_hi and not res.edge_hi_out and not res.late)
 	# 3.3: the second start lights the floor wick's stone (the gate behind it stops the beam)
 	var s3 := Sim.new("orange")
 	s3.iris.x = 2640.0
@@ -1158,4 +1162,40 @@ func _market_tests() -> void:
 	for i in 25:
 		s5.step({"shine": true})
 	check("3.4: a shine from the ledge lights W5 and not W6", s5.flame.burnt("w5") and not s5.flame.burnt("w6"))
-	check("3.4: the beam from the ledge (y 106) does not find the start on the ground (y 126)", not s5.flame.burnt("w6"))
+	# 3.4 can only be done by crossing the grates: from the foot of the ledge a level beam is stopped by the pillar
+	var s6 := Sim.new("orange")
+	s6.step({"color": "yellow"})
+	s6.iris.x = 2849.0
+	s6.iris.y = s6.ground
+	s6.iris.facing = 1
+	for i in 30:
+		s6.step({})
+	for i in 30:
+		s6.step({"shine": true})
+	check("3.4: a level beam from the near side of the grates is stopped by the pillar and does not find the start beyond it", not s6.flame.burnt("w6"))
+	# and the bot, set down at any moment of the heat cycle, plays the beacon
+	var bad := []
+	for idle in range(0, 180, 12):
+		var s7 := Sim.new("orange")
+		s7.iris.x = 2700.0
+		s7.iris.y = s7.ground
+		s7.lanterns = [0, 800, 1750, 2000, 2600, 2700, 3000]
+		for f: Sim.Foe in s7.foes:
+			f.enter("gone")
+		s7.flame.light_node("S33")
+		for i in idle:
+			s7.step({})
+		var bot7 := Bot.new()
+		var hurt7 := 0
+		var done7 := false
+		for i in 2500:
+			var hp7 := s7.iris.hp
+			s7.step(bot7.decide(s7))
+			if s7.iris.hp < hp7:
+				hurt7 += 1
+			if s7.iris.x >= 3000.0 and s7.iris.on_ground:
+				done7 = true
+				break
+		if not done7 or hurt7 > 0:
+			bad.append("%d(%s,%d)" % [idle, str(done7), hurt7])
+	check("3.4: the bot, set down at any of 15 moments of the heat cycle, plays the beacon unhurt %s" % str(bad), bad.is_empty())
