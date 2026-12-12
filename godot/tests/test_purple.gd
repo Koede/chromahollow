@@ -36,7 +36,7 @@ func _init() -> void:
 	check("the rooms tile the stage with no gap or overlap, from 0 to its far end", spans_ok and float(g.rooms[-1].x1) == float(lv.width))
 	check("room_at finds the room she stands in, and nothing outside",
 		g.room_at(10.0).id == "dock" and g.room_at(2100.0).id == "rotunda" and g.room_at(-5.0).is_empty() and g.room_at(float(lv.width) + 5.0).is_empty())
-	check("the way out is inside the last room", g.room_at(g.exit_x).id == g.rooms[-1].id)
+	check("the way out (before the Matron falls) is inside the Long Ward", g.room_at(g.exit_x).id == "long_ward")
 
 	# the flags travel in the carry dictionary, as the axe does
 	var c := Sim.new("purple", {"has_purple": true})

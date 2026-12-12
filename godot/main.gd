@@ -109,6 +109,7 @@ const LIFT_HOLD := 3           # frames the lying axe stays drawn into the lift,
 const FLOOR_ON_SCREEN := 166.0 * 216.0 / 180.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
 const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
+const PURPLE_DROP := Color("b46bff")  # the purple, as drops from the Matron's linen and on the last card
 const YELLOW_CARD := 700       # the Golden Sanctum's last card can be answered after this many frames of the end
 const HOME_CARD := 640         # ... and until the last card can be answered
 const RED_TRAVEL := 38         # frames a mote of the red takes from the cloth to her eye
@@ -718,14 +719,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
 func _last_card() -> bool:
-	return game.done and (stage == "home" or stage == "yellow") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
+	return game.done and (stage == "home" or stage == "yellow" or stage == "purple") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
 
 
 ## The whole game from its first step, as if by someone who has never played: this is the only
 ## place where what she has done is forgotten.
 func _begin_again() -> void:
 	used = {}
-	_begin("yellow" if stage == "yellow" else "gray")
+	_begin(stage if stage == "yellow" or stage == "purple" else "gray")
 
 
 ## R (Back on a controller) held for a second begins this stage again. One press does nothing, so
@@ -880,7 +881,7 @@ func _physics_process(_delta: float) -> void:
 		pressed.erase("parry")
 		parry_stop = false
 	kept.clear()
-	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and (end_t > 620 or not pressed.is_empty()):
+	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home
 		_begin({"gray": "red", "red": "blue"}.get(stage, "home"))
 		return
@@ -1458,11 +1459,30 @@ func _react() -> void:
 			"absorb":
 				absorb = 0
 				eye_red = false
-				if stage == "yellow":
-					absorb_from = e.pos      # the cracked crown lens: the yellow leaves it as drops of pale gold
+				if stage == "yellow" or stage == "purple":
+					absorb_from = e.pos      # the cracked crown lens (or the Matron's linen): the color leaves it as drops
 				else:
 					cloth = _cloth_points()
 				_play("spark", 0.7)
+			"purple_returns":
+				shake = maxi(shake, 6)
+				_play("swell", 0.9)
+				_burst(e.pos, 16, Color(PURPLE_DROP, 0.9), 2.0, 0.04, 36)
+			"troughs_dry":
+				_play("thud", 0.8, -4.0)
+				_play("tick", 0.7, -6.0)
+			"skylight":
+				day_t = 0
+				_play("seal", 0.6, -4.0)
+			"lamp_down":
+				_play("tick", 0.5, -8.0)
+			"ledger":
+				_play("tick", 1.2, -6.0)
+				_play("swell", 0.7, -6.0)
+			"warp":
+				fade_in = 40          # the wing she steps into comes up out of the dark
+				cam = Vector2(float(e.to) - VIEW.x * 0.5, cam.y)
+				eye_trail.clear()
 			"yellow_returns":
 				shake = maxi(shake, 6)
 				_play("swell")
@@ -1802,9 +1822,9 @@ func _follow() -> void:
 	# thrown off it like sparks: each mote starts inside the cloth, sags as it crosses and never
 	# rises, and the last of them arrive as the cloth is left gray.
 	if absorb >= 0 and absorb <= Sim.ABSORB_FRAMES - RED_TRAVEL and absorb % 2 == 0:
-		if stage == "yellow":
+		if stage == "yellow" or stage == "purple":
 			var at := absorb_from + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
-			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0, "color": GOLD,
+			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0, "color": GOLD if stage == "yellow" else PURPLE_DROP,
 				"sag": randf_range(3.0, 9.0)})
 		else:
 			var from := _cloth_point()
@@ -2518,13 +2538,15 @@ func _paint_matron_room(c: CanvasItem) -> void:
 	if game.arena.is_empty():
 		return
 	var floor_y := game.ground
+	var drained: bool = game.ending_t >= Sim.ENDING_DRAIN
 	for side in 2:
 		var x: float = float(game.arena[side])
 		var o := _screen(x - 8.0, floor_y - 10.0)
 		var col := RED if side == 0 else BLUE
 		c.draw_rect(Rect2(o.x, o.y, 16, 10), Color(0.1, 0.05, 0.16))
-		c.draw_rect(Rect2(o.x + 2, o.y + 2, 12, 6), Color(col, 0.55))
-		c.draw_rect(Rect2(o.x, o.y, 16, 10), Color(col, 0.9), false, 1.0)
+		c.draw_rect(Rect2(o.x + 2, o.y + 2, 12, 6), Color(col, 0.12 if drained else 0.55))
+		c.draw_rect(Rect2(o.x, o.y, 16, 10), Color(col, 0.35 if drained else 0.9), false, 1.0)
+	_paint_hospice_story(c)
 	for h: Dictionary in game.hazards:
 		var t := int(h.t)
 		var o := _screen(float(h.x) - Sim.LINEN_HALF, floor_y - 200.0)
@@ -2535,6 +2557,47 @@ func _paint_matron_room(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(o.x, o.y, w, 200.0), Color(0.95, 0.92, 0.85, 0.85))
 	if game.dark and not game.matron_done:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.0, 0.06, 0.45))
+
+
+## The Hospice's story pieces, as flat placeholders: the Matron's bed and the bar of pale light that falls on it when
+## the skylight opens, the orderlies (a figure and a low lamp: the Orderly room, the Cot, the Ledger, and one at the door of
+## the Long Ward who sets the lamp down), the doors between the wings, the ferry at the dock.
+func _paint_hospice_story(c: CanvasItem) -> void:
+	var fy: float = game.ground
+	if game.bed_x > 0.0:
+		var b := _screen(game.bed_x - 28.0, fy - 14.0)
+		c.draw_rect(Rect2(b.x, b.y, 56, 14), Color(0.16, 0.1, 0.24))
+		c.draw_rect(Rect2(b.x, b.y, 56, 3), Color(0.58, 0.45, 0.78))
+		if game.ending_t >= Sim.ENDING_SKY:
+			var a := clampf(float(game.ending_t - Sim.ENDING_SKY) / 90.0, 0.0, 1.0)
+			var l := _screen(game.bed_x - 18.0, fy - 200.0)
+			c.draw_rect(Rect2(l.x, l.y, 36, 186), Color(0.93, 0.88, 0.98, 0.16 * a))
+	var orderlies: Array = [1960.0, 11700.0, 12880.0]
+	if game.matron_done:
+		orderlies.append(float(game.arena[0]) + 20.0)
+	for ox: float in orderlies:
+		var lamp_off: bool = ox == float(game.arena[0]) + 20.0 and game.ending_t > 330
+		var o := _screen(ox, fy)
+		c.draw_rect(Rect2(o.x - 3, o.y - 22, 6, 22), Color(0.3, 0.2, 0.45))
+		c.draw_rect(Rect2(o.x - 2, o.y - 26, 4, 4), Color(0.62, 0.5, 0.8))
+		if not lamp_off:
+			c.draw_rect(Rect2(o.x + 4, o.y - 12, 3, 4), Color(1.0, 0.8, 0.4, 0.9))
+	if game.owns("purple"):
+		for w: Dictionary in game.warps:
+			if String(w.needs) == "" or game._warp_ok(String(w.needs)):
+				var d := _screen(float(w.at), float(w.y))
+				c.draw_rect(Rect2(d.x - 5, d.y - 40, 10, 40), Color(PURPLE_DROP, 0.25))
+				c.draw_rect(Rect2(d.x - 5, d.y - 40, 10, 40), Color(PURPLE_DROP, 0.8), false, 1.0)
+	if game.dock_x > 0.0:
+		var d := _screen(game.dock_x - 22.0, fy)
+		c.draw_rect(Rect2(d.x, d.y - 6, 44, 6), Color(0.2, 0.12, 0.3))
+		c.draw_rect(Rect2(d.x + 4, d.y - 14, 2, 8), Color(0.4, 0.3, 0.55))
+	if game.ledger_x > 0.0:
+		var o := _screen(game.ledger_x + 40.0, fy)
+		c.draw_rect(Rect2(o.x, o.y - 50, 60, 4), Color(0.4, 0.3, 0.55))
+		c.draw_rect(Rect2(o.x, o.y - 30, 60, 4), Color(0.4, 0.3, 0.55))
+		for i in 6:
+			c.draw_rect(Rect2(o.x + 4 + i * 9, o.y - 57 if i % 2 == 0 else o.y - 37, 6, 7), Color(0.78, 0.64, 0.91, 0.8))
 
 
 ## A basin as a bowl: red and blue meet in it, the stir is a swirl of the two, and when it sets it is dusk-glass.
@@ -3623,6 +3686,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_end_blue(c)
 	elif stage == "yellow":
 		_paint_afterlight(c)
+	elif stage == "purple":
+		_paint_end_purple(c)
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
@@ -4030,6 +4095,17 @@ func _paint_end_red(c: CanvasItem) -> void:
 	if end_t > 250:
 		_words(c, "THE RED KINGDOM", 58, bone, 2, clampf((end_t - 250) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
 		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0) * clampf((620 - end_t) / 50.0, 0.0, 1.0))
+
+
+## The ferry has pushed off: the dusk goes dark, her eye alone in it, and the Hospice's name in its own purple.
+func _paint_end_purple(c: CanvasItem) -> void:
+	if end_t > 60:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.0, 0.04, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
+	_paint_eye(c)
+	if end_t > 250:
+		var a := clampf((end_t - 250) / 60.0, 0.0, 1.0)
+		_words(c, "THE VIOLET HOSPICE", 58, PURPLE_DROP, 2, a)
+		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0))
 
 
 func _paint_end_blue(c: CanvasItem) -> void:
