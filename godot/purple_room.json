@@ -1,7 +1,7 @@
 {
- "note": "DEBUG ONLY. The Violet Hospice's veins in three small rooms, for trying and testing the flow. Red room: a sluice, a valve and a gate. Blue room: a fork whose drain has a throat; plugging it sends the flow to the gate. Two Basins: red and blue meet in two basins; the first sets into a bridge over a pit, the second opens the way out and fills the bowl. A real Hospice level uses the same keys.",
+ "note": "DEBUG ONLY. The Violet Hospice's veins in three small rooms, for trying and testing the flow. Red room: a sluice, a valve and a gate. Blue room: a fork whose drain has a throat; plugging it sends the flow to the gate. Two Basins: red and blue meet in two basins; the first sets into a bridge over a pit, the second opens the way out and fills the bowl. Seam room: a dusk-glass wall that only the purple rend opens. A real Hospice level uses the same keys.",
  "name": "THE VIOLET HOSPICE",
- "width": 1240,
+ "width": 1440,
  "ground": 150,
  "top": -200,
  "solids": [
@@ -34,10 +34,11 @@
  "lanterns": [
   40,
   340,
-  660
+  660,
+  1260
  ],
  "foes": [],
- "exit": 1220,
+ "exit": 1420,
  "rooms": [
   {
    "id": "red_room",
@@ -56,6 +57,12 @@
    "x0": 640,
    "x1": 1240,
    "solved_when": "basin:B"
+  },
+  {
+   "id": "seam_room",
+   "x0": 1240,
+   "x1": 1440,
+   "solved_when": "seam:z1"
   }
  ],
  "veins": [
@@ -473,6 +480,13 @@
     "tB",
     "basin:B"
    ]
+  ],
+  "seam_room": [
+   [
+    "rend",
+    "z1",
+    "seam:z1"
+   ]
   ]
  },
  "basins": [
@@ -505,6 +519,13 @@
    "color": "purple",
    "x": 1190,
    "y": 130
+  }
+ ],
+ "seams": [
+  {
+   "id": "z1",
+   "x": 1330,
+   "reward": "test"
   }
  ]
 }

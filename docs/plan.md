@@ -267,3 +267,19 @@ Slice 2 of the purple build plan: where the red and the blue meet. All in `godot
 Measured, for the real rooms: her jump and dash, as the bot plays them, cross a pit of 220 px but not one of 260. A pit that wants dusk-glass over it should be 260 or wider (the debug room's 140 is only a lesson). A flow's travel from the fork to the basin must then be at most (240 - 60 - 30) x 2 = 300 px of vein, which is why a wide pit and a far basin want a second slab or a closer fork.
 
 Guessed: a flow behind a freshly closed sluice drains at once (as with a dam), so a reopened sluice sends its red down from the seam again; a vessel needs 60 frames of flow; a basin that hardens with no gate or vessel just leaves its glass; the platforms are 4 px plates like any ledge. Not done and left to their slices: the cistern's second slab and brittle ice (slice 6 with the Dispensary), a Gurney shattering a slab (slice 4), the rotunda's three bowls (slice 5; the vessel code is ready for them).
+
+## The purple world, slice 3: the mix and the stance (2026-12-12)
+
+Slice 3 of the purple build plan: purple's rules in `sim.gd`. The chord and the stick slot were already there (PR 8), so this is what purple does once she wears it.
+
+- **The lock.** `wearable(color)`: she must own the color, and purple also wants both its parents (`route_open("purple")`). Before that the chord and the stick show the `locked` cue and leave the first key's color on.
+- **The chain.** In purple the chain has four cuts (`_last_cut()`, `PURPLE_LIGHT`). The third is the rend: the slash's timing and reach (7 / 5 / 18, 64 px), damage 2 as an ordinary third cut. The fourth is a short extra cut (reach 40, damage 2, recovery 16). In the air purple's cuts are the ordinary air cuts. A red or blue chain is still three.
+- **No shield.** The generic mixed-color rule already stops the parry key in purple (`no_parry`); a dodge still works.
+- **The bruise.** A purple hit that lands leaves a bruise for 240 frames (`Foe.bruise`). The next hit on that foe from any stance deals double and clears it; a purple hit on a bruised foe doubles and clears too. Multipliers never stack: the largest applies. A parry's freeze clears it, and so does leaving a room. Events: `bruise` (`on`: true/false).
+- **Brittle** (Q8, yes), in the Hospice only for now: a red slash shatters a frozen foe (triple damage, the freeze ends) and a slab within its reach (a dam breaks). A purple chain does neither. Outside the Hospice the blue world is unchanged. Event: `shatter` (`what`: foe/ice).
+- **Seams.** Level key `seams` (`{id, x, reward, top?}`): a 24 px wall that only the rend opens, from 64 px ahead on its own floor, never from the air; it stays open for the run. Event `seam` with its reward. Seams are drawn only once purple is taken. `cond("seam:<id>")` and the bot's `rend` step work on them.
+- **Purple blows** (a foe's blow of color `purple`): already handled by `Colors.blow_matches`; red, blue and white answer them and yellow only blocks. Tested here, built in slice 4.
+- **Debug room.** `purple_room.json` grows a fourth room (x 1240 to 1440) with a seam; the debug room grants purple (`stage == "purple_room"`). The bot now plans in solved rooms too, and a `["rend", id, until]` step walks to the seam in purple and cuts.
+- `tests/test_purple_stance.gd`: 44 checks, ending with the bot walking all four rooms to the door.
+
+Guessed: the fourth cut's numbers; that a purple hit on an already-bruised foe doubles and does not re-mark; that a bruise marks only a hit that lands (a boss that turns the blow aside is not marked); that the brittle rule waits for the Hospice (a world-wide rule is a one-line change in `_strike` and `_slash_shatters_ice` once Forest wants it in blue too). Not done: the bruise's own picture (a violet placeholder is drawn), a parry freeze clearing a bruise is in the code but has no test (needs a foe's blow to parry; slice 4's foes will).

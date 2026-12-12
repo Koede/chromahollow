@@ -1522,6 +1522,15 @@ func _react() -> void:
 				_play("land", 1.2, -8.0)
 			"room_reset":
 				_play("creak", 0.8, -8.0)
+			"seam":
+				_play("swell", 1.5, -2.0)
+				_play("glance", 0.9, -4.0)
+			"bruise":
+				if e.on:
+					_play("tick", 0.8, -4.0)
+			"shatter":
+				_play("glance", 1.6, -2.0)
+				_play("thud", 1.3, -6.0)
 			"stir":
 				_play("tick", 0.7, -6.0)
 			"mix":
@@ -2460,6 +2469,14 @@ func _paint_veins(c: CanvasItem) -> void:
 		c.draw_rect(Rect2(o.x - 6, o.y - 8, 12, 12), Color(0.1, 0.05, 0.16))
 		c.draw_rect(Rect2(o.x - 5, o.y + 3 - 10.0 * share, 10, 10.0 * share), Color(0.62, 0.3, 0.9))
 		c.draw_rect(Rect2(o.x - 6, o.y - 8, 12, 12), Color(0.62, 0.3, 0.9), false, 1.0)
+	# a seam is drawn only once purple has been taken: before that a wall is just a wall
+	if game.owns("purple"):
+		for z: Dictionary in game.seams:
+			if z.open:
+				continue
+			var r: Rect2 = game.blocks[int(z.block)].rect
+			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), Color(0.2, 0.1, 0.32))
+			c.draw_rect(Rect2(_screen(r.position.x + 11.0, r.position.y), Vector2(2, r.size.y)), Color(0.7, 0.45, 1.0))
 	for g: Dictionary in vs.gates:
 		if int(g.solid) >= 0 and not g.open:
 			var r: Rect2 = game.blocks[int(g.solid)].rect
@@ -3539,6 +3556,7 @@ func _paint_over(c: CanvasItem) -> void:
 	_paint_lash(c)
 	_paint_glints(c)
 	_paint_shapes(c)
+	_paint_bruises(c)
 	_paint_key(c)
 	_paint_slash(c)
 	if not cut.is_empty():
@@ -3807,6 +3825,19 @@ func _paint_lash(c: CanvasItem) -> void:
 		return
 	c.draw_rect(Rect2(at.x, at.y - 1, width, 2), bone)
 	c.draw_rect(Rect2(at.x, at.y + 1, width, 1), ink)
+
+
+## A purple bruise: a violet mark on the foe's body with a pale core and a dark rim, so that it reads on a violet
+## foe. (Placeholder: the bake gives it its own picture.)
+func _paint_bruises(c: CanvasItem) -> void:
+	for f: Sim.Foe in game.foes:
+		if f.bruise <= 0 or f.state == "dead" or f.state == "gone":
+			continue
+		var o := _screen(f.x, f.y - float(f.spec.tall) * 0.55)
+		var fade := 1.0 if f.bruise > 40 or (tick / 4) % 2 == 0 else 0.4   # it blinks as it is about to go
+		c.draw_rect(Rect2(o.x - 4, o.y - 3, 8, 6), Color(0.1, 0.03, 0.2, fade))
+		c.draw_rect(Rect2(o.x - 3, o.y - 2, 6, 4), Color(0.58, 0.28, 0.88, fade))
+		c.draw_rect(Rect2(o.x - 1, o.y - 1, 2, 2), Color(0.93, 0.85, 1.0, fade))
 
 
 ## With shapes on, every blow that carries a color is marked over the head of whoever readies it

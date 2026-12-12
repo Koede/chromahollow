@@ -706,7 +706,7 @@ func _plan(g: Sim, out: Dictionary) -> bool:
 ## whenever there is none there (a slab thaws), until the thing it was for is done. Returns whether it took the frame.
 func _vein_plan(g: Sim, out: Dictionary) -> bool:
 	var room := g.room_at(g.iris.x)
-	if room.is_empty() or room.solved:
+	if room.is_empty():
 		return false
 	var plan: Array = g.level(g.stage).get("plans", {}).get(String(room.id), [])
 	for st: Array in plan:
@@ -726,6 +726,11 @@ func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
 	var color := "red"
 	var plugged := false
 	match kind:
+		"rend":
+			for z: Dictionary in g.seams:
+				if z.id == id:
+					at = float(z.x) - 30.0
+			color = "purple"
 		"slash":
 			at = float(vs.sluice_by_id(id).x) - 30.0
 		"flip":
