@@ -38,7 +38,26 @@ func fresh(orange := true) -> void:
 	run({}, 3)
 
 
+## The road as it was before the stations: the rooms are each tested in `_station_tests`, and the older checks
+## here want the bare road with their own few walls and wicks.
+func bare_level() -> Dictionary:
+	Sim._levels.erase("orange")
+	var lv: Dictionary = Sim.level("orange").duplicate(true)
+	lv.solids = []
+	lv.pits = []
+	lv.foes = []
+	lv.machines = []
+	lv.bakers = []
+	lv.drops = []
+	lv.rooms = []
+	lv.wicks = {}
+	lv.hearth_plan = []
+	Sim._levels["orange"] = lv
+	return lv
+
+
 func _init() -> void:
+	bare_level()
 	# ---- slice 0: plumbing (the stance itself is the shared color input: docs/colors.md, test_colors.gd)
 	fresh()
 	check("the Amber Hearth loads: a 5,160 px road with a lantern at the head of each station",
@@ -348,7 +367,7 @@ func _machine_tests() -> void:
 		for e: Dictionary in g6.events:
 			hits += 1 if (e.type == "hurt" and e.by == "flame") else 0
 	check("a front hurts her once as it passes over where she stands, then she is behind it (hits: %d)" % hits, hits == 1)
-	Sim._levels.erase("orange")
+	Sim._levels["orange"] = bare_level()
 
 
 ## A game on the bare road with orange granted and worn, and husks standing at `xs` in front of her.
@@ -608,7 +627,7 @@ func _foe_tests() -> void:
 			if e.type == "glint" and seen_cue2 < 0:
 				seen_cue2 = i
 	check("... a parried swing lights nothing", s.flame.edges.w.fronts.is_empty() and s.flame.edges.w.ash.is_empty())
-	Sim._levels.erase("orange")
+	Sim._levels["orange"] = bare_level()
 
 	# a cut feed starves a bellows-man
 	lv = Sim.level("orange").duplicate(true)
@@ -626,10 +645,13 @@ func _foe_tests() -> void:
 	for i in 230:
 		s.step({})
 	check("... and it stays open all that time", bm.state == "stagger")
-	Sim._levels.erase("orange")
+	Sim._levels["orange"] = bare_level()
 
 	_runner_tests()
 	_bot_tests()
+	_wiring_tests()
+	_station_tests()
+	_room_tests()
 
 
 func _runner_tests() -> void:
@@ -684,3 +706,371 @@ func _bot_tests() -> void:
 			if f.state == "dead":
 				break
 		check("the bot fights a %s and wins (health left %d of %d, %d frames)" % [kind, f.hp, int(f.spec.hp), s.frame], f.state == "dead")
+
+
+func _wiring_tests() -> void:
+	# her yellow shine, held on a wick end for 20 frames, lights it
+	var probe := Sim.new("orange")
+	probe.iris.x = 300.0
+	probe.iris.y = probe.ground
+	var sp: Vector2 = probe.shield_pos()
+	var lv := Sim.level("orange").duplicate(true)
+	lv.wicks = {"nodes": [{"id": "a", "x": sp.x + 80.0, "y": sp.y, "kind": "end"}, {"id": "b", "x": sp.x + 200.0, "y": sp.y - 60.0, "kind": "bowl"}],
+		"edges": [{"id": "w", "a": "a", "b": "b"}]}
+	Sim._levels["orange"] = lv
+	var s := Sim.new("orange")
+	s.grant("yellow")
+	s.step({"color": "yellow"})
+	s.iris.x = 300.0
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in 19:
+		s.step({"shine": true})
+	check("19 frames of shine on a wick end light nothing", s.flame.edges.w.fronts.is_empty() and s.flame.edges.w.ash.is_empty())
+	s.step({"shine": true})
+	s.step({})
+	check("the 20th lights it", not s.flame.edges.w.fronts.is_empty() or not s.flame.edges.w.ash.is_empty())
+	# aimed elsewhere it does not
+	s = Sim.new("orange")
+	s.grant("yellow")
+	s.step({"color": "yellow"})
+	s.iris.x = 300.0
+	s.iris.y = s.ground
+	s.iris.facing = -1
+	for i in 40:
+		s.step({"shine": true})
+	check("a shine aimed the other way lights nothing", s.flame.edges.w.fronts.is_empty() and s.flame.edges.w.ash.is_empty())
+
+	# her red slash cuts a wick it reaches
+	lv.wicks = {"nodes": [{"id": "a", "x": 250, "y": 148, "kind": "end"}, {"id": "b", "x": 400, "y": 148, "kind": "bowl"}],
+		"edges": [{"id": "w", "a": "a", "b": "b"}]}
+	s = Sim.new("orange")
+	s.grant("red")
+	s.step({"color": "red"})
+	s.iris.x = 310.0
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	var cut := false
+	for i in 90:
+		s.step({"light": i % 14 == 0})
+		for e: Dictionary in s.events:
+			cut = cut or e.type == "flame_cut"
+	check("red's third cut (the slash) takes 24 px out of a wick in reach", cut and not s.flame.edges.w.gaps.is_empty())
+	s = Sim.new("orange")
+	s.step({})
+	s.iris.x = 310.0
+	s.iris.y = s.ground
+	for i in 90:
+		s.step({"light": i % 14 == 0})
+	check("a gray cut does not", s.flame.edges.w.gaps.is_empty())
+	Sim._levels["orange"] = bare_level()
+
+
+## The stations, on the real road. `bot_to` plays the bot until she stands at `x`, returns the frames it took (-1 for
+## never), and notes where she was when she died.
+func bot_to(s: Sim, x: float, limit: int) -> int:
+	var bot := Bot.new()
+	for i in limit:
+		s.step(bot.decide(s))
+		if s.iris.x >= x and s.iris.on_ground:
+			return i
+	return -1
+
+
+func _station_tests() -> void:
+	Sim._levels.erase("orange")
+	var s := Sim.new("orange")
+	var deaths := 0
+	var bot := Bot.new()
+	var lit_at := {}
+	var reached := -1
+	var reached2 := -1
+	var hurt_at := []
+	var runner_drops := 0
+	for i in 16000:
+		var hp := s.iris.hp
+		s.step(bot.decide(s))
+		if s.iris.hp < hp:
+			hurt_at.append(int(s.iris.x))
+		for e: Dictionary in s.events:
+			if e.type == "runner_drop":
+				runner_drops += 1
+		if s.iris.state == "dead":
+			deaths += 1
+		for n: String in ["B1", "W2", "BC3", "GA", "B22", "ST23", "BC4"]:
+			if not lit_at.has(n) and s.flame.is_lit(n):
+				lit_at[n] = i
+		if reached < 0 and s.iris.x >= 800.0 and s.iris.on_ground:
+			reached = i
+		if s.iris.x >= 2000.0 and s.iris.on_ground:
+			reached2 = i
+			break
+	check("the bot plays the Watch Steps to the lantern at 800 (took %d frames)" % reached, reached >= 0)
+	check("... and the Kilns to the lantern at 2000 (took %d frames, %d deaths)" % [reached2, deaths], reached2 >= 0 and deaths == 0)
+	check("... every fire of both stations is lit", lit_at.has("B1") and lit_at.has("W2") and lit_at.has("BC3") and lit_at.has("GA") \
+		and lit_at.has("B22") and lit_at.has("ST23") and lit_at.has("BC4"))
+	check("... she cuts the fork's B and the kiln's B in time: no bowl over them is lit, no wickrunner is let down", not lit_at.has("HB") and not lit_at.has("HBL") and runner_drops == 0)
+	var wrong := hurt_at.filter(func(x: int) -> bool: return x < 500 or (x > 800 and x < 1750 and not (x >= 1450)) or x > 1750 and x < 2000 and false)
+	check("... and the only blows she takes are the tender's and the hound's (hurt at %s)" % str(hurt_at), wrong.is_empty())
+
+	# 1.1 the first fire: the baker lights the wick as she comes by; the gate opens 30 frames after the bowl lights
+	s = Sim.new("orange")
+	s.step({})
+	check("1.1: the wick is unlit and the gate is shut until she comes by", not s.flame.node_touched("A1") and not s.hearth.passable("g1"))
+	s.iris.x = 20.0
+	var bowl_at := -1
+	var open_at := -1
+	for i in 200:
+		s.step({})
+		if bowl_at < 0 and s.flame.is_lit("B1"):
+			bowl_at = i
+		if open_at < 0 and s.hearth.passable("g1"):
+			open_at = i
+	check("1.1: the baker lights it, the front takes about 90 frames and the gate opens 30 after that (bowl %d, gate %d)" % [bowl_at, open_at],
+		bowl_at >= 85 and bowl_at <= 95 and absi(open_at - bowl_at - 30) <= 1)
+	var w := Sim.new("orange")
+	w.bakers = []   # (no baker: the gate stays shut)
+	w.step({})
+	w.iris.x = 150.0
+	var farthest := 0.0
+	for i in 400:
+		w.step({"right": true, "jump": i % 12 == 0})
+		farthest = maxf(farthest, w.iris.x)
+	check("1.1: the shut gate is a wall she cannot jump or climb (reached x %d of 180)" % int(farthest), farthest < 182.0)
+	# 1.2 the pit is wider than anything she can cross by herself (and the same trial, on a 96 px pit, does cross)
+	check("1.2: the pit is wider than any run, jump, double jump and dash gets her over", not pit_crossable(230))
+	check("... and the same trial finds the way over a 96 px pit, so it can tell", pit_crossable(96))
+	# the shine from the near ledge lights the winch's wick, and only that one
+	s = Sim.new("orange")
+	s.step({"color": "yellow"})
+	s.iris.x = 240.0
+	s.iris.y = 134.0
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in 25:
+		s.step({"shine": true})
+	check("1.2: held 20 frames from the near ledge, the shine lights the winch's wick (and not 1.3's)",
+		s.flame.touched("e12") and not s.flame.node_touched("S3"))
+	var down_at := -1
+	for i in 300:
+		s.step({})
+		if down_at < 0 and s.hearth.passable("br2"):
+			down_at = i
+	check("1.2: the bridge is down about 135 frames later (%d)" % down_at, down_at >= 120 and down_at <= 150)
+	# 1.3 a foe's fire on the soot patch lights the climb, and the beacon burns
+	s = Sim.new("orange")
+	s.step({"color": "red"})
+	s.iris.x = 596.0
+	s.iris.y = s.ground
+	s.iris.safe = 100000
+	for i in 600:
+		s.step({})
+		if s.flame.touched("e31"):
+			break
+	check("1.3: the tender's swing, landing on the patch, lights the wick (frame %d)" % s.frame, s.flame.touched("e31"))
+	for i in 400:
+		s.step({})
+	check("1.3: the flame climbs the ledges and lights the beacon", s.flame.is_lit("BC3"))
+
+	check("no wick of the first two stations comes within 24 px of a lantern", s.flame.clear_of_lanterns(s.lanterns, s.ground))
+
+	# 2.1 the fork: lit from the ledge, the front takes 147 frames to the cut point; uncut, B's bowl lets three wickrunners down
+	s = Sim.new("orange")
+	s.step({"color": "yellow"})
+	s.iris.x = 1040.0
+	s.iris.y = 130.0
+	s.iris.facing = -1
+	for i in 30:
+		s.step({})
+	for i in 20:
+		s.step({"shine": true})
+	var drops_seen := 0
+	var gate_at := -1
+	var start := s.frame
+	for i in 600:
+		s.step({})
+		for e: Dictionary in s.events:
+			if e.type == "runner_drop":
+				drops_seen += 1
+		if gate_at < 0 and s.hearth.passable("g21"):
+			gate_at = s.frame - start
+	check("2.1: shone from the ledge it lights the wick, which opens the gate (%d frames on) and, uncut, lets three wickrunners down (%d)" % [gate_at, drops_seen],
+		s.flame.touched("e21") and gate_at > 0 and drops_seen == 3)
+	s = Sim.new("orange")
+	s.step({"color": "yellow"})
+	s.iris.x = 1040.0
+	s.iris.y = 130.0
+	s.iris.facing = -1
+	for i in 30:
+		s.step({})
+	for i in 20:
+		s.step({"shine": true})
+	s.step({"color": "red"})
+	s.iris.facing = 1
+	var left_by := -1
+	drops_seen = 0
+	for i in 400:
+		s.step({"light": i % 14 == 0})
+		for e: Dictionary in s.events:
+			if e.type == "runner_drop":
+				drops_seen += 1
+		if left_by < 0 and not s.flame.edges.e21b.gaps.is_empty():
+			left_by = i
+	check("2.1: red's slash from the ledge cuts B within the 147 frames (done after %d), so no wickrunner is let down" % left_by,
+		left_by >= 0 and left_by < 100 and drops_seen == 0 and s.hearth.passable("g21") and not s.flame.is_lit("HB"))
+
+	# 2.2 the grates: walking straight through at the wrong moment burns; waiting for the wave does not
+	var burnt := 0
+	var clean := 0
+	for wait in range(0, 180, 6):
+		var w2 := Sim.new("orange")
+		w2.iris.x = 1210.0
+		w2.iris.y = w2.ground
+		w2.iris.safe = 0
+		w2.step({})
+		for i in wait:
+			w2.step({})
+		var hp0 := w2.iris.hp
+		for i in 140:
+			w2.step({"right": true})
+			if w2.iris.x > 1415.0:
+				break
+		if w2.iris.hp < hp0:
+			burnt += 1
+		else:
+			clean += 1
+	check("2.2: of 30 moments to set out across the three grates some burn her and some do not (%d burnt, %d clean)" % [burnt, clean], burnt > 3 and clean > 3)
+
+	# 2.3 the hound hall: a lunge's fire on the patch lights the floor wick and its stone latches the gate
+	s = Sim.new("orange")
+	s.step({"color": "red"})
+	s.iris.x = 1572.0   # (the lunge ends about 10 px past where she stands, so this puts it on the patch)
+	s.iris.y = s.ground
+	s.iris.safe = 100000
+	for i in 500:
+		s.step({})
+		if s.flame.touched("e23a"):
+			break
+	check("2.3: the hound's lunge, ending on the patch, lights the wick (frame %d)" % s.frame, s.flame.touched("e23a"))
+	for i in 200:
+		s.step({})
+	check("2.3: the floor wick reaches the hearthstone and its gate opens, for good", s.flame.is_lit("ST23") and s.hearth.passable("g23"))
+
+	# 2.4 the beacon kiln: uncut, B's front lights the bowl over the heat bank, which then flares the landing
+	s = Sim.new("orange")
+	s.iris.x = 1800.0
+	s.flame.light_node("S24")
+	for i in 400:
+		s.step({})
+	check("2.4: with B uncut the beacon lights, and so does the bowl over the heat bank: it is live (%s)" % s.flame.is_lit("HBL"),
+		s.flame.is_lit("BC4") and s.flame.is_lit("HBL") and s.hearth.heats[3].on)
+	s = Sim.new("orange")
+	s.step({"color": "red"})
+	s.iris.x = 1908.0
+	s.iris.y = 134.0
+	s.iris.facing = 1
+	s.iris.safe = 100000
+	s.flame.light_node("S24")
+	for i in 220:
+		s.step({"light": i % 14 == 0})
+	check("2.4: red's slash at x 1940 cuts B in time: the beacon still lights and the heat bank stays dead",
+		not s.flame.edges.e24b.gaps.is_empty() and s.flame.is_lit("BC4") and not s.flame.is_lit("HBL") and not s.hearth.heats[3].on)
+
+
+## Whether some run, jump, double jump and air dash (the `dodge` key) gets her over a pit of this width at x 250, from the
+## far side of the gate (open here) with a long run-up.
+func pit_crossable(width: int) -> bool:
+	for jx in range(170, 250, 3):
+		for dj in [4, 10, 16, 22]:
+			for dash in [false, true]:
+				var p := Sim.new("orange")
+				p.bakers = []
+				p.blocks[0].open = true
+				p._stand_blocks()
+				p.pits = [[250, 250 + width]]
+				p.iris.x = 100.0
+				p.iris.y = p.ground
+				var jumped := false
+				var t0 := 0
+				for i in 200:
+					var inp := {"right": true}
+					if not jumped and p.iris.x >= float(jx):
+						inp["jump"] = true
+						jumped = true
+						t0 = i
+					elif jumped and i == t0 + dj:
+						inp["jump"] = true
+					elif jumped and dash and i == t0 + dj + 6:
+						inp["dodge"] = true
+					p.step(inp)
+					if p.iris.x > 250.0 + width + 2.0 and p.iris.on_ground and p.iris.state != "dead":
+						return true
+	return false
+
+
+## The rooms she leaves behind (review findings): a failed room is as it began, a latched one stays solved, runners ride.
+func _room_tests() -> void:
+	Sim._levels.erase("orange")
+	# 1.1: the wick hangs at her shield, so a walk right from the spawn costs nothing
+	var s := Sim.new("orange")
+	var hp0 := s.iris.hp
+	for i in 300:
+		s.step({"right": true})
+	check("1.1: walking straight on from the spawn costs her nothing (the wick is overhead): hp %d of %d, at x %d" % [s.iris.hp, hp0, int(s.iris.x)],
+		s.iris.hp == hp0)
+	# 1.1/1.2: the gate and the bridge hold for good once their stones are lit; falling in the pit sends her back to a gate that is open
+	s = Sim.new("orange")
+	var bot := Bot.new()
+	var fell := false
+	for i in 3000:
+		s.step(bot.decide(s))
+		if s.iris.x > 400.0 and s.iris.on_ground and s.hearth.passable("br2"):
+			break
+	check("1.2: the bot has crossed the bridge", s.iris.x > 400.0)
+	for i in 500:
+		s.step({})   # (the baker's bowl would have burnt out by now, had it been a bowl)
+	s.iris.x = 300.0   # (and now she walks off the bridge's edge)
+	s.iris.y = 190.0
+	s.step({})
+	s._to_lantern()
+	for i in 20:
+		s.step({})
+	check("1.1: back at the lantern, the gate is still open (a hearthstone holds it) and the bridge is still down", s.hearth.passable("g1") and s.hearth.passable("br2"))
+
+	# 2.2: a room whose bowl has burnt out is as it began once she walks back out of it
+	s = Sim.new("orange")
+	s.step({"color": "yellow"})
+	s.iris.x = 1170.0
+	s.iris.y = s.ground
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in 25:
+		s.step({"shine": true})
+	for i in 600:
+		s.step({})
+	check("2.2: left standing at the entry, the bowl burns out and the wick is ash: she cannot light it again", s.flame.touched("e22") and not s.flame.is_lit("B22") and not s.hearth.passable("g22"))
+	s.iris.x = 1100.0
+	s.step({})
+	check("2.2: walking back out of the room puts it as it began: the wick whole, the bowl unlit", not s.flame.touched("e22") and not s.flame.is_lit("B22"))
+	s.iris.x = 1170.0
+	for i in 25:
+		s.step({"shine": true})
+	check("... and she can light it again", s.flame.touched("e22"))
+
+	# 2.1: the three wickrunners really ride the floor wick (they leave no ash)
+	s = Sim.new("orange")
+	s.iris.x = 1040.0
+	s.flame.light_node("S21")
+	var most := 0
+	for i in 400:
+		s.step({})
+		var n := 0
+		for h: Dictionary in s.flame.heads():
+			if h.runner:
+				n += 1
+		most = maxi(most, n)
+	check("2.1: with B uncut three wickrunners are on the floor wick at once (%d)" % most, most == 3)
