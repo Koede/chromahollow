@@ -38,7 +38,24 @@ func fresh(orange := true) -> void:
 	run({}, 3)
 
 
+## The road as it was before the stations: the rooms are each tested in `_station_tests`, and the older checks
+## here want the bare road with their own few walls and wicks.
+func bare_level() -> Dictionary:
+	Sim._levels.erase("orange")
+	var lv: Dictionary = Sim.level("orange").duplicate(true)
+	lv.solids = []
+	lv.pits = []
+	lv.foes = []
+	lv.machines = []
+	lv.bakers = []
+	lv.wicks = {}
+	lv.hearth_plan = []
+	Sim._levels["orange"] = lv
+	return lv
+
+
 func _init() -> void:
+	bare_level()
 	# ---- slice 0: plumbing (the stance itself is the shared color input: docs/colors.md, test_colors.gd)
 	fresh()
 	check("the Amber Hearth loads: a 5,160 px road with a lantern at the head of each station",
@@ -348,7 +365,7 @@ func _machine_tests() -> void:
 		for e: Dictionary in g6.events:
 			hits += 1 if (e.type == "hurt" and e.by == "flame") else 0
 	check("a front hurts her once as it passes over where she stands, then she is behind it (hits: %d)" % hits, hits == 1)
-	Sim._levels.erase("orange")
+	Sim._levels["orange"] = bare_level()
 
 
 ## A game on the bare road with orange granted and worn, and husks standing at `xs` in front of her.
@@ -608,7 +625,7 @@ func _foe_tests() -> void:
 			if e.type == "glint" and seen_cue2 < 0:
 				seen_cue2 = i
 	check("... a parried swing lights nothing", s.flame.edges.w.fronts.is_empty() and s.flame.edges.w.ash.is_empty())
-	Sim._levels.erase("orange")
+	Sim._levels["orange"] = bare_level()
 
 	# a cut feed starves a bellows-man
 	lv = Sim.level("orange").duplicate(true)
@@ -626,11 +643,12 @@ func _foe_tests() -> void:
 	for i in 230:
 		s.step({})
 	check("... and it stays open all that time", bm.state == "stagger")
-	Sim._levels.erase("orange")
+	Sim._levels["orange"] = bare_level()
 
 	_runner_tests()
 	_bot_tests()
 	_wiring_tests()
+	_station_tests()
 
 
 func _runner_tests() -> void:
@@ -744,4 +762,120 @@ func _wiring_tests() -> void:
 	for i in 90:
 		s.step({"light": i % 14 == 0})
 	check("a gray cut does not", s.flame.edges.w.gaps.is_empty())
+	Sim._levels["orange"] = bare_level()
+
+
+## The stations, on the real road. `bot_to` plays the bot until she stands at `x`, returns the frames it took (-1 for
+## never), and notes where she was when she died.
+func bot_to(s: Sim, x: float, limit: int) -> int:
+	var bot := Bot.new()
+	for i in limit:
+		s.step(bot.decide(s))
+		if s.iris.x >= x and s.iris.on_ground:
+			return i
+	return -1
+
+
+func _station_tests() -> void:
 	Sim._levels.erase("orange")
+	var s := Sim.new("orange")
+	var deaths := 0
+	var bot := Bot.new()
+	var lit_at := {}
+	var reached := -1
+	for i in 6000:
+		s.step(bot.decide(s))
+		if s.iris.state == "dead":
+			deaths += 1
+		for n: String in ["B1", "W2", "BC3"]:
+			if not lit_at.has(n) and s.flame.is_lit(n):
+				lit_at[n] = i
+		if s.iris.x >= 800.0 and s.iris.on_ground:
+			reached = i
+			break
+	check("the bot plays the Watch Steps to the lantern at 800 (took %d frames)" % reached, reached >= 0 and deaths == 0)
+	check("... every fire of the station is lit: the baker's bowl, the winch and the beacon", lit_at.has("B1") and lit_at.has("W2") and lit_at.has("BC3"))
+
+	# 1.1 the first fire: the baker lights the wick as she comes by; the gate opens 30 frames after the bowl lights
+	s = Sim.new("orange")
+	s.step({})
+	check("1.1: the wick is unlit and the gate is shut until she comes by", not s.flame.node_touched("A1") and not s.hearth.passable("g1"))
+	s.iris.x = 20.0
+	var bowl_at := -1
+	var open_at := -1
+	for i in 200:
+		s.step({})
+		if bowl_at < 0 and s.flame.is_lit("B1"):
+			bowl_at = i
+		if open_at < 0 and s.hearth.passable("g1"):
+			open_at = i
+	check("1.1: the baker lights it, the front takes about 90 frames and the gate opens 30 after that (bowl %d, gate %d)" % [bowl_at, open_at],
+		bowl_at >= 85 and bowl_at <= 95 and absi(open_at - bowl_at - 30) <= 1)
+	var w := Sim.new("orange")
+	w.bakers = []   # (no baker: the gate stays shut)
+	w.step({})
+	w.iris.x = 150.0
+	var farthest := 0.0
+	for i in 400:
+		w.step({"right": true, "jump": i % 12 == 0})
+		farthest = maxf(farthest, w.iris.x)
+	check("1.1: the shut gate is a wall she cannot jump or climb (reached x %d of 180)" % int(farthest), farthest < 182.0)
+	# 1.2 the pit is wider than anything she can cross by herself
+	var crossed := false
+	var tries := 0
+	for jx in range(150, 250, 4):
+		for dj in [4, 10, 16, 22]:
+			for dash in [false, true]:
+				var p := Sim.new("orange")
+				p.iris.x = float(jx) - 80.0
+				p.iris.y = p.ground
+				p.hearth.gates[1].t = 0
+				var jumped := false
+				var t0 := 0
+				for i in 200:
+					var inp := {"right": true}
+					if not jumped and p.iris.x >= float(jx):
+						inp["jump"] = true
+						jumped = true
+						t0 = i
+					elif jumped and i == t0 + dj:
+						inp["jump"] = true
+					elif jumped and dash and i == t0 + dj + 6:
+						inp["dash"] = true
+					p.step(inp)
+					tries += 1
+					if p.iris.x > 482.0 and p.iris.on_ground and p.iris.state != "dead":
+						crossed = true
+	check("1.2: no jump, double jump or dash gets her over the pit without the bridge (%d frames tried)" % tries, not crossed)
+	# the shine from the near ledge lights the winch's wick, and only that one
+	s = Sim.new("orange")
+	s.step({"color": "yellow"})
+	s.iris.x = 240.0
+	s.iris.y = 134.0
+	s.iris.facing = 1
+	for i in 30:
+		s.step({})
+	for i in 25:
+		s.step({"shine": true})
+	check("1.2: held 20 frames from the near ledge, the shine lights the winch's wick (and not 1.3's)",
+		s.flame.touched("e12") and not s.flame.node_touched("S3"))
+	var down_at := -1
+	for i in 300:
+		s.step({})
+		if down_at < 0 and s.hearth.passable("br2"):
+			down_at = i
+	check("1.2: the bridge is down about 135 frames later (%d)" % down_at, down_at >= 120 and down_at <= 150)
+	# 1.3 a foe's fire on the soot patch lights the climb, and the beacon burns
+	s = Sim.new("orange")
+	s.step({"color": "red"})
+	s.iris.x = 596.0
+	s.iris.y = s.ground
+	s.iris.safe = 100000
+	for i in 600:
+		s.step({})
+		if s.flame.touched("e31"):
+			break
+	check("1.3: the tender's swing, landing on the patch, lights the wick (frame %d)" % s.frame, s.flame.touched("e31"))
+	for i in 400:
+		s.step({})
+	check("1.3: the flame climbs the ledges and lights the beacon", s.flame.is_lit("BC3"))

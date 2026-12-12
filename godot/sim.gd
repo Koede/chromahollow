@@ -711,6 +711,7 @@ var echoes: Array = []              # orange: echo hits waiting to land {t, foe,
 var trails: Array = []              # orange: lines of flame on the ground {x0, x1, y, t, burnt}
 var flame: Flame = null            # the Amber Hearth's wicks and fires (orange only)
 var hearth: HearthMachines = null   # the gates, grates and tinder the flame works (orange only)
+var bakers: Array = []              # {node, at}: the baker lights this wick end when she comes by (orange only)
 var machines: Machines = null      # ... and the machinery its sockets wake
 var beams_hostile: Array = []      # beams foes fire this frame: {origin, dir, owner, left}; the foes that make them fill it
 var turned_beams: Array = []       # beams she has turned back: {origin, dir, left, hit}
@@ -1267,6 +1268,7 @@ func _setup_orange(lv: Dictionary) -> void:
 	for d: Dictionary in lv.get("foes", []):
 		add_hearth_foe(d)
 	hearth = HearthMachines.new(lv.get("machines", []))
+	bakers = lv.get("bakers", [])
 	_sync_hearth(hearth.all_solids())
 	has_axe = true
 	has_red = true
@@ -1291,6 +1293,10 @@ func add_hearth_foe(d: Dictionary) -> Foe:
 ## the foes and the boss here.)
 func _story_orange() -> void:
 	flame.step()
+	# the baker lights her wick when she comes by, if it has not been lit (a room that was reset is lit again)
+	for b: Dictionary in bakers:
+		if iris.state != "dead" and iris.x >= float(b.at) and iris.x <= float(b.at) + 300.0 and flame.nodes.has(String(b.node)) and not flame.node_touched(String(b.node)):
+			flame.light_node(String(b.node))
 	for e: Dictionary in flame.events:
 		events.append(e.merged({"type": "flame_" + String(e.type)}, true))
 	_feed_foes()

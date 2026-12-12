@@ -152,6 +152,14 @@ func tinder_gone(solid: int) -> bool:
 	return false
 
 
+## Whether the gate or bridge `id` lets her through now: open for a gate, lowered for a bridge.
+func passable(id: String) -> bool:
+	for g: Gate in gates:
+		if g.id == id:
+			return g.is_open()
+	return false
+
+
 func gate_for(solid: int) -> Gate:
 	for g: Gate in gates:
 		if g.solid == solid:
