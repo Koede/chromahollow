@@ -23,16 +23,19 @@ func _init() -> void:
 	check("the stage builds: Iris stands on the ground at the first lantern",
 		g.stage == "purple" and absf(g.iris.x - (float(lv.lanterns[0]) + 14.0)) < 0.5 and g.iris.on_ground)
 	check("red and blue are hers on the way in, and purple is not yet", g.has_red and g.has_blue and not g.owns("purple"))
-	check("nobody is in the Hospice yet", g.foes.is_empty())
+	var asleep := true
+	for f: Sim.Foe in g.foes:
+		asleep = asleep and not f.awake
+	check("the Hospice's foes are the level's and all asleep", g.foes.size() == lv.foes.size() and asleep)
 	check("the level's rooms are read, in order, unsolved",
-		g.rooms.size() == lv.rooms.size() and g.rooms.size() >= 5 and g.rooms[0].id == "receiving" and not g.rooms[0].solved)
+		g.rooms.size() == lv.rooms.size() and g.rooms.size() >= 5 and g.rooms[0].id == "dock" and not g.rooms[0].solved)
 	var spans_ok := true
 	for i in g.rooms.size():
 		spans_ok = spans_ok and float(g.rooms[i].x0) < float(g.rooms[i].x1) \
 			and (i == 0 or float(g.rooms[i].x0) == float(g.rooms[i - 1].x1))
 	check("the rooms tile the stage with no gap or overlap, from 0 to its far end", spans_ok and float(g.rooms[-1].x1) == float(lv.width))
 	check("room_at finds the room she stands in, and nothing outside",
-		g.room_at(10.0).id == "receiving" and g.room_at(410.0).id == "rotunda" and g.room_at(-5.0).is_empty() and g.room_at(float(lv.width) + 5.0).is_empty())
+		g.room_at(10.0).id == "dock" and g.room_at(2100.0).id == "rotunda" and g.room_at(-5.0).is_empty() and g.room_at(float(lv.width) + 5.0).is_empty())
 	check("the way out is inside the last room", g.room_at(g.exit_x).id == g.rooms[-1].id)
 
 	# the flags travel in the carry dictionary, as the axe does

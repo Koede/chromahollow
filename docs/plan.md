@@ -298,3 +298,14 @@ Five kinds in `sim.gd`'s `FOES` (hp in brackets): the Stitcher (10), the Bandage
 - **Lint.** `veins.lint_foes()` (part of `lint()`): at most two foes in a room, never two Pairs. "No foe on ice or dusk-glass" is not checked yet; it needs slab footprints from slice 6's rooms.
 - **Bot.** `_answer` wears the red or blue the blow needs before parrying; `_fight_beast` also handles the Gurney.
 - **Guesses.** The Stitcher alternates thrust and flick where the doc says the flick follows a missed or parried thrust; a drop's lunge is 3 px a frame for 8 frames; the pair merge needs both drops awake. Placeholder pictures: the foes borrow the husk and keeper clips.
+
+## The purple world, slice 5: the Receiving Hall, the Rotunda and the Fever Ward (2026-12-12)
+
+`purple.json` is now a real level (6,720 px). `godot/tools/gen_purple.py` writes it; edit the script and run it, not the json. The Cold Ward, Dispensary and Long Ward are still empty rooms (slices 6 and 7); their lanterns are there so no room is more than a room's walk from one. Tests: `tests/test_hospice_wings.gd` (33 checks).
+
+- **Receiving Hall** (2,080 px): the Dock, the Hall (a red vein, one sluice, a gate), the Pool (a 70 px pit under a blue channel; a slab is a stepping stone and nothing is lost if it thaws), the Corridor (one Stitcher), the Orderly (a lantern and a thin red thread that runs into the cracked purple vessel and stops: its `need` is out of reach).
+- **Rotunda**: one room with three bowls (cracked purple, red, blue). The red bowl is a `mirror` of the Feeder's vessel (a vessel key added to `veins.gd`): the Feeder is 3,000 px away, so the hub only shows what the far room has done. The blue bowl waits for the Cold Ward.
+- **Fever Ward** (2,960 px): Long Vein (S1 on the floor, S2 on a ledge, one vein through both to G1, S3 behind it), Sluice Row (Stitcher between two sluices), Lane (a sluice on a 66 px ledge, a Gurney below), Valves (two valves in series, each slash flips, a wrong flip is undone by another), Feeder (a Stitcher and a Gurney, the last sluice, the red vessel). All red; no blue vein anywhere in it.
+- **Bot.** It now climbs: a seam or valve more than 50 px above the floor is cut from the ledge under it (`_ledge_for`, `_climb`: stand under, jump, jump again at the top). It walks the Hospice from the ferry to the end of the Fever Ward in about 4,060 frames, takes no hit and kills all five foes.
+
+Guessed: the level is laid out in one line (the hub's three doors are not branches: the Fever Ward follows the Rotunda directly, and slice 6 decides how the Cold Ward and Dispensary hang off it); the doc's "G1 opens when the flow from S1 and S2 reaches it" is one vein running through both sluices, so the order does not matter; the Pool has no gate (a pit and a channel only); room gates sit 12 px wide, 110 px high, which she cannot jump; vessel `VP` is "cracked" by a `need` of 999999 rather than by a rule.

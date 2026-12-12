@@ -754,6 +754,15 @@ func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
 	wear = color
 	if g.owns(color) and p.stance != color:
 		out["color"] = color
+	var ty := g.ground
+	match kind:
+		"slash":
+			ty = float(vs.sluice_by_id(id).y)
+		"flip":
+			ty = float(vs.valve_by_id(id).y)
+	var ledge := _ledge_for(g, at + 30.0, ty)
+	if ledge.size.x > 0.0 and _climb(g, ledge, at + 30.0, out):
+		return
 	var key := "vein%s%s" % [kind, id]
 	var dx := at - p.x
 	if absf(dx) > (14.0 if spot == key else 8.0):
@@ -771,6 +780,37 @@ func _vein_step(g: Sim, st: Array, out: Dictionary) -> void:
 	vein_beat += 1
 	if vein_beat % 6 == 0 and not plugged and (kind != "plug" or g.ice_cool == 0):
 		out["light"] = true
+
+
+## A seam or valve too high to reach from the floor is cut from a ledge: the ledge under (x, y), or an empty rect.
+func _ledge_for(g: Sim, x: float, y: float) -> Rect2:
+	if g.ground - y <= 50.0:
+		return Rect2()
+	for r: Rect2 in g.platforms:
+		if x >= r.position.x - 40.0 and x <= r.end.x + 40.0 and r.position.y > y + 4.0 and r.position.y <= y + 56.0:
+			return r
+	return Rect2()
+
+
+## Get up onto a ledge: stand under it, jump, and jump again at the top of the first if it was not enough.
+## True while she is still getting there.
+func _climb(g: Sim, r: Rect2, x: float, out: Dictionary) -> bool:
+	var p := g.iris
+	if p.on_ground and absf(p.y - r.position.y) < 3.0 and p.x > r.position.x - 4.0 and p.x < r.end.x + 4.0:
+		return false
+	var under := clampf(x, r.position.x + 10.0, r.end.x - 10.0)
+	var dx := under - p.x
+	if p.on_ground:
+		if absf(dx) > 6.0:
+			_go(g, 1 if dx > 0.0 else -1, out)
+		else:
+			out["jump"] = true
+	else:
+		if absf(dx) > 3.0:
+			out["right" if dx > 0.0 else "left"] = true
+		if p.vy > -0.4 and p.jumps > 0 and p.y > r.position.y + 2.0:
+			out["jump"] = true
+	return true
 
 
 ## Whether a lens-eye that can see the spot x is still alive.

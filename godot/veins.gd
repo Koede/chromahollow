@@ -24,9 +24,10 @@ extends RefCounted
 ##                                           it sets (a gate names its `basin`). `second_slab` says the
 ##                                           room makes a second slab possible (the design lint wants it
 ##                                           for a stir the one slab cannot cover)
-##   vessels   {id, color, need?, x?, y?}    a bowl a vein ending in it (end.kind "vessel") fills while a
+##   vessels   {id, color, need?, x?, y?, mirror?}    a bowl a vein ending in it (end.kind "vessel") fills while a
 ##                                           flow stands there, and a basin that feeds it fills it at once.
-##                                           A full vessel stays full, and a room resetting does not empty it
+##                                           A full vessel stays full, and a room resetting does not empty it.
+##                                           A `mirror` vessel is fed by nothing: it shows another vessel's fill
 ##
 ## A vein that is not named as some valve's or fork's branch is a source: it starts running at once.
 ## A room she leaves unsolved resets (its sluices shut, its valves back, its gates closed, its flows
@@ -117,7 +118,8 @@ func load_level(lv: Dictionary) -> void:
 			"hard": false, "rects": []})
 	for d: Dictionary in lv.get("vessels", []):
 		vessels.append({"id": String(d.id), "color": String(d.color), "need": int(d.get("need", VESSEL_NEED)),
-			"x": float(d.get("x", 0.0)), "y": float(d.get("y", 0.0)), "fill": 0, "full": false})
+			"x": float(d.get("x", 0.0)), "y": float(d.get("y", 0.0)), "fill": 0, "full": false,
+			"mirror": String(d.get("mirror", ""))})
 	for id: String in veins:
 		if not _branch_of.has(id):
 			flows[id] = {"front": 0.0, "route": [], "len": 0.0, "blocked": false}
@@ -339,6 +341,13 @@ func step() -> void:
 ## A vessel fills while a flow stands at the end of a vein that runs into it, and stays full.
 func _vessels() -> void:
 	for v: Dictionary in vessels:
+		if String(v.get("mirror", "")) != "":
+			# a bowl in another room that only shows another's level (the Rotunda's, for the Fever Ward's)
+			var src := vessel_by_id(String(v.mirror))
+			v.fill = int(float(src.fill) * float(v.need) / maxf(1.0, float(src.need)))
+			if bool(src.full) and not v.full:
+				_fill(v)
+			continue
 		if v.full:
 			continue
 		var fed := false

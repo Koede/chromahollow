@@ -1,0 +1,105 @@
+import json
+G = 150
+rooms = []; solids = []; platforms = []; pits = []; lanterns = []; foes = []
+veins = []; sluices = []; valves = []; forks = []; channels = []; throats = []; gates = []
+vessels = []; plans = {}; basins = []; seams = []
+
+def room(id, x0, x1, solved):
+    rooms.append({"id": id, "x0": x0, "x1": x1, "solved_when": solved})
+
+def wall(x):
+    solids.append([x, 40, 12, "wall"]); return len(solids) - 1
+
+def vein(id, color, pts, end=None):
+    d = {"id": id, "color": color, "points": pts}
+    if end: d["end"] = end
+    veins.append(d)
+
+def gate(id, vein_id, x):
+    i = wall(x)
+    gates.append({"id": id, "vein": vein_id, "solid": i})
+
+# ---- Wing 1: the Receiving Hall (0 to 2080)
+room("dock", 0, 320, "always"); lanterns.append(60)
+room("hall", 320, 800, "gate:gH")
+vein("hv", "red", [[340, 128], [760, 128]], {"kind": "gate", "id": "gH"})
+sluices.append({"id": "sH", "vein": "hv", "x": 500, "y": 128})
+gate("gH", "hv", 770)
+plans["hall"] = [["slash", "sH", "gate:gH"]]
+room("pool", 800, 1200, "always"); lanterns.append(830)
+pits.append([880, 950])
+vein("pb", "blue", [[820, 150], [1180, 150]], {"kind": "drain", "id": ""})
+channels.append({"id": "pc", "vein": "pb", "x0": 860, "x1": 970, "y": 150, "depth": 12})
+room("corridor", 1200, 1760, "always")
+foes.append({"kind": "stitcher", "x": 1560, "facing": -1})
+room("orderly", 1760, 2080, "always"); lanterns.append(1800)
+vessels.append({"id": "VP", "color": "purple", "need": 999999, "x": 2150, "y": 128})
+vein("ov", "red", [[1900, 138], [2140, 138]], {"kind": "vessel", "id": "VP"})
+
+# ---- The Rotunda (2080 to 2560)
+room("rotunda", 2080, 2560, "always"); lanterns.append(2200)
+vessels.append({"id": "VR", "color": "red", "x": 2300, "y": 128, "mirror": "VRf"})
+vessels.append({"id": "VB", "color": "blue", "x": 2400, "y": 128})
+
+
+# ---- Wing 2: the Fever Ward (2560 to 5520)
+room("long_vein", 2560, 3280, "gate:gE1"); lanterns.append(2580)
+vein("lv1", "red", [[2580, 128], [2700, 128], [2700, 88], [2900, 88], [2900, 128], [3060, 128]], {"kind": "gate", "id": "G1"})
+sluices.append({"id": "s1", "vein": "lv1", "x": 2650, "y": 128})
+sluices.append({"id": "s2", "vein": "lv1", "x": 2800, "y": 88})
+platforms.append([2740, 110, 120])
+gate("G1", "lv1", 3080)
+vein("lv2", "red", [[3100, 128], [3260, 128]], {"kind": "gate", "id": "gE1"})
+sluices.append({"id": "s3", "vein": "lv2", "x": 3180, "y": 128})
+gate("gE1", "lv2", 3268)
+plans["long_vein"] = [["slash", "s1", "sluice:s1"], ["slash", "s2", "sluice:s2"], ["slash", "s3", "gate:gE1"]]
+
+room("sluice_row", 3280, 3840, "gate:gE2"); lanterns.append(3300)
+vein("sr", "red", [[3300, 128], [3820, 128]], {"kind": "gate", "id": "gE2"})
+sluices.append({"id": "s4", "vein": "sr", "x": 3420, "y": 128})
+sluices.append({"id": "s5", "vein": "sr", "x": 3700, "y": 128})
+gate("gE2", "sr", 3828)
+foes.append({"kind": "stitcher", "x": 3560, "facing": -1})
+plans["sluice_row"] = [["slash", "s4", "sluice:s4"], ["slash", "s5", "gate:gE2"]]
+
+room("lane", 3840, 4480, "gate:gE3"); lanterns.append(3860)
+platforms.append([3960, 84, 360])
+vein("ln", "red", [[3860, 64], [4440, 64]], {"kind": "gate", "id": "gE3"})
+sluices.append({"id": "s6", "vein": "ln", "x": 4100, "y": 64})
+gate("gE3", "ln", 4468)
+foes.append({"kind": "gurney", "x": 4350, "facing": -1})
+plans["lane"] = [["slash", "s6", "gate:gE3"]]
+
+room("valves", 4480, 5040, "gate:gE4"); lanterns.append(4500)
+vein("vv0", "red", [[4500, 128], [4620, 128]])
+vein("vA", "red", [[4620, 128], [4780, 128]])
+vein("vD1", "red", [[4620, 128], [4620, 100], [4680, 100]], {"kind": "drain", "id": ""})
+vein("vG", "red", [[4780, 128], [5020, 128]], {"kind": "gate", "id": "gE4"})
+vein("vD2", "red", [[4780, 128], [4780, 100], [4840, 100]], {"kind": "drain", "id": ""})
+valves.append({"id": "v1", "vein": "vv0", "x": 4620, "y": 128, "branch_a": "vA", "branch_b": "vD1", "start": "b"})
+valves.append({"id": "v2", "vein": "vA", "x": 4780, "y": 128, "branch_a": "vG", "branch_b": "vD2", "start": "b"})
+gate("gE4", "vG", 5028)
+plans["valves"] = [["flip", "v1", "valve:v1=a"], ["flip", "v2", "valve:v2=a"]]
+
+room("feeder", 5040, 5520, "gate:gE5"); lanterns.append(5060)
+vein("rf", "red", [[5060, 128], [5480, 128]], {"kind": "vessel", "id": "VRf"})
+sluices.append({"id": "s7", "vein": "rf", "x": 5400, "y": 128})
+vessels.append({"id": "VRf", "color": "red", "x": 5490, "y": 120})
+foes.append({"kind": "stitcher", "x": 5200, "facing": -1})
+foes.append({"kind": "gurney", "x": 5330, "facing": -1})
+plans["feeder"] = [["slash", "s7", "vessel:VRf"]]
+gates.append({"id": "gE5", "vein": "rf", "solid": wall(5508)})
+
+# ---- the wings still to come, as empty rooms
+room("cold", 5520, 5920, "never"); lanterns.append(5540)
+room("dispensary", 5920, 6320, "never"); lanterns.append(5940)
+room("long_ward", 6320, 6720, "never"); lanterns.append(6340)
+
+out = {"note": "The Violet Hospice. Slice 5: the Receiving Hall, the Rotunda and the Fever Ward are built; the Cold Ward, the Dispensary and the Long Ward are still empty rooms. Generated by tools/gen_purple.py.",
+       "name": "The Violet Hospice", "width": 6720, "ground": G, "top": -200,
+       "solids": solids, "platforms": platforms, "pits": pits, "lanterns": lanterns, "exit": 6660,
+       "foes": foes, "rooms": rooms, "veins": veins, "sluices": sluices, "valves": valves, "forks": forks,
+       "channels": channels, "throats": throats, "gates": gates, "plans": plans, "basins": basins,
+       "vessels": vessels, "seams": seams}
+json.dump(out, open(__import__("os").path.join(__import__("os").path.dirname(__file__), "..", "purple.json"), "w"), indent=1)
+print("ok", len(solids), "solids")
