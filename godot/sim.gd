@@ -343,6 +343,38 @@ const FOES := {
 	"keeper": {"speed": 0.5, "windup": 64, "active": 7, "recovery": 50, "stagger": 80, "owed": 40, "reach": 62.0,
 		"range": 50.0, "rest": 40, "hp": 36, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 90,
 		"toll": 20, "again": 44, "lands": 3, "weak": "red"},
+	# The Violet Hospice's foes (design doc section 7). Every blow is red, blue or purple, announced CUE frames
+	# before it lands (cue + lands = 23), and none begins in the 6 frames after she changes stance (`calm`).
+	# `blows` are the foe's blows in turn; each is merged over the rest of its spec when it is chosen (see
+	# _set_blow), and sets the foe's color.
+	# The stitcher: a needle thrust (red) and a thread flick (blue) by turns.
+	"stitcher": {"speed": 0.8, "windup": 40, "active": 6, "recovery": 44, "stagger": 70, "reach": 56.0,
+		"range": 46.0, "rest": 36, "hp": 10, "damage": 1, "sight": 130.0, "hit_stun": 14, "tall": 52.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "calm": true,
+		"blows": [{"name": "thrust", "color": "red", "windup": 40, "active": 6, "recovery": 44, "stagger": 70, "reach": 56.0},
+			{"name": "flick", "color": "blue", "windup": 36, "active": 8, "recovery": 40, "stagger": 70, "reach": 48.0}]},
+	# the bandager: a wrap along the ground (blue, 120 px, jumped by being in the air) and 30 frames after it,
+	# a club (red). A parried wrap leaves it a stagger of only `owed`, and then the club comes.
+	"bandager": {"speed": 0.5, "windup": 56, "active": 10, "recovery": 46, "stagger": 80, "owed": 40, "reach": 120.0,
+		"range": 100.0, "rest": 36, "hp": 14, "damage": 1, "sight": 150.0, "hit_stun": 12, "tall": 44.0, "die": 50,
+		"cue": 21, "lands": 2, "poise": 80, "calm": true, "string": true, "again": 30, "no_bruise_winding": true,
+		"blows": [{"name": "wrap", "color": "blue", "windup": 56, "active": 10, "recovery": 46, "stagger": 80, "reach": 120.0, "low": true},
+			{"name": "club", "color": "red", "active": 6, "recovery": 50, "stagger": 70, "reach": 40.0, "low": false}]},
+	# the gurney: a charge down its lane, blue first, then red, then blue again. It runs to a wall (and is stunned
+	# 90 frames) or 160 px, and ice it crosses shatters. It is low: a jump clears it.
+	"gurney": {"speed": 0.6, "hp": 16, "damage": 1, "sight": 190.0, "rest": 46, "tall": 24.0, "girth": 28.0,
+		"tell": 46, "charge_speed": 3.0, "charge_dist": 160.0, "front": 32.0, "skid": 60, "over": 26.0,
+		"toss_range": 0.0, "toss_tell": 22, "toss": 7, "toss_recover": 26, "toss_reach": 40.0,
+		"stagger": 90, "hit_stun": 14, "die": 60, "corpse": true, "calm": true, "shudder": true},
+	# a drop of the pair: a red one and a blue one (the level says which), each a quick lunge in its own color. A
+	# pair that is still whole `merge` frames after one of them wakes falls together into a clot.
+	"drop": {"speed": 1.4, "windup": 30, "active": 8, "recovery": 40, "stagger": 60, "reach": 30.0,
+		"range": 24.0, "rest": 20, "hp": 4, "damage": 1, "sight": 150.0, "hit_stun": 10, "tall": 20.0, "girth": 8.0,
+		"die": 30, "cue": 21, "lands": 2, "poise": 50, "calm": true, "lunge": 3.0, "gap": 30, "tight": 30, "merge": 300},
+	# the clot: one slow purple slam, answered by red (it bleeds) or blue (it freezes 150 frames).
+	"clot": {"speed": 0.4, "windup": 64, "active": 8, "recovery": 60, "stagger": 80, "reach": 48.0,
+		"range": 40.0, "rest": 30, "hp": 20, "damage": 1, "sight": 140.0, "hit_stun": 8, "tall": 44.0, "girth": 14.0,
+		"die": 60, "cue": 21, "lands": 2, "poise": 90, "color": "purple", "calm": true},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -528,6 +560,8 @@ class Iris extends Actor:
 class Foe extends Actor:
 	var kind := "husk"
 	var spec: Dictionary = {}
+	var base: Dictionary = {}   # the kind's own spec: `spec` is it with the blow it has chosen merged in
+	var merge_t := 0            # frames a drop has been awake with its mate whole
 	var hp := 0
 	var home := 0.0
 	var lo := 0.0             # how far it will go, left and right
@@ -676,6 +710,7 @@ var tide_offset := 0
 var ice := {}                      # the one slab of ice there is, or {}: {x, y, t}
 var ice_cool := 0
 var base_platforms: Array[Rect2] = []
+var stance_frame := -100         # the frame she last changed color (a Hospice foe waits 6 frames after it)
 var seams: Array = []            # the Hospice's dusk-glass walls: {id, x, w, reward, open, block}
 var boat := {}                     # the ferryman's boat: {x, w, from, to, speed, on, moved}
 var stripes := 0                   # scarf stripes: one for each Chromarch she has beaten
@@ -847,6 +882,11 @@ func _setup_purple(lv: Dictionary) -> void:
 	for r: Dictionary in lv.rooms:
 		rooms.append({"id": String(r.id), "x0": float(r.x0), "x1": float(r.x1),
 			"solved_when": String(r.solved_when), "solved": false})
+	for d: Dictionary in lv.get("foes", []):
+		var f := _place_foe(d, float(d.x))
+		f.facing = int(d.get("facing", -1))
+		f.awake = bool(d.get("awake", false))
+		f.keep_awake = f.awake
 	if stage == "purple_room":
 		grant("purple")   # the debug rooms try every color; the real Hospice's is the Matron's to give
 	for d: Dictionary in lv.get("seams", []):
@@ -1510,20 +1550,24 @@ func stand_y(x: float) -> float:
 ## dropper up on its rope, a lieutenant paired with the one before it that has no partner yet.
 func _place_foe(d: Dictionary, x: float) -> Foe:
 	var kind := String(d.kind)
-	var roam := 300.0 if kind == "beast" else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden"] else 0.0)
+	var roam := 300.0 if kind in ["beast", "gurney"] else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden",
+		"stitcher", "bandager", "drop", "clot"] else 0.0)
 	if kind == "scrambler":
 		roam = 420.0
 	var f := _add_foe(kind, x, roam)
 	if d.has("spec"):
 		# the same kind, run harder: its rules are the kind's, its numbers are the spec's
 		f.spec = FOES[String(d.spec)]
+		f.base = f.spec
 		f.hp = int(f.spec.hp)
+	if d.has("color"):
+		f.color = String(d.color)
 	if kind == "dropper":
 		f.y = _rest_y(f)
 		f.enter("hang")
-	if kind == "lieutenant":
+	if kind == "lieutenant" or kind == "drop":
 		for o: Foe in foes:
-			if o != f and o.kind == "lieutenant" and o.partner == null and o.state != "dead" and o.state != "gone":
+			if o != f and o.kind == kind and o.partner == null and o.state != "dead" and o.state != "gone":
 				o.partner = f
 				f.partner = o
 				break
@@ -1616,6 +1660,7 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 	var f := Foe.new()
 	f.kind = kind
 	f.spec = FOES[kind]
+	f.base = f.spec
 	f.hp = f.spec.hp
 	f.armor = int(f.spec.get("armor", 0))
 	f.x = at
@@ -2160,6 +2205,7 @@ func _wear(color: String) -> void:
 	elif not Colors.can_parry(color):
 		p.exit_lock = 0
 	p.stance = color
+	stance_frame = frame
 	events.append({"type": "stance", "color": p.stance})
 
 
@@ -3320,6 +3366,39 @@ func clear_bruises() -> void:
 		f.bruise = 0
 
 
+## The pair: a drop's clock runs while it is awake and its mate is whole; at `merge` frames they fall together
+## and are a clot (20 health, a slow purple slam), where they stand between them.
+func _merge_pairs() -> void:
+	for f: Foe in foes:
+		if f.kind != "drop" or f.state == "dead" or f.state == "gone":
+			continue
+		var o := f.partner
+		if o == null or o.state == "dead" or o.state == "gone":
+			continue
+		if f.awake or o.awake:
+			f.merge_t += 1
+		if f.merge_t >= int(f.spec.merge) and o.merge_t >= int(o.spec.merge) - 1:
+			var at := (f.x + o.x) * 0.5
+			f.enter("gone")
+			o.enter("gone")
+			var c := _add_foe("clot", at, 90.0)
+			c.awake = true
+			c.keep_awake = true
+			c.facing = 1 if iris.x >= at else -1
+			events.append({"type": "merge", "pos": Vector2(at, c.y - 20.0)})
+			return
+
+
+## A gurney's weight breaks the ice it runs over: a slab under it shatters, and a dam with it.
+func _crush_ice(f: Foe) -> void:
+	var kind := String(ice.get("kind", ""))
+	if kind != "slab" and kind != "vslab":
+		return
+	if absf(float(ice.x) - f.x) < float(ICE.w) * 0.5 + float(f.spec.get("girth", 20.0)) and absf(float(ice.y) - f.y) < 10.0:
+		events.append({"type": "shatter", "what": "ice", "by": "gurney", "pos": Vector2(ice.x, ice.y)})
+		_melt_ice()
+
+
 ## Frozen things are brittle: the red slash breaks a slab within its reach (in the Hospice, as the design has it).
 func _slash_shatters_ice() -> void:
 	var kind := String(ice.get("kind", ""))
@@ -3378,7 +3457,8 @@ func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
 	if marked:
 		f.bruise = 0
 		events.append({"type": "bruise", "on": false, "foe": f.kind, "pos": at})
-	elif p.stance == "purple" and int(f.spec.hp) > 0 and f.state != "dead" and f.state != "gone":
+	elif p.stance == "purple" and int(f.spec.hp) > 0 and f.state != "dead" and f.state != "gone" \
+			and not (bool(f.base.get("no_bruise_winding", false)) and f.state == "windup"):
 		f.bruise = BRUISE_TICKS
 		events.append({"type": "bruise", "on": true, "foe": f.kind, "pos": at})
 	if p.stance == "orange":
@@ -3545,7 +3625,7 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 			if f.kind == "keeper" and before * 2 > int(f.spec.hp) and f.hp * 2 <= int(f.spec.hp):
 				# half gone: from here its bell comes down twice
 				events.append({"type": "keeper_half", "pos": Vector2(f.x, f.y - f.spec.tall)})
-		"beast":
+		"beast", "gurney":
 			f.hp -= amount
 			f.awake = true
 			if f.hp <= 0:
@@ -3710,7 +3790,7 @@ func _foe_think(f: Foe) -> void:
 		_think_mate(f)
 		return
 	match f.kind:
-		"beast":
+		"beast", "gurney":
 			_think_beast(f)
 		"thrower":
 			_think_thrower(f)
@@ -3793,7 +3873,9 @@ func _think_melee(f: Foe) -> void:
 				f.x = nx
 				if s.get("scrambles", false):
 					f.y = stand_y(f.x)  # up a step or down one, as it runs
-			elif f.t > s.rest and absf(iris.y - f.y) < 34.0 and _pair_ready(f):
+			elif f.t > s.rest and absf(iris.y - f.y) < 34.0 and _pair_ready(f) and _calm_ok(f):
+				if s.has("blows"):
+					_next_blow(f)
 				f.enter("windup")
 				f.hit_done = false
 				f.tolled = false
@@ -3816,7 +3898,8 @@ func _think_melee(f: Foe) -> void:
 			if s.get("jet", false):
 				if not f.hit_done and f.t >= int(s.get("lands", 0)):
 					_jet_hits(f)
-			elif not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach):
+			elif not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach) \
+					and not (bool(s.get("low", false)) and iris.y < f.y - 16.0):
 				_resolve_strike(f, false, float(s.get("push", 3.4)))
 			if f.state == "strike" and f.t >= s.active:
 				_foe_fire(f)
@@ -3824,6 +3907,8 @@ func _think_melee(f: Foe) -> void:
 					f.second = false
 					f.tolled = false
 					f.facing = 1 if dx >= 0 else -1
+					if s.has("blows"):
+						_set_blow(f, 1)
 					f.enter("again")
 				else:
 					f.enter("recover")
@@ -3886,6 +3971,27 @@ func _foe_fire(f: Foe) -> void:
 ## A foe that was parried between the two blows of a pair still owes the second: its stagger is
 ## cut short (spec "owed", about half) and the follow-up comes out of it with its full wind-up, so
 ## the cue still comes CUE frames before the blow. A foe that is not owed one goes back to work.
+## A Hospice foe does not begin a blow in the 6 frames after she changes color: a swap for the right color is never
+## punished.
+func _calm_ok(f: Foe) -> bool:
+	return not bool(f.base.get("calm", false)) or frame - stance_frame >= 6
+
+
+## The foe chooses its next blow from its `blows`: a stitcher by turns, a string (the bandager's) from the first.
+func _next_blow(f: Foe) -> void:
+	var blows: Array = f.base.blows
+	var i := 0 if bool(f.base.get("string", false)) else f.count % blows.size()
+	f.count += 1
+	_set_blow(f, i)
+
+
+## Its spec becomes the kind's with blow `i` merged in, and its color the blow's.
+func _set_blow(f: Foe, i: int) -> void:
+	var b: Dictionary = f.base.blows[i]
+	f.spec = f.base.merged(b, true)
+	f.color = String(b.color)
+
+
 func _owed_blow(f: Foe, dx: float) -> void:
 	if not f.second:
 		f.enter("approach")
@@ -3893,6 +3999,8 @@ func _owed_blow(f: Foe, dx: float) -> void:
 	f.second = false
 	f.tolled = false
 	f.facing = 1 if dx >= 0 else -1
+	if f.spec.has("blows"):
+		_set_blow(f, 1)
 	f.enter("again")
 	if f.kind == "bearer":
 		events.append({"type": "unfurl", "pos": Vector2(f.x, f.y - 100.0)})
@@ -4057,8 +4165,14 @@ func _think_beast(f: Foe) -> void:
 					events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 58.0, f.y - 42.0)})
 				else:
 					f.enter("tell")
+					if f.kind == "gurney":
+						f.color = "blue" if f.count % 2 == 0 else "red"   # blue, then red, then blue again
+						f.count += 1
 					events.append({"type": "rake", "pos": Vector2(f.x + f.facing * 20.0, f.y)})
 		"tell":
+			if s.get("shudder", false) and f.t == int(s.tell) - CUE:
+				# the bed shudders and its wheels squeal: CUE frames before it goes
+				events.append({"type": "glint", "who": f, "pos": Vector2(f.x + f.facing * 20.0, f.y - 14.0), "color": f.color})
 			# it follows her with its head until just before it goes: walking past it is no answer
 			if f.t < int(s.tell) - 6:
 				f.facing = 1 if dx >= 0 else -1
@@ -4096,8 +4210,10 @@ func _think_beast(f: Foe) -> void:
 			if not f.hit_done:
 				# the horns catch whatever stands in front of it, unless it is over its back
 				var ahead := (p.x - f.x) * f.facing
-				if ahead > 4.0 and ahead < s.front + 8.0 and p.y > f.y - 40.0 and p.y < f.y + 20.0:
+				if ahead > 4.0 and ahead < s.front + 8.0 and p.y > f.y - float(s.get("over", 40.0)) and p.y < f.y + 20.0:
 					_resolve_strike(f, false, 5.2)
+			if f.kind == "gurney":
+				_crush_ice(f)
 			if f.state != "charge":
 				return  # turned aside
 			if crash:
@@ -4870,7 +4986,7 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			f.bruise = 0   # a freeze clears a bruise
 			events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 			_freeze_water((p.x + f.x) * 0.5, p.y - 14.0)
-		if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer"].has(f.kind):
+		if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer", "gurney"].has(f.kind):
 			# a yellow parry blinds the attacker for a while, after its stagger (an eyeless one
 			# staggers longer instead, and a boss is not blinded by any parry)
 			if f.spec.get("eyeless", false):
@@ -6044,6 +6160,8 @@ func step(input: Dictionary = {}) -> void:
 	_iris_hits()
 	for f: Foe in foes:
 		_foe_think(f)
+	if veins != null:
+		_merge_pairs()
 	_bolts_fly()
 	_halo_fly()
 	if light != null:
