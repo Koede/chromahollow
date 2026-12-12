@@ -1281,6 +1281,20 @@ func _react() -> void:
 			"keeper_down":
 				_play("bell", 0.62, 2.0)
 				shake = maxi(shake, 26)
+			"stitch":
+				_play("tick", 1.4, -2.0)
+			"linen":
+				_play("tick", 0.6, -6.0)
+			"dark":
+				_play("swell", 0.5, -2.0)
+				shake = maxi(shake, 8)
+			"matron_phase":
+				shake = maxi(shake, 12)
+				_play("bell", 0.7, -2.0)
+			"matron_down":
+				shake = maxi(shake, 22)
+				_play("crash", 0.7)
+				_burst(e.pos + Vector2(0.0, -40.0), 20, Color(0.7, 0.45, 1.0, 0.9), 2.6, 0.1, 40)
 			"spark":
 				_play("spark")
 				wind_want = 0.0
@@ -2059,7 +2073,7 @@ func _loop(clip: String, offset := 0) -> Array:
 
 const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "husk_", "dropper": "husk_",
 	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
-	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_"}
+	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_"}
 
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
@@ -2494,6 +2508,33 @@ func _paint_veins(c: CanvasItem) -> void:
 		var a := 1.0 if left > int(Sim.ICE.crack) else 0.5 + 0.5 * float(left) / float(Sim.ICE.crack)
 		c.draw_rect(Rect2(o.x, o.y, w, 4), Color(0.75, 0.9, 1.0, 0.85 * a))
 		c.draw_rect(Rect2(o.x, o.y, w, 1), Color(1, 1, 1, a))
+	_paint_matron_room(c)
+
+
+## The Long Ward's placeholders: a trough of red light and a trough of blue at the ends of her arena, the linen
+## columns that fall in the second and third phase (a pale line shows where, then a column drops), and the dark that
+## comes when the third phase starts. (Placeholder.)
+func _paint_matron_room(c: CanvasItem) -> void:
+	if game.arena.is_empty():
+		return
+	var floor_y := game.ground
+	for side in 2:
+		var x: float = float(game.arena[side])
+		var o := _screen(x - 8.0, floor_y - 10.0)
+		var col := RED if side == 0 else BLUE
+		c.draw_rect(Rect2(o.x, o.y, 16, 10), Color(0.1, 0.05, 0.16))
+		c.draw_rect(Rect2(o.x + 2, o.y + 2, 12, 6), Color(col, 0.55))
+		c.draw_rect(Rect2(o.x, o.y, 16, 10), Color(col, 0.9), false, 1.0)
+	for h: Dictionary in game.hazards:
+		var t := int(h.t)
+		var o := _screen(float(h.x) - Sim.LINEN_HALF, floor_y - 200.0)
+		var w := Sim.LINEN_HALF * 2.0
+		if t < Sim.LINEN_DROP:
+			c.draw_rect(Rect2(o.x, o.y + 200.0 - 2.0, w, 2), Color(0.95, 0.92, 0.85, 0.3 + 0.5 * float(t) / float(Sim.LINEN_DROP)))
+		else:
+			c.draw_rect(Rect2(o.x, o.y, w, 200.0), Color(0.95, 0.92, 0.85, 0.85))
+	if game.dark and not game.matron_done:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.0, 0.06, 0.45))
 
 
 ## A basin as a bowl: red and blue meet in it, the stir is a swirl of the two, and when it sets it is dusk-glass.

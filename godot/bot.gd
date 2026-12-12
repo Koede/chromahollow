@@ -10,13 +10,19 @@ const HearthMachines := preload("res://hearth_machines.gd")
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
 	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0,
-	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0}
+	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
 var dashed := false      # it has dashed on this jump over a pit
 var wear := "red"        # the color it puts on as soon as it owns it ("" keeps gray); it must be a primary to parry
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
+## The Matron: `false` plays the doc's best route (blue for her sweeps, then red inside the freeze); `true` parries in white and
+## cuts in white, the plain route that takes about twice as long.
+var matron_plain := false
+## Windows the bot has opened on her (a clean parry), for the test that counts them.
+var matron_windows := 0
+
 var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
@@ -40,7 +46,7 @@ func decide(g: Sim) -> Dictionary:
 	var want_color := "yellow" if g.stage == "yellow" and g.owns("yellow") else wear
 	if g.stage == "orange" and plan_color != "" and g.owns(plan_color):
 		want_color = plan_color
-	if want_color != "" and g.owns(want_color) and p.stance != want_color:
+	if want_color != "" and g.owns(want_color) and p.stance != want_color and p.state != "parry":
 		out["color"] = want_color
 
 	# a clean parry has just landed: answer it, the lunge before the axe and the crush after
@@ -49,7 +55,7 @@ func decide(g: Sim) -> Dictionary:
 	var first := _first_blow(g)
 	var soon := _blow_eta(g, first) if first != null else 999.0
 	if p.state == "free" and p.free > 0 and (p.riposte_foe != null or g.bolts.is_empty()) and (soon > 40.0 or first == p.riposte_foe) \
-			and _bolt_eta(g) > 40.0:
+			and _bolt_eta(g) > 40.0 and not (p.riposte_foe != null and p.riposte_foe.kind == "matron"):
 		out["heavy" if g.has_axe and p.on_ground else "light"] = true
 		return out
 
@@ -102,6 +108,8 @@ func decide(g: Sim) -> Dictionary:
 		_fight_cog(g, foe, out)
 	elif foe.kind == "vigil":
 		_fight_vigil(g, foe, out)
+	elif foe.kind == "matron":
+		_fight_matron(g, foe, out)
 	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"]:
 		_fight_guarded(g, foe, out)
 	else:
@@ -147,7 +155,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 			return 999.0
-		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot":
+		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
@@ -195,7 +203,7 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue      # an eye is met by its flare, a sleeping cog is left to sleep
 		if f.kind == "dropper" and f.state in ["hang", "drop_tell", "fall", "crush"]:
 			continue  # walk on: out from under it is the answer
-		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) \
+		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or (f.kind == "matron" and not f.awake) \
 				or (f.kind == "vigil" and not g.vigil_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
@@ -303,8 +311,13 @@ func _wear_against(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 	var want := foe.color
 	if want == "purple":
 		want = "blue"
-	if (want == "red" or want == "blue") and g.owns(want) and g.iris.stance != want and g.iris.state == "free":
-		out["color"] = want
+	if foe.kind == "matron" and matron_plain:
+		want = ""
+		if g.iris.state == "free":
+			out["color"] = ""
+		return
+	if (want == "red" or want == "blue") and g.owns(want) and g.iris.state == "free":
+		out["color"] = want   # (every frame: the bot's default color is pressed first, and must not win back)
 
 
 func _eta(foe: Sim.Foe) -> float:
@@ -909,6 +922,38 @@ func _climb(g: Sim, r: Rect2, x: float, out: Dictionary) -> bool:
 		if p.vy > -0.4 and p.jumps > 0 and p.y > r.position.y + 2.0:
 			out["jump"] = true
 	return true
+
+
+## The Matron: parry what she throws (the blow's own color, or blue for her lamp), swap to red inside a freeze and cut
+## three times; step out of a column before it drops; hold still outside her reach and let her come.
+func _fight_matron(g: Sim, m: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	for h: Dictionary in g.hazards:
+		if absf(p.x - float(h.x)) < g.LINEN_HALF + 14.0 and int(h.t) < g.LINEN_DROP - 1:
+			var away := -1 if p.x <= float(h.x) else 1
+			if p.x < float(g.arena[0]) + 30.0:
+				away = 1
+			elif p.x > float(g.arena[1]) - 30.0:
+				away = -1
+			_go(g, away, out)
+			return
+	var dist := absf(m.x - p.x)
+	var toward := 1 if m.x >= p.x else -1
+	if m.state == "stagger":
+		if m.t <= 1:
+			matron_windows += 1
+		if not matron_plain and g.owns("red") and p.state == "free":
+			out["color"] = "red"
+		elif matron_plain and p.state == "free":
+			out["color"] = ""
+		_press(g, m, out, false)
+		return
+	if p.state == "free" and p.facing != toward:
+		out["right" if toward > 0 else "left"] = true
+	elif dist < 36.0 and p.state == "free":
+		_go(g, -toward, out)
+	elif dist > 110.0:
+		_go(g, toward, out)
 
 
 ## Whether a lens-eye that can see the spot x is still alive.
