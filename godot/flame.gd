@@ -292,6 +292,20 @@ func light_node(id: String) -> bool:
 	return any
 
 
+## Whether fire has been on this wick (burning now, burned or cut): a wick that was lit and is out has ash.
+func touched(edge_id: String) -> bool:
+	var e: Edge = edges[edge_id]
+	return not (e.fronts.is_empty() and e.ash.is_empty() and e.gaps.is_empty())
+
+
+## Whether fire has been on any wick that ends at this node.
+func node_touched(id: String) -> bool:
+	for e: Edge in nodes[id].edges:
+		if touched(e.id):
+			return true
+	return false
+
+
 ## The place on a wick nearest `at`: {edge, s (tenths), dist (px), pos}, or {} with none.
 func closest(at: Vector2) -> Dictionary:
 	var best := {}

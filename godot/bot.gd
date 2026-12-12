@@ -17,6 +17,7 @@ var wear := "red"        # the color it puts on as soon as it owns it ("" keeps 
 var juggled := 0         # air cuts made on a lifted husk this time off the ground
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
+var plan_color := ""     # the color the Amber Hearth's plan wants her in just now ("" for her own)
 var vigil_mode := "timing"   # the Vigil Keeper: "timing" parries its blows and counters; "mirrors" never swings at it,
 						# turns the left pair of mirrors and lets its own beam find its crown (and parries the halo)
 
@@ -34,6 +35,8 @@ func decide(g: Sim) -> Dictionary:
 	var out := {}
 	# once she has the color it wears, she wears it (by a pick, not a toggle: the bot sends what it wants)
 	var want_color := "yellow" if g.stage == "yellow" and g.owns("yellow") else wear
+	if g.stage == "orange" and plan_color != "" and g.owns(plan_color):
+		want_color = plan_color
 	if want_color != "" and g.owns(want_color) and p.stance != want_color:
 		out["color"] = want_color
 
@@ -81,8 +84,10 @@ func decide(g: Sim) -> Dictionary:
 		return out
 
 	var foe := _nearest(g, 1e9, true)
+	if foe != null:
+		plan_color = ""
 	if foe == null:
-		if not _plan(g, out):
+		if not _plan(g, out) and not _hearth_plan(g, out):
 			_travel(g, out)
 	elif foe.kind == "beast":
 		_fight_beast(g, foe, out)
@@ -694,6 +699,38 @@ func _plan(g: Sim, out: Dictionary) -> bool:
 				continue
 			_cut(g, m, a, out)
 			return true
+	return false
+
+
+## The Amber Hearth's rooms, by the level's `hearth_plan`. An entry runs while she is between its `at` and its
+## `past`: its actions in order, the first one not yet done. A `shine` stands at `stand`, faces the way it
+## says in yellow and holds her beam until its wick has had fire on it (`edge`); a `wait` stands where it
+## says until the brazier `wait` burns (and the gate `gate`, if it names one, lets her through). Returns
+## whether it took the frame.
+func _hearth_plan(g: Sim, out: Dictionary) -> bool:
+	plan_color = ""
+	if g.flame == null:
+		return false
+	var p := g.iris
+	for e: Dictionary in g.level(g.stage).get("hearth_plan", []):
+		if p.x < float(e.at) or p.x > float(e.past):
+			continue
+		for a: Dictionary in e.do:
+			if a.has("shine"):
+				if g.flame.touched(String(a.edge)):
+					continue
+				_stand_at(g, {"at": a.stand, "face": a.face}, out)
+				plan_color = "yellow"
+				if p.state == "free" and p.facing == int(a.face) and p.stance == "yellow" and absf(float(a.stand) - p.x) <= 14.0:
+					out["shine"] = true
+				return true
+			if a.has("wait"):
+				var lit: bool = g.flame.is_lit(String(a.wait))
+				if lit and (not a.has("gate") or g.hearth.passable(String(a.gate))):
+					continue
+				if a.has("stand"):
+					_stand_at(g, {"at": a.stand, "face": 1}, out)
+				return true
 	return false
 
 
