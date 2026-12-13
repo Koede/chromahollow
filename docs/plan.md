@@ -391,3 +391,16 @@ A tertiary is wearable only when she owns it **and** the way to it is open (its 
 
 Guessed: all the numbers; that amber, indigo and magenta keep the ordinary three-cut chain (only vermilion and teal change the third cut); that a boss takes a shortened version of resin, pull and lull so none can lock it down; that the spring is the first of her two jumps and keeps the double jump; that a barge drifts back after 7 s unless she is on it. Not built: the powers' own pictures (placeholders: a green coil, a teal plank, pale stars, a brown wall, a magenta drape), and their worlds (one slice each, after this).
 
+
+## The mixed colors: worlds and ways in (2026-12-13)
+
+Each tertiary has a short world (`vermilion`, `amber`, `lime`, `teal`, `indigo`, `magenta` .json, written by `godot/tools/gen_tertiary.py`): three gates that only that stance answers, then a keeper in an arena at the far end. All placeholder art (plain tinted back, simple shapes). Names are guesses: THE VERMILION WORKS (foreman), THE AMBER RELIQUARY (curator), THE LIME TERRACES (gardener), THE TEAL LAGOON (harbormaster), THE INDIGO OBSERVATORY (astronomer), THE MAGENTA THEATRE (impresario).
+
+Gates: vermilion rusts (third cut breaks them), amber combs (open when enough foes are in resin at once), lime slick walls (spring plus double jump), teal ring and barge over water (third cut at the ring calls the ferry barge to the near dock; she boards and is carried), indigo stars (solid only while indigo is worn), magenta curtains (open on every fourth landed cut, the ovation).
+
+Guesses, to be overruled freely:
+- A tertiary world *lends* its color for the length of the world, so its gates can be met. She keeps it only when the keeper falls (then it comes back with the take scene); it never leaves the world as a loan.
+- Amber uses combs because resin alone could not gate anything.
+- Walls of kind rust, comb, curtain, slick give no wall hold (otherwise wall-kicks climb anything).
+- Keepers: 24 hp, glance unless staggered, strike twice at half health, name two blows (a parent color, then the tertiary).
+- Ways in from Gray Hollow reuse the four hub departures, each offering more worlds in order: the ferry also takes her to teal and indigo, the light to amber, the embers to vermilion, the last tree to lime and magenta.
