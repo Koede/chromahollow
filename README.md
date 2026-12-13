@@ -87,6 +87,6 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - No controller has been tried; the controller column above is written, not tested.
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
-- Only red exists. The other three colors, mixing, and the rest of the color wheel are not in.
+- Red, blue, yellow, orange and purple have stages (`--stage=` or their flags); green's Verdant Overgrowth is in too (`--green`, see `docs/plan.md`), with flat placeholder pictures. The stages are not yet joined by a world map, and the rest of the color wheel is not in.
 - The companion, the hub, the map between worlds, and anything to find off the main path.
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.

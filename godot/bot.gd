@@ -10,7 +10,8 @@ const HearthMachines := preload("res://hearth_machines.gd")
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
 	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0,
-	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0}
+	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0,
+	"thorn": 130.0, "creeper": 150.0, "sporecap": 120.0, "gardener": 300.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -23,6 +24,9 @@ var quiet := false       # it also does the optional Quiet Ward after purple is 
 var matron_plain := false
 ## Windows the bot has opened on her (a clean parry), for the test that counts them.
 var matron_windows := 0
+## The Gardener's windows the bot has opened on her (a clean parry), for the test that counts them.
+var gardener_windows := 0
+var in_window := false
 
 var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
@@ -45,6 +49,8 @@ func decide(g: Sim) -> Dictionary:
 		slid = false
 	var out := {}
 	# once she has the color it wears, she wears it (by a pick, not a toggle: the bot sends what it wants)
+	if g.stage == "green" and wear == "red":
+		wear = "yellow"   # the Overgrowth is met in her two parent colors; yellow is the one a seed wants last
 	var want_color := "yellow" if g.stage == "yellow" and g.owns("yellow") else wear
 	if g.stage == "orange" and plan_color != "" and g.owns(plan_color):
 		want_color = plan_color
@@ -98,7 +104,7 @@ func decide(g: Sim) -> Dictionary:
 	if foe != null:
 		plan_color = ""
 	if foe == null:
-		if not _plan(g, out) and not _hearth_plan(g, out) and not _heat_hold(g, 1):
+		if not _plan(g, out) and not _hearth_plan(g, out) and not _heat_hold(g, 1) and not _green_plan(g, out):
 			_travel(g, out)
 	elif foe.kind == "beast" or foe.kind == "gurney":
 		_fight_beast(g, foe, out)
@@ -112,6 +118,10 @@ func decide(g: Sim) -> Dictionary:
 		_fight_vigil(g, foe, out)
 	elif foe.kind == "matron":
 		_fight_matron(g, foe, out)
+	elif foe.kind == "gardener":
+		_fight_gardener(g, foe, out)
+	elif foe.kind == "sporecap":
+		_fight_sporecap(g, foe, out)
 	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"]:
 		_fight_guarded(g, foe, out)
 	else:
@@ -157,7 +167,8 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 			return 999.0
-		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron":
+		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron", \
+		"thorn", "creeper", "gardener":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
@@ -205,7 +216,7 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue      # an eye is met by its flare, a sleeping cog is left to sleep
 		if f.kind == "dropper" and f.state in ["hang", "drop_tell", "fall", "crush"]:
 			continue  # walk on: out from under it is the answer
-		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or (f.kind == "matron" and not f.awake) \
+		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or ((f.kind == "matron" or f.kind == "gardener") and not f.awake) \
 				or (f.kind == "vigil" and not g.vigil_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
@@ -315,14 +326,14 @@ func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 ## attacker: the cleanest shatter), and what she wears for a plain one. She puts it on as the cue shows.
 func _wear_against(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 	var want := foe.color
-	if want == "purple":
-		want = "blue"
+	if want == "purple" or want == "green":
+		want = "blue"   # (a green blow is turned by either half of green: blue freezes the attacker, the cleanest)
 	if foe.kind == "matron" and matron_plain:
 		want = ""
 		if g.iris.state == "free":
 			out["color"] = ""
 		return
-	if (want == "red" or want == "blue") and g.owns(want) and g.iris.state == "free":
+	if (want == "red" or want == "blue" or want == "yellow") and g.owns(want) and g.iris.state == "free":
 		out["color"] = want   # (every frame: the bot's default color is pressed first, and must not win back)
 
 
@@ -988,6 +999,100 @@ func _fight_matron(g: Sim, m: Sim.Foe, out: Dictionary) -> void:
 		_go(g, toward, out)
 
 
+## The Gardener: parry what she throws (the blow's own color, or blue for a green one), cut inside the reel, step out of
+## a bramble before it rises, and otherwise hold still outside her reach and let her come.
+func _fight_gardener(g: Sim, m: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	for h: Dictionary in g.hazards:
+		if absf(p.x - float(h.x)) < g.LINEN_HALF + 14.0 and int(h.t) < g.LINEN_DROP - 1:
+			var away := -1 if p.x <= float(h.x) else 1
+			if p.x < float(g.arena[0]) + 30.0:
+				away = 1
+			elif p.x > float(g.arena[1]) - 30.0:
+				away = -1
+			_go(g, away, out)
+			return
+	var dist := absf(m.x - p.x)
+	var toward := 1 if m.x >= p.x else -1
+	if m.state != "stagger":
+		in_window = false
+	if m.state == "stagger":
+		if not in_window:
+			gardener_windows += 1
+			in_window = true
+		if p.state == "free" and g.owns("green") and p.stance != "green":
+			out["color"] = "green"   # the poison keeps working after the reel
+		_press(g, m, out, false)
+		return
+	if p.state == "free" and p.facing != toward:
+		out["right" if toward > 0 else "left"] = true
+	elif dist < 36.0 and p.state == "free":
+		_go(g, -toward, out)
+	elif dist > 110.0:
+		_go(g, toward, out)
+
+
+## A sporecap's cloud cannot be parried, only jumped or stood outside of: she goes in just after it vents, jumps as
+## the next one swells, and cuts it down in between.
+func _fight_sporecap(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var dist := absf(foe.x - p.x)
+	var toward := 1 if foe.x >= p.x else -1
+	if foe.state == "windup" or foe.state == "strike":
+		if dist < float(foe.spec.reach) + 10.0:
+			if foe.state == "windup" and float(foe.spec.windup) - foe.t <= 10.0 and p.on_ground:
+				out["jump"] = true
+				out["right" if toward > 0 else "left"] = true
+			elif foe.state == "windup" and p.on_ground and float(foe.spec.windup) - foe.t > 10.0:
+				_press(g, foe, out)
+		return
+	_press(g, foe, out)
+
+
+## The Overgrowth's cliffs. At the foot of each one ahead of her the seed wants water and light: a blue cut, then a
+## yellow one within SEED_HOLD frames; then the vine is climbed (toward the wall, up) and the ledge vault takes her
+## over the top. Once the green is hers one third cut does both.
+func _green_plan(g: Sim, out: Dictionary) -> bool:
+	if g.stage != "green" or g.done:
+		return false
+	var p := g.iris
+	for sd: Dictionary in g.seeds:
+		var fx := float(sd.x)
+		if p.x > fx + 4.0:
+			continue
+		if fx - p.x > 220.0:
+			return false
+		var v := g.vine_of(String(sd.id))
+		if p.state != "free" and p.state != "light" and p.state != "heavy":
+			return true
+		if not v.is_empty():
+			out["right"] = true
+			out["up"] = true
+			return true
+		var at := fx - 34.0
+		var dx := at - p.x
+		if absf(dx) > 6.0:
+			_go(g, 1 if dx > 0.0 else -1, out)
+			return true
+		if p.facing != 1:
+			out["right"] = true
+			return true
+		var color := "blue" if int(sd.wet) == 0 and int(sd.lit) == 0 else ("yellow" if int(sd.lit) == 0 else "blue")
+		if g.owns("green") and g.iris.stance == "green":
+			color = "green"
+		elif g.owns("green"):
+			color = "green"
+		wear = color
+		if p.stance != color:
+			out["color"] = color
+			return true
+		vein_beat += 1
+		if vein_beat % 6 == 0:
+			out["light"] = true
+		return true
+	return false
+
+
 ## Whether a lens-eye that can see the spot x is still alive.
 func _eye_alive(g: Sim, x: float) -> bool:
 	for f: Sim.Foe in g.foes:
@@ -1114,7 +1219,7 @@ func _travel(g: Sim, out: Dictionary) -> void:
 			target = g.ledger_x + 4.0
 			if p.x > 2600.0 and p.x < wing:
 				target = shortcut - 4.0
-	elif g.stage == "yellow" or g.stage == "yellow_room":
+	elif g.stage == "yellow" or g.stage == "yellow_room" or g.stage == "green":
 		target = g.exit_x + 4.0
 	elif g.stage == "red":
 		target = g.exit_x + 4.0
