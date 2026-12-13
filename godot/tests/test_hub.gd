@@ -58,7 +58,7 @@ func _init() -> void:
 	check("with red only, the ferryman rows to blue", g.hub.world_of(g, d) == "blue")
 	check("the light is open to someone with red", g.hub.world_of(g, g.hub.dep("field_light")) == "yellow")
 	check("the embers want red and yellow", g.hub.world_of(g, g.hub.dep("court_embers")) == "")
-	check("the tree's way waits for a green stage that does not exist yet", g.hub.world_of(hub(["red", "yellow", "blue"]), g.hub.dep("last_tree")) == "" or not Sim.STAGES.has("green"))
+	check("the last tree takes red, yellow and blue to the Overgrowth", hub(["red", "yellow", "blue"]).hub.world_of(hub(["red", "yellow", "blue"]), g.hub.dep("last_tree")) == "green")
 	var two := hub(["red", "blue"])
 	check("with blue taken the ferryman's second ride is purple", two.hub.world_of(two, two.hub.dep("jetty")) == "purple")
 	var all := hub(["red", "blue", "purple"])
