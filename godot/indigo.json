@@ -1,0 +1,133 @@
+{
+ "note": "Indigo (blue leaning purple): an observatory under a night sky. The pits are 260 px; the stars over them are solid only while indigo is worn.",
+ "name": "THE INDIGO OBSERVATORY",
+ "width": 2700,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [],
+ "pits": [
+  [
+   640,
+   900
+  ],
+  [
+   1400,
+   1660
+  ],
+  [
+   2000,
+   2220
+  ]
+ ],
+ "lanterns": [
+  40,
+  940,
+  1700,
+  2260
+ ],
+ "foes": [
+  {
+   "kind": "husk",
+   "x": 1000,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1120,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1200,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1780,
+   "facing": -1
+  },
+  {
+   "kind": "astronomer",
+   "x": 2480,
+   "facing": -1
+  }
+ ],
+ "exit": 2670,
+ "arena": [
+  2300,
+  2640
+ ],
+ "stars": [
+  [
+   648,
+   128,
+   30
+  ],
+  [
+   706,
+   110,
+   30
+  ],
+  [
+   764,
+   110,
+   30
+  ],
+  [
+   822,
+   128,
+   30
+  ],
+  [
+   870,
+   128,
+   28
+  ],
+  [
+   1408,
+   128,
+   30
+  ],
+  [
+   1466,
+   110,
+   30
+  ],
+  [
+   1524,
+   110,
+   30
+  ],
+  [
+   1582,
+   128,
+   30
+  ],
+  [
+   1630,
+   128,
+   28
+  ],
+  [
+   2008,
+   128,
+   30
+  ],
+  [
+   2064,
+   110,
+   30
+  ],
+  [
+   2120,
+   128,
+   30
+  ],
+  [
+   2176,
+   128,
+   30
+  ]
+ ]
+}

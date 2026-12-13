@@ -21,7 +21,9 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
 	"purple": "res://purple.json",
 	"purple_room": "res://purple_room.json",
-	"tertiary_room": "res://tertiary_room.json"}  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
+	"tertiary_room": "res://tertiary_room.json",
+	"vermilion": "res://vermilion.json", "amber": "res://amber.json", "lime": "res://lime.json",
+	"teal": "res://teal.json", "indigo": "res://indigo.json", "magenta": "res://magenta.json"}  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -397,6 +399,46 @@ const FOES := {
 		"blows": [{"name": "thrust", "color": "red", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
 			{"name": "sweep", "color": "blue", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
 			{"name": "lamp", "color": "purple", "windup": 60, "active": 8, "recovery": 64, "reach": 96.0, "low": false}]},
+	# The keepers of the six leaning mixed colors' worlds (see tertiary.gd). The keeper's rules: blades glance off
+	# unless it reels from a parry; its first blow is a parent's color, its second the mixed color's (a red or yellow
+	# shield answers a vermilion blow, and so on); worn down to half it swings twice. A parry staggers it, and
+	# the mixed color is its weakness. It wakes when she is 24 px inside its arena (`arena_boss`).
+	"foreman": {"speed": 0.7, "windup": 52, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 58.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "vermilion", "no_resin": false,
+		"blows": [{"name": "slam", "color": "red", "windup": 52, "active": 6, "recovery": 50, "reach": 58.0},
+			{"name": "swing", "color": "vermilion", "windup": 58, "active": 8, "recovery": 56, "reach": 88.0, "low": false}]},
+	"curator": {"speed": 0.7, "windup": 40, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 52.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "amber", "no_resin": false,
+		"blows": [{"name": "tap", "color": "yellow", "windup": 40, "active": 6, "recovery": 50, "reach": 52.0},
+			{"name": "seep", "color": "amber", "windup": 62, "active": 10, "recovery": 60, "reach": 110.0, "low": true}]},
+	"gardener": {"speed": 0.7, "windup": 44, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 56.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "lime", "no_resin": false,
+		"blows": [{"name": "snip", "color": "yellow", "windup": 44, "active": 6, "recovery": 50, "reach": 56.0},
+			{"name": "vine", "color": "lime", "windup": 60, "active": 8, "recovery": 56, "reach": 120.0, "low": true}]},
+	"harbormaster": {"speed": 0.7, "windup": 52, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 64.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "teal", "no_resin": false,
+		"blows": [{"name": "hook", "color": "blue", "windup": 52, "active": 6, "recovery": 50, "reach": 64.0},
+			{"name": "wave", "color": "teal", "windup": 62, "active": 12, "recovery": 60, "reach": 132.0, "low": true}]},
+	"astronomer": {"speed": 0.7, "windup": 46, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 60.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "indigo", "no_resin": false,
+		"blows": [{"name": "bolt", "color": "blue", "windup": 46, "active": 6, "recovery": 50, "reach": 60.0},
+			{"name": "comet", "color": "indigo", "windup": 66, "active": 8, "recovery": 62, "reach": 100.0, "low": false}]},
+	"impresario": {"speed": 0.7, "windup": 40, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 56.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "magenta", "no_resin": false,
+		"blows": [{"name": "jab", "color": "red", "windup": 40, "active": 6, "recovery": 50, "reach": 56.0},
+			{"name": "flourish", "color": "magenta", "windup": 60, "active": 8, "recovery": 58, "reach": 92.0, "low": false}]},
 	# a mannequin: stands where it is put and takes a cut, for the stage-hands' rooms; it never strikes.
 	"mannequin": {"speed": 0.0, "windup": 9999, "active": 6, "recovery": 40, "stagger": 20, "reach": 0.0,
 		"range": 0.0, "rest": 30, "hp": 40, "damage": 0, "sight": 0.0, "hit_stun": 6, "tall": 44.0, "die": 20,
@@ -819,6 +861,8 @@ var answered := {}                 # owner of a hostile beam she has parried -> 
 var home_x := 0.0                  # where the red cloth is tied
 var home_t := 0                    # frames since she stopped there, or 0
 var tert: Tertiary = null          # what the leaning mixed colors do and the level objects they work on (tertiary.gd)
+var lent := {}                     # colors she wears here but has not taken: they do not leave the stage with her
+var tert_boss: Foe = null          # the keeper of a leaning mixed color's world
 var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
 var depart := ""                   # the world she is leaving the hub for, once she has chosen
 var depart_from := ""              # ... and the hub's departure that took her
@@ -855,6 +899,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_purple(lv)
 	elif stage == "tertiary_room":
 		_setup_tertiary_room(lv)
+	elif Tertiary.OWNERS.has(stage):
+		_setup_tertiary_world(lv)
 	elif stage == "orange":
 		_setup_orange(lv)
 	elif stage == "yellow" or stage == "yellow_room":
@@ -1005,6 +1051,38 @@ func _setup_purple(lv: Dictionary) -> void:
 	base_platforms = platforms.duplicate()   # the Hospice's own ledges: the dusk-glass of its basins is added to these
 	veins = Veins.new(self)
 	veins.load_level(lv)
+
+
+## One of the six leaning mixed colors' worlds (vermilion.json, amber.json, ...). She comes in owning the colors the
+## way to it needs (its primary, its secondary and the secondary's parents); the color itself is the keeper's to
+## give. The keeper sleeps in `arena` until she is well inside it.
+func _setup_tertiary_world(lv: Dictionary) -> void:
+	has_axe = true
+	for c: String in Colors.needs(stage):
+		grant(c)
+		for pr: String in Colors.primaries_of(c):
+			grant(pr)
+	stripes = 3
+	# The color is lent to her for the length of its world, so that the world's own gates can be met with it: she
+	# keeps it, and takes it out of the world, only when the keeper falls (see _take_tertiary).
+	grant(stage)
+	lent[stage] = true
+	exit_x = float(lv.exit)
+	arena = [float(lv.arena[0]), float(lv.arena[1])]
+	for d: Dictionary in lv.get("foes", []):
+		var f := _place_foe(d, float(d.x))
+		f.facing = int(d.get("facing", -1))
+		f.awake = bool(d.get("awake", false))
+		f.keep_awake = f.awake
+		if f.spec.get("arena_boss", false):
+			f.lo = float(arena[0]) + 20.0
+			f.hi = float(arena[1]) - 20.0
+			tert_boss = f
+	sable = _add_foe("sable", 0.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 0.0, 0.0)
+	keeper.enter("gone")
+	events = []
 
 
 ## DEBUG ONLY: the six leaning mixed colors in small rooms (tertiary_room.json), every color hers.
@@ -1763,7 +1841,7 @@ func _stand_blocks() -> void:
 	for b: Dictionary in blocks:
 		if not b.open:
 			solids.append(b.rect)
-			smooth.append(b.kind == "gate" or b.kind == "slick")
+			smooth.append(b.kind == "gate" or b.kind == "slick" or b.kind == "rust" or b.kind == "comb" or b.kind == "curtain")   # no hold on these: a wall the mixed colors open is not climbed
 			hanging.append(bool(b.get("hanging", false)))
 
 
@@ -1789,7 +1867,7 @@ func stand_y(x: float) -> float:
 func _place_foe(d: Dictionary, x: float) -> Foe:
 	var kind := String(d.kind)
 	var roam := 300.0 if kind in ["beast", "gurney"] else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden",
-		"stitcher", "bandager", "drop", "clot"] else 0.0)
+		"stitcher", "bandager", "drop", "clot", "foreman", "curator", "gardener", "harbormaster", "astronomer", "impresario"] else 0.0)
 	if kind == "scrambler":
 		roam = 420.0
 	var f := _add_foe(kind, x, roam)
@@ -2557,6 +2635,9 @@ func _follow_lead() -> void:
 	elif stage == "purple":
 		p.facing = 1 if bed_x > p.x else -1         # at the bed's far side, to the Matron's linen
 		p.enter("take")
+	elif Tertiary.OWNERS.has(stage):
+		p.facing = 1 if tert_boss.x > p.x else -1   # to the fallen keeper
+		p.enter("take")
 	else:
 		var pole := pole_x()
 		p.facing = -bearer.facing if absf(pole - p.x) < 1.0 else (1 if pole > p.x else -1)
@@ -3012,6 +3093,8 @@ func _advance() -> void:
 				_take_yellow()
 			elif stage == "purple":
 				_take_purple()
+			elif Tertiary.OWNERS.has(stage):
+				_take_tertiary()
 			else:
 				# kneeling at the fallen banner: the red leaves the cloth and comes to her
 				if p.t == TAKE_KNEEL:
@@ -3800,7 +3883,7 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.spec.get("glances", false):
 		return f.state != "stagger"
 	if f.kind == "cog":
 		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
@@ -3971,6 +4054,9 @@ func _awake(f: Foe) -> bool:
 		"keeper":
 			return court_on
 		"matron":
+			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0
+			return f.awake
+		"foreman", "curator", "gardener", "harbormaster", "astronomer", "impresario":
 			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0
 			return f.awake
 		"bearer":
@@ -4183,7 +4269,7 @@ func _think_melee(f: Foe) -> void:
 				f.tolled = false
 				f.echo = false
 				# worn down, the keeper swings twice; a pike always thrusts twice
-				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
+				f.second = ((f.kind == "keeper" or f.kind == "warden" or bool(s.get("twice_at_half", false))) and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
 				if f.kind == "matron":
 					f.second = f.stitch
 				_pick_rhythm(f)
@@ -6387,6 +6473,45 @@ func _story_purple(from_x: float) -> void:
 			events.append({"type": "exit"})
 
 
+## A leaning mixed color's world: when its keeper falls she is walked to it and kneels, the color crosses to her,
+## she rises, and the way out is the stage's `exit`.
+func _story_tertiary() -> void:
+	var p := iris
+	if done:
+		return
+	var b := tert_boss
+	if b != null and b.state == "dead" and lent.has(stage) and not led and p.state == "free" and p.on_ground and b.t > 40:
+		_begin_lead(tertiary_take_spot())
+	if owns(stage) and not lent.has(stage) and p.x >= exit_x and p.on_ground and p.state == "free":
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "exit"})
+
+
+## Where she kneels to its fallen keeper: a reach short of it, on the side she is on.
+func tertiary_take_spot() -> float:
+	var b := tert_boss
+	return b.x - signf(b.x - iris.x) * 52.0 if absf(b.x - iris.x) > 4.0 else b.x - 52.0
+
+
+## The color leaves the keeper's body and crosses to her.
+func _take_tertiary() -> void:
+	var p := iris
+	var b := tert_boss
+	var at := Vector2(b.x, b.y - 50.0)
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": at})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		lent.erase(stage)
+		grant(stage)
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = stage
+		events.append({"type": "color_returns", "color": stage, "pos": at})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
+
+
 ## Where she kneels to the sitting Matron: the bed's far side.
 func purple_take_spot() -> float:
 	return bed_x + 52.0
@@ -6701,6 +6826,8 @@ func step(input: Dictionary = {}) -> void:
 		_story_purple(from_x)
 	elif stage == "purple_room" or stage == "tertiary_room":
 		pass  # the debug rooms have no story
+	elif Tertiary.OWNERS.has(stage):
+		_story_tertiary()
 	elif stage == "orange":
 		_story_orange()
 	elif stage == "yellow" or stage == "yellow_room":

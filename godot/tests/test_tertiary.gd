@@ -190,19 +190,19 @@ func _init() -> void:
 	var ts := chain(tb, 3)
 	check("the third, undertow cut at the ring pulls the barge", tb.tert.barge("b1").pulled and ts.has("barge_pull"))
 	wait(tb, 200)
-	check("the barge glides toward the far side", tb.tert.barge("b1").x > 800.0)
+	check("the barge comes in to the near dock and waits", tb.tert.barge("b1").x < 706.0 and tb.tert.barge("b1").state == "dock")
+	wait(tb, 300)
+	check("it does not leave without her", tb.tert.barge("b1").state == "dock")
+	put(tb, 720.0)
+	wait(tb, 40)
+	check("once she is aboard it sets out and carries her", tb.tert.barge("b1").state == "going" and tb.iris.x > 724.0)
+	wait(tb, 200)
+	check("to the far bank, where it rests", tb.tert.barge("b1").state == "far" and absf(tb.tert.barge("b1").x - 856.0) < 1.0 and tb.iris.y < 151.0 and tb.iris.x > 840.0)
 	var tn := room()
 	put(tn, 200.0)
 	wear(tn, "teal")
 	chain(tn, 3)
 	check("an undertow away from the ring pulls nothing", not tn.tert.barge("b1").pulled)
-	var drift := room()
-	drift.tert.barge("b1").pulled = true
-	wait(drift, 400)
-	var far: float = drift.tert.barge("b1").x
-	wait(drift, Tertiary.BARGE_STAY + 400)
-	check("an unattended barge drifts back", drift.tert.barge("b1").x < far - 100.0)
-
 	# indigo: the stars are solid only while she wears it
 	var i := room()
 	wait(i, 2)
