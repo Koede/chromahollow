@@ -31,6 +31,7 @@ Updated 2026-12-09. The design doc is `Chroma_Hollow_GDD.pdf`; your art picks ar
 | Held guard | Holding the parry key past the parry window turns it into a guard: ordinary blows are blocked (a small shove, no counter, slower movement); it never parries, and does not stop cloth or red blows. A tap is still the parry (2026-12-09) |
 | Sable's death scene | When red takes Sable, Iris tries to parry, then kneels where Sable fell and sobs, silently, head bowed, shoulders shaking (about 6 to 8 seconds, no words, no music), before getting up and silently lifting the axe (2026-12-09) |
 | Companion | Not in Gray Hollow. After Sable, Iris is completely alone until the red world |
+| The hub | Gray Hollow itself, not a separate map. Each color's way out is found in the village by a different method, never written on screen: the ferryman at the jetty (blue, and his second ride purple), the thing that killed her friend (the red, already the spark at the last tree), a path that shows itself ahead of her feet, and light that falls on her oddly and lays the path (yellow) (2026-12-13, Forest) |
 
 ## Red
 
@@ -356,3 +357,17 @@ Not built, and why: the way in from Gray Hollow (the ferryman's second ride at d
 Guessed: the Matron is placed at the bed at once (main draws her sitting); the orderly in the Quiet Ward and at the Long Ward's door is a placeholder figure; the Ledger's shelf is a drawn rect; the Cot has no foes; the camera cuts and fades on a warp.
 
 - Shore lane (2026-12-13): the 500 px between the jetty and the first roof is my guess at "something together before training": no new rules, just Sable doing each step first and waiting. If you want a real shared activity there (lighting the first lantern together, a task at the jetty), that is new work. The Red Kingdom's tall-palisade pit layout still needs re-tuning now that the air dash and momentum are in; not touched here.
+
+## The hub: Gray Hollow after the walk home (2026-12-13)
+
+The walk home ends on its card, and any key now goes on into the hub: Gray Hollow, free to walk, nobody in it, red hers. `godot/hub.gd`, the level's `hub.departures` list (`level.json`), `Sim._setup_hub`, `main.gd` (`_hub_carry`, `_stage_after`, `_paint_hub`). Tests: `tests/test_hub.gd` (34 checks). `--hub` starts there (`--colors=` gives more).
+
+- **Flow.** Gray Hollow, the Red Kingdom, the walk home, the hub. Every other world ends back in the hub (it used to chain blue into the walk home); the yellow and purple end cards lead to the hub too. What she has taken (`main.taken`) travels in the carry dictionary as `owned`, and a hub departure also passes `from` so she comes back at the place she left.
+- **Ways out.** A departure lists `needs` (colors she must own) and the stage it leads to; it is offered only while she does not own that world's color, and only if the stage exists. A new world adds a departure to the list and nothing else.
+  - *ferry* (blue, then purple): at the end of the jetty. Stand there 60 frames and the ferryman comes; 45 more and he rows her off. Walking away resets it. Blue needs red; the second ride, purple, needs red and blue (`route_open`).
+  - *shine* (yellow): a shaft of light opens in the field (x 1790) as she comes near, and falls on her oddly, slanted. Stand in it 40 frames and a stair of light lays itself across the sky, a step every 7 frames, up to a door; stand in the door 30 frames. Leaving the shaft early lets the light go.
+  - *reveal* (orange at the court's far side, green up the last tree): a glow shows the first stone from far off, and each stone shows itself as she comes near it, never before the one under it; the last opens a door. Orange needs red and yellow. Green needs yellow and blue and waits for its stage.
+  - *red* is not in the list: she is already past it when the hub opens.
+- Everything is data in `level.json`; the stairs are `[x, y, w]` ledges, spaced so each is a double jump from the last (the test checks it).
+
+Guessed: the paths' places (field for light, court for embers, last tree for vines); that a world she has taken is not offered again (no replays); the ferryman's second ride has no dusk yet (the village has no time of day); the ferryman, light, embers and vines are placeholder shapes; a card that ends a world is followed by "GO ON" into the hub, where it used to say "BEGIN AGAIN" (a whole new game is now only reachable by closing the game). Not built: survivors settling in the hub, the hub gaining color as worlds are taken, the way in to the mixed-color worlds (each of those lands with its world).
