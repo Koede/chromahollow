@@ -2685,6 +2685,7 @@ func _follow_lead() -> void:
 		p.enter("take")
 	elif stage == "blue":
 		p.facing = 1 if altar_x > p.x else -1       # to the Keeper's veil, on the altar's steps
+		p.enter("take")
 	elif stage == "orange":
 		p.facing = 1 if hearthwarden.x > p.x else -1  # to the fallen Hearthwarden, her head bowed to its hearth
 		p.enter("take")
