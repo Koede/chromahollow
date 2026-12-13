@@ -394,6 +394,22 @@ const FOES := {
 		"blows": [{"name": "thrust", "color": "red", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
 			{"name": "sweep", "color": "blue", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
 			{"name": "lamp", "color": "purple", "windup": 60, "active": 8, "recovery": 64, "reach": 96.0, "low": false}]},
+	# The Hearthwarden, the Amber Hearth's boss (the plan's orange section; the design doc is not in the repo, so every number
+	# is a first guess). Like the Matron it glances every blow off except while it reels, and it reels from any parry that an
+	# orange blow allows: white 50 frames, yellow 60, red 70. Its blows are orange (a parry in white, red or yellow answers
+	# them, never blue), each glinting 23 frames before it lands: the poker (high), the ladle (a pour of fire along the floor,
+	# low: a jump clears it) and, from the second phase, the breath, a bellows-man's jet that no shield turns. A pair is the
+	# poker and then the ladle, `again` 40 frames apart. Its fire is fed by the draught cord that runs from its hearth: a red
+	# slash that cuts the cord 130 px or more from it starves it for `gutter` frames, open to every blade, up to `gutters`
+	# times a fight. In orange, a blow on it is followed by its echo and leaves it burning.
+	"hearthwarden": {"speed": 0.45, "windup": 46, "active": 6, "recovery": 54, "stagger": 50, "owed": 30, "reach": 70.0,
+		"range": 58.0, "rest": 100, "hp": 84, "damage": 1, "sight": 0.0, "tall": 92.0, "girth": 18.0, "die": 100, "again": 40,
+		"cue": 21, "lands": 2, "poise": 9999, "boss": true, "no_bruise": true, "no_bleed": true, "color": "orange",
+		"stagger_yellow": 60, "stagger_red": 70, "gutter": 200, "gutters": 2, "gap_cut": 16,
+		"blows": [{"name": "poker", "color": "orange", "windup": 46, "active": 6, "recovery": 54, "reach": 70.0},
+			{"name": "ladle", "color": "orange", "windup": 54, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
+			{"name": "breath", "color": "orange", "windup": 56, "active": 26, "recovery": 66, "reach": 150.0, "jet": true,
+				"lands": 0, "fire": "jet", "cue": 22}]},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -625,7 +641,9 @@ class Foe extends Actor:
 	var locked_dir := 0       # a lens-eye: the direction its flare locked
 	var aim := Vector2.ZERO   # a moth: where its dive is going
 	var socket_was_lit := false   # a cog: its socket was lit a frame ago
-	var stitch := false       # the Matron: this attack is a pair (a thrust, then a sweep)
+	var stitch := false       # the Matron: this attack is a pair (a thrust, then a sweep); the Hearthwarden's (a poker, then a ladle)
+	var phase_seen := 0       # the Hearthwarden: the phase its round of blows was last begun in
+	var gutters := 0          # the Hearthwarden: times its draught cord has been cut and it has guttered
 	var wake_when := ""       # a Hospice foe that sleeps until this condition of the veins holds (e.g. "sluice:sP")
 	var keep_awake := false   # a cog (or any foe) the level has awake from the start: a death does not put it to sleep
 	var rest_state := "idle"       # what it goes back to after a death (a moth on its beam: feeding)
@@ -737,6 +755,11 @@ var arena: Array = []            # the Matron's hall [x0, x1], or empty
 var hazards: Array = []          # the Matron's linen columns: {x, t}
 var dark := false                # the Long Ward's lamps are out (the Matron below 20 health)
 var matron_done := false         # she has been beaten
+var hearthwarden: Foe = null     # the Amber Hearth's boss (orange only)
+var warden_on := false           # ... the fight has begun
+var warden_done := false         # ... and it has fallen
+var warden_t := -1               # frames since it fell
+var warden_taken := false        # ... and she has taken the orange from it
 var ending_t := -1               # frames since she was beaten (the troughs drain at ENDING_DRAIN, the skylight opens at ENDING_SKY)
 var bed_x := 0.0                 # the Long Ward's bed, where the Matron sits down when she is done
 var dock_x := 0.0                # the Hospice's ferry: the way out, once purple is hers
@@ -851,7 +874,7 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	if carry.has("has_axe"):
 		has_axe = carry.has_axe
 	# the colors she has taken travel with her, in the same dictionary as the axe
-	for k: String in ["has_red", "has_blue", "has_purple"]:
+	for k: String in ["has_red", "has_blue", "has_purple", "has_orange"]:
 		if carry.has(k) and carry[k]:
 			grant(k.substr(4))
 	if carry.has("has_yellow"):
@@ -1402,6 +1425,9 @@ func _setup_orange(lv: Dictionary) -> void:
 	light.load_level(lv)
 	machines = Machines.new(self)
 	machines.load_level({})   # (yellow's machines read the level's "machines"; the hearth's are its own, under `hearth`)
+	if lv.has("arena"):
+		arena = [float(lv.arena[0]), float(lv.arena[1])]    # the Hearthwarden's hall
+	exit_x = float(lv.get("exit", 0.0))
 	for d: Dictionary in lv.get("foes", []):
 		add_hearth_foe(d)
 	hearth = HearthMachines.new(lv.get("machines", []))
@@ -1414,6 +1440,7 @@ func _setup_orange(lv: Dictionary) -> void:
 	has_axe = true
 	has_red = true
 	grant("yellow")
+	stripes = 2     # red and yellow: the Hearthwarden's is the third
 	sable = _add_foe("sable", 40.0, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
@@ -1427,12 +1454,18 @@ func add_hearth_foe(d: Dictionary) -> Foe:
 	var f := _add_foe(kind, float(d.x), float(d.get("roam", roam)))
 	f.facing = int(d.get("facing", -1))
 	f.feed = String(d.get("feed", ""))
+	if kind == "hearthwarden":
+		hearthwarden = f
+		if not arena.is_empty():
+			f.lo = float(arena[0]) + 20.0       # it keeps to its hall
+			f.hi = float(arena[1]) - 20.0
 	return f
 
 
 ## The Amber Hearth's own rules, a frame at a time. (So far: the flame. Slices add the machines,
 ## the foes and the boss here.)
 func _story_orange() -> void:
+	_story_hearthwarden()
 	flame.step()
 	# the baker lights her wick when she comes by, if it has not been lit (a room that was reset is lit again)
 	for b: Dictionary in bakers:
@@ -1478,6 +1511,55 @@ func _story_orange() -> void:
 			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "flame")
 		elif hearth.scorches(p.x, p.y):
 			_hurt(1, -p.facing * 1.5, Vector2(p.x, p.y - 8.0), "heat")
+
+
+## The Hearthwarden's hall: the fight begins as she steps in past the door and holds her there (the hall's heat shuts the
+## way back until it falls). When it is down she is walked to its feet and kneels, the orange crosses to her, and the
+## way on opens: past the hearth, the level is over.
+func _story_hearthwarden() -> void:
+	var p := iris
+	if done or arena.is_empty():
+		return
+	if hearthwarden != null:
+		if not warden_on and not warden_done and hearthwarden.state == "idle" and p.x > float(arena[0]) + 34.0 \
+				and p.on_ground and p.state != "dead":
+			warden_on = true
+			locked = Vector2(float(arena[0]) + 8.0, float(arena[1]) - 8.0)
+			events.append({"type": "hearthwarden"})
+		if warden_done:
+			warden_t += 1
+			# it is down: she is walked to its feet and kneels, and the orange comes to her
+			if warden_t > 90 and not warden_taken and not led and p.state == "free" and p.on_ground:
+				_begin_lead(warden_take_spot())
+	# the way out: past the hearth, with the orange, the level is over
+	if warden_taken and exit_x > 0.0 and p.x >= exit_x and p.on_ground and p.state == "free":
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "flash", "pos": Vector2(exit_x + 70.0, p.y - 36.0), "last": true})
+		events.append({"type": "exit"})
+
+
+## Where she kneels to the fallen Hearthwarden: a little west of its body, inside the hall.
+func warden_take_spot() -> float:
+	return clampf(hearthwarden.x - TAKE_STAND, float(arena[0]) + 8.0, float(arena[1]) - 8.0)
+
+
+## The orange leaves the dying hearth in its chest as sparks and crosses to her eye; then the hall's door opens.
+func _take_orange() -> void:
+	var p := iris
+	var at := Vector2(hearthwarden.x, hearthwarden.y - 56.0)
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": at})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		grant("orange")
+		warden_taken = true
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = "orange"
+		events.append({"type": "orange_returns", "pos": at})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
+		events.append({"type": "hearth_opens", "pos": Vector2(float(arena[1]) - 20.0, ground - 40.0)})
 
 
 ## --- the orange stance's effects ---
@@ -1629,6 +1711,8 @@ func _feed_foes() -> void:
 			f.fed_cut = false   # rekindled
 		if f.fed_cut:
 			continue
+		if f.kind == "hearthwarden" and (not warden_on or f.gutters >= int(f.spec.gutters)):
+			continue   # the Hearthwarden is starved only in its fight, and only so many times
 		for g: Array in e.gaps:
 			# (a cut that runs into one it has already guttered for, a second slash near the first, is the same cut)
 			if f.fed_seen.any(func(h: Array) -> bool: return int(g[0]) <= int(h[1]) and int(h[0]) <= int(g[1])):
@@ -1638,6 +1722,11 @@ func _feed_foes() -> void:
 				f.fed_seen = e.gaps.duplicate(true)
 				f.enter("stagger")
 				f.hit_done = true
+				if f.kind == "hearthwarden":
+					f.gutters += 1
+					f.second = false
+					f.stitch = false
+					f.stagger_extra = int(f.spec.gutter) - int(f.spec.stagger)
 				events.append({"type": "gutter", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 				break
 
@@ -2485,6 +2574,9 @@ func _follow_lead() -> void:
 	elif stage == "purple":
 		p.facing = 1 if bed_x > p.x else -1         # at the bed's far side, to the Matron's linen
 		p.enter("take")
+	elif stage == "orange":
+		p.facing = 1 if hearthwarden.x > p.x else -1  # to the fallen Hearthwarden, her head bowed to its hearth
+		p.enter("take")
 	else:
 		var pole := pole_x()
 		p.facing = -bearer.facing if absf(pole - p.x) < 1.0 else (1 if pole > p.x else -1)
@@ -2940,6 +3032,8 @@ func _advance() -> void:
 				_take_yellow()
 			elif stage == "purple":
 				_take_purple()
+			elif stage == "orange":
+				_take_orange()
 			else:
 				# kneeling at the fallen banner: the red leaves the cloth and comes to her
 				if p.t == TAKE_KNEEL:
@@ -3725,7 +3819,7 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "hearthwarden":
 		return f.state != "stagger"
 	if f.kind == "cog":
 		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
@@ -3811,6 +3905,15 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 			if matron_phase(f) != was:
 				f.count = 0
 				events.append({"type": "matron_phase", "phase": matron_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
+		"hearthwarden":
+			# only reached while it reels (a parry, or its cord cut), or by an echo of a blow that landed then
+			var was_phase := warden_phase(f)
+			f.hp -= amount
+			if f.hp <= 0:
+				_kill(f)
+				return
+			if warden_phase(f) != was_phase:
+				events.append({"type": "warden_phase", "phase": warden_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
 		"keeper", "cog":
 			# only reached while it reels from a parry (or, for a cog, while it turns its back): the
 			# bell, or the front plates, turn everything else aside
@@ -3862,6 +3965,14 @@ func _kill(f: Foe) -> void:
 			if o.kind == "gurney" and o.state != "dead" and o.state != "gone" and o.x >= float(arena[0]) - 40.0:
 				o.enter("gone")
 		events.append({"type": "matron_down", "pos": Vector2(f.x, f.y)})
+	elif f.kind == "hearthwarden":
+		warden_on = false
+		warden_done = true
+		warden_t = 0
+		locked = Vector2(-1, -1)
+		echoes.clear()
+		trails.clear()
+		events.append({"type": "hearthwarden_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "bearer":
 		front_on = false
 		locked = Vector2(-1, -1)
@@ -3902,6 +4013,8 @@ func _awake(f: Foe) -> bool:
 			return front_on
 		"vigil":
 			return vigil_on
+		"hearthwarden":
+			return warden_on
 		"thrower":
 			# it only ever looked one way
 			var ahead := (iris.x - f.x) * f.facing
@@ -4087,7 +4200,7 @@ func _think_melee(f: Foe) -> void:
 				f.x = nx
 				if s.get("scrambles", false):
 					f.y = stand_y(f.x)  # up a step or down one, as it runs
-			elif f.t > int(s.rest) - (int(s.gap_cut) if f.kind == "matron" and matron_phase(f) >= 2 else 0) \
+			elif f.t > int(s.rest) - (int(s.gap_cut) if (f.kind == "matron" and matron_phase(f) >= 2) or (f.kind == "hearthwarden" and warden_phase(f) >= 2) else 0) \
 					and absf(iris.y - f.y) < 34.0 and _pair_ready(f) and _calm_ok(f) and not _matron_holds(f):
 				if s.has("blows"):
 					_next_blow(f)
@@ -4097,7 +4210,7 @@ func _think_melee(f: Foe) -> void:
 				f.echo = false
 				# worn down, the keeper swings twice; a pike always thrusts twice
 				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
-				if f.kind == "matron":
+				if f.kind == "matron" or f.kind == "hearthwarden":
 					f.second = f.stitch
 				_pick_rhythm(f)
 		"windup":
@@ -4199,6 +4312,9 @@ func _next_blow(f: Foe) -> void:
 	if f.kind == "matron":
 		_matron_pick(f)
 		return
+	if f.kind == "hearthwarden":
+		_warden_pick(f)
+		return
 	var blows: Array = f.base.blows
 	var i := 0 if bool(f.base.get("string", false)) else f.count % blows.size()
 	f.count += 1
@@ -4245,6 +4361,41 @@ func _matron_reel(f: Foe, stance: String) -> void:
 	elif stance == "blue":
 		f.frozen = int(f.spec.freeze3) if matron_phase(f) >= 3 else int(f.spec.freeze)
 		f.stagger_extra = 2 - int(f.spec.stagger)
+
+
+## The Hearthwarden's phase: 1 above 56 health, 2 above 28, else 3.
+func warden_phase(f: Foe) -> int:
+	return 1 if f.hp > 56 else (2 if f.hp > 28 else 3)
+
+
+## Its blows by phase: 0 poker, 1 ladle, 2 breath, 10 a pair (poker, then ladle). Each phase starts its round over, and the
+## breath, which no shield turns, comes in the second phase after the first pair.
+const WARDEN_PATTERN := [[0, 1], [0, 1, 10, 2, 0, 10], [0, 2, 10, 1, 2, 10, 0]]
+
+
+func _warden_pick(f: Foe) -> void:
+	var phase := warden_phase(f)
+	if phase != f.phase_seen:
+		f.phase_seen = phase
+		f.count = 0
+	var pat: Array = WARDEN_PATTERN[phase - 1]
+	var code: int = pat[f.count % pat.size()]
+	f.count += 1
+	f.stitch = code == 10
+	_set_blow(f, 0 if code == 10 else code)
+	if f.stitch:
+		events.append({"type": "pair", "pos": Vector2(f.x, f.y - 70.0)})
+
+
+## A reel of its from a parry: white 50 frames, yellow 60, red 70. It does not bleed, and nothing blinds it.
+func _warden_reel(f: Foe, stance: String) -> void:
+	f.bleed = 0
+	f.dazzle = 0
+	f.stagger_extra = 0
+	if stance == "red":
+		f.stagger_extra = int(f.spec.stagger_red) - int(f.spec.stagger)
+	elif stance == "yellow":
+		f.stagger_extra = int(f.spec.stagger_yellow) - int(f.spec.stagger)
 
 
 ## What the fight does apart from her blows: linen columns drop in the second and third phase, a gurney is
@@ -5297,6 +5448,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 				events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 		if f.kind == "matron":
 			_matron_reel(f, p.stance)
+		elif f.kind == "hearthwarden":
+			_warden_reel(f, p.stance)
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
@@ -5491,6 +5644,14 @@ func _respawn() -> void:
 			hazards.clear()
 			dark = false
 			gurney_due = false
+		if f.kind == "hearthwarden" and not warden_done:
+			f.hp = int(f.base.hp)
+			f.count = 0
+			f.phase_seen = 0
+			f.gutters = 0
+			f.stitch = false
+			f.spec = f.base.merged(f.base.blows[0], true)
+			f.color = String(f.spec.color)
 		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog" or f.kind == "vigil":
 			f.hp = int(f.spec.hp)
 			f.planted = false
@@ -5500,6 +5661,7 @@ func _respawn() -> void:
 	court_on = false
 	front_on = false
 	vigil_on = false
+	warden_on = false
 	halo = {}
 	locked = Vector2(-1, -1)
 	if light != null:
