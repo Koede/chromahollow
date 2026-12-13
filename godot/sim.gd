@@ -284,6 +284,21 @@ const TIDE_RATE := 2.0          # the most a tidal basin moves toward its tide i
 const ICE_GRIP := 0.3           # on ice her speed comes round to what she steers this much a frame
 const BLEED_TICKS := 8          # ... this many times
 const SEAL_REACH := 64.0        # how close the slash must land to open a sealed way
+# The Weeping Keeper's water: the wave runs along the floor, the tears fall in lines she reads, the arena floods in the third
+# phase, and when it is down the blue is taken and the whole cathedral drains.
+const WAVE_SPEED := 2.4         # px a frame; the wave is WAVE_TALL high and WAVE_HALF each side of its middle
+const WAVE_TALL := 26.0
+const WAVE_HALF := 14.0
+const WAVE_LIFE := 150          # a frozen wave stands this long, a step, and then melts
+const TEARS_MARK := 36          # frames from the pale mark on the floor to the first drop
+const TEARS_STEP := 84.0        # the columns of a line stand this far apart (she stands in the gap beside the one at her feet)
+const TEARS_HALF := 16.0        # a drop covers this far either side of its middle
+const TEARS_ORDER := 6          # frames between one drop of a line and the next, from the Keeper's side
+const FLOOD_DEPTH := 14.0       # the arena's water in the third phase: she wades it
+const WEEPER_DRAIN := 60        # the Keeper has fallen: the arena's water drains this many frames on
+const WEEPER_LEAD := 90         # ... and she is walked to the altar and kneels
+const RINGER_EVERY := 600       # the last bell-ringer tolls this often, for no one
+const DRAIN_RATE := 1.2         # the whole cathedral drains this fast once the blue is hers
 
 # One gap for every cue. A blow that is announced (a glint on a blade, a claw or a horn, the
 # bell's toll, the levelled pole) lands exactly this many frames after the frame that shows the
@@ -394,6 +409,26 @@ const FOES := {
 		"blows": [{"name": "thrust", "color": "red", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
 			{"name": "sweep", "color": "blue", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
 			{"name": "lamp", "color": "purple", "windup": 60, "active": 8, "recovery": 64, "reach": 96.0, "low": false}]},
+	# The Drowned Cathedral's mourners and bearers (plan: "the blue world"). Every blow of theirs is blue (sorrow): a blue
+	# parry freezes the attacker, a white one deflects it, and a red shield is thrown back. The mourner wails: a sound
+	# wave 104 px along the floor, announced as every blow is, CUE frames before it lands. The pallbearer carries a coffin
+	# on its shoulders: the blade glances off its front (as a shield's does) except while it reels, and its slam costs two.
+	"mourner": {"speed": 0.5, "windup": 38, "active": 8, "recovery": 40, "stagger": 60, "reach": 104.0,
+		"range": 84.0, "rest": 40, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 40.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "color": "blue"},
+	"pallbearer": {"speed": 0.35, "windup": 60, "active": 8, "recovery": 72, "stagger": 84, "reach": 60.0,
+		"range": 48.0, "rest": 50, "hp": 18, "damage": 2, "sight": 150.0, "hit_stun": 0, "tall": 52.0, "girth": 16.0,
+		"die": 60, "cue": 21, "lands": 2, "poise": 9999, "color": "blue", "shield": true},
+	# The Weeping Keeper (plan: "the blue world"), the Altar's boss. Like the Matron it glances every blow off except while
+	# it reels from a parry: a white parry staggers it 60 frames, a blue one freezes it `freeze` frames. Its slam is
+	# the one blow that can be parried (blue, two hits, the usual CUE). Its wave and its tears are not parried: a pale
+	# warning CUE frames ahead of the wave, and a pale mark on the floor `TEARS_MARK` frames ahead of each drop.
+	"weeper": {"speed": 0.4, "windup": 56, "active": 8, "recovery": 66, "stagger": 60, "owed": 30, "reach": 76.0,
+		"range": 60.0, "rest": 100, "hp": 76, "damage": 2, "sight": 0.0, "tall": 92.0, "girth": 16.0, "die": 120, "again": 40,
+		"cue": 21, "lands": 2, "poise": 9999, "boss": true, "no_bleed": true, "corpse": true, "freeze": 110, "gap_cut": 20,
+		"blows": [{"name": "slam", "color": "blue", "windup": 56, "active": 8, "recovery": 66, "reach": 76.0},
+			{"name": "wave", "color": "blue", "windup": 46, "active": 6, "recovery": 54, "reach": 0.0, "damage": 0, "lands": 0, "release": "wave"},
+			{"name": "tears", "color": "blue", "windup": 46, "active": 6, "recovery": 60, "reach": 0.0, "damage": 0, "lands": 0, "release": "tears"}]},
 	# The Hearthwarden, the Amber Hearth's boss (the plan's orange section; the design doc is not in the repo, so every number
 	# is a first guess). Like the Matron it glances every blow off except while it reels, and it reels from any parry that an
 	# orange blow allows: white 50 frames, yellow 60, red 70. Its blows are orange (a parry in white, red or yellow answers
@@ -638,6 +673,7 @@ class Foe extends Actor:
 	var uid := ""             # a name for whatever it fires, so a beam can be told from another
 	var socket := ""          # a cog: the socket whose light wakes it
 	var home_y := INF         # a flier's own height (INF: it stands on the ground)
+	var perch := INF          # a foe set on a ledge (a level's `y`): the floor it stands on, and falls to when it dies
 	var locked_dir := 0       # a lens-eye: the direction its flare locked
 	var aim := Vector2.ZERO   # a moth: where its dive is going
 	var socket_was_lit := false   # a cog: its socket was lit a frame ago
@@ -755,6 +791,15 @@ var arena: Array = []            # the Matron's hall [x0, x1], or empty
 var hazards: Array = []          # the Matron's linen columns: {x, t}
 var dark := false                # the Long Ward's lamps are out (the Matron below 20 health)
 var matron_done := false         # she has been beaten
+var weeper_done := false         # the Weeping Keeper has been beaten
+var drained := false             # the blue is hers: the cathedral's water goes down and stays down
+var tide_waves: Array = []       # the Keeper's waves along the floor: {x, dir, t, frozen}
+var tears: Array = []            # the Keeper's falling tears: {x, t, fall, done}
+var drips: Array = []            # the belfry's columns of tears on a clock: {x, period, offset, mark}
+var altar_x := 0.0               # the altar, where she kneels once the Keeper has fallen
+var ringer_x := -1.0             # the last bell-ringer, still ringing the hours (scenery and a toll)
+var ferryman_x := -1.0           # the ferryman, waiting at the dock
+var flooded := false             # the arena is flooded (the third phase)
 var hearthwarden: Foe = null     # the Amber Hearth's boss (orange only)
 var warden_on := false           # ... the fight has begun
 var warden_done := false         # ... and it has fallen
@@ -1080,10 +1125,27 @@ func _setup_blue(lv: Dictionary) -> void:
 	var b: Dictionary = lv.boat
 	boat = {"x": float(b.from), "w": float(b.w), "from": float(b.from), "to": float(b.to),
 		"speed": float(b.speed), "on": false, "moved": 0.0}
+	if lv.has("arena"):
+		arena = [float(lv.arena[0]), float(lv.arena[1])]
+		# the Altar's floor floods in the Keeper's third phase: dry until then
+		waters.append({"x0": float(arena[0]), "x1": float(arena[1]), "top": ground, "bed": ground, "deep": false, "dry": true,
+			"arena": true})
+	altar_x = float(lv.get("altar", 0.0))
+	ringer_x = float(lv.get("ringer", -1.0))
+	ferryman_x = float(lv.get("ferryman", -1.0))
+	for d: Dictionary in lv.get("drips", []):
+		drips.append({"x": float(d.x), "period": int(d.period), "offset": int(d.offset), "mark": int(d.get("mark", TEARS_MARK))})
 	for d: Dictionary in lv.foes:
 		var f := _add_foe(d.kind, d.x, float(d.get("roam", 90.0)))
 		f.facing = int(d.get("facing", -1))
 		f.reform = int(d.get("reform", 0))
+		if d.has("y"):
+			f.y = float(d.y)
+			f.home_y = f.y
+			f.perch = f.y
+		if f.kind == "weeper" and not arena.is_empty():
+			f.lo = float(arena[0]) + 40.0
+			f.hi = float(arena[1]) - 40.0
 	sable = _add_foe("sable", 0.0, 0.0)
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 0.0, 0.0)
@@ -1116,6 +1178,9 @@ func _set_platforms() -> void:
 	if veins != null:
 		for s: Dictionary in veins.slabs:
 			platforms.append(Rect2(s.x - ICE.w * 0.5, s.y, ICE.w, 4))
+	for wv: Dictionary in tide_waves:
+		if wv.frozen > 0:
+			platforms.append(Rect2(wv.x - WAVE_HALF, ground - WAVE_TALL, WAVE_HALF * 2.0, 4.0))
 	for f: Foe in foes:
 		if f.frozen > 0 and f.state != "dead" and f.state != "gone":
 			platforms.append(Rect2(f.x - 12.0, f.y - float(f.spec.tall), 24.0, 4.0))
@@ -1225,6 +1290,12 @@ func _tide_events() -> void:
 
 # ---------------------------------------------------------------- how water moves
 func _flow() -> void:
+	if drained:
+		# the blue is hers: every basin goes down to its bed and stays there
+		for w: Dictionary in basins:
+			w.top = move_toward(float(w.top), float(w.bed), DRAIN_RATE)
+			_basin_flags(w)
+		return
 	for w: Dictionary in basins:
 		var td: Dictionary = w.tide
 		if not td.is_empty() and _open(String(td.get("gate", ""))):
@@ -1319,6 +1390,14 @@ func _freeze_water(x: float, y: float) -> bool:
 	if stage != "blue":
 		return false
 	var p := iris
+	for wv: Dictionary in tide_waves:
+		# a blue cut at the wave holds it: it stands as a step of ice for a while
+		if wv.frozen == 0 and absf(float(wv.x) - x) < 40.0 and y > ground - 70.0 and y < ground + 4.0:
+			wv.frozen = WAVE_LIFE
+			ice_cool = int(ICE.cooldown)
+			events.append({"type": "wave_freeze", "pos": Vector2(wv.x, ground - WAVE_TALL * 0.5)})
+			_set_platforms()
+			return true
 	for i in falls.size():
 		var fa: Dictionary = falls[i]
 		var bot := _fall_bottom(fa)
@@ -1353,6 +1432,9 @@ func _blue_world() -> void:
 	var p := iris
 	_tide_events()
 	_flow()
+	_drips_step()
+	if not arena.is_empty():
+		_weeper_step()
 	for b: Dictionary in bells:
 		if b.rest > 0:
 			b.rest -= 1
@@ -1397,6 +1479,31 @@ func _blue_world() -> void:
 			if boat.x >= boat.to:
 				events.append({"type": "boat_stall", "pos": Vector2(boat.x + boat.w, ground)})
 	_set_platforms()
+
+
+## The belfry's tears: each column is marked on the floor `mark` frames before its drop, and drops every `period`.
+## Each drop covers TEARS_HALF either side of its middle and costs one hit.
+func drip_phase(d: Dictionary) -> int:
+	return posmod(frame + int(d.offset), int(d.period))
+
+
+## Whether a column's mark is showing (the drop is coming).
+func drip_marked(d: Dictionary) -> bool:
+	return drip_phase(d) >= int(d.period) - int(d.mark)
+
+
+func _drips_step() -> void:
+	var p := iris
+	if ringer_x >= 0.0 and frame % RINGER_EVERY == RINGER_EVERY / 2:
+		events.append({"type": "ringer_toll", "pos": Vector2(ringer_x, ground - 100.0)})   # the last bell-ringer, still ringing the hours
+	for d: Dictionary in drips:
+		var ph := drip_phase(d)
+		if ph == int(d.period) - int(d.mark):
+			events.append({"type": "drip_mark", "pos": Vector2(d.x, ground)})
+		if ph == 0:
+			events.append({"type": "tear", "pos": Vector2(d.x, ground)})
+			if p.state != "dead" and absf(p.x - float(d.x)) < TEARS_HALF + HALF and not _dodging() and p.safe == 0:
+				_hurt(1, 0.0, Vector2(p.x, p.y - 22.0), "tears")
 
 
 ## A blow rings a bell it reaches: the bell's gate opens, or shuts again.
@@ -1974,7 +2081,8 @@ func _add_foe(kind: String, at: float, roam: float) -> Foe:
 const YELLOW_BEATS := ["forecourt", "reflectory", "works", "lenswalk", "keeper", "afterlight"]
 
 
-##  The blue world: "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern" (each at its lantern).
+##  The blue world: "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern", "veil", "bearers", "choir", "belfry",
+##  "undercroft", "altar" (each at its lantern).
 func skip_to(beat: String) -> void:
 	# whatever was thrown up comes down where it stands
 	for f: Foe in foes:
@@ -2018,7 +2126,8 @@ func skip_to(beat: String) -> void:
 		return
 	if stage == "blue":
 		# "landing": over the water, at the Antechamber's lantern; "wing": past the second pool
-		var beats := ["crossing", "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern"]
+		var beats := ["crossing", "font", "twins", "well", "culvert", "step", "stair", "weep", "cistern",
+			"veil", "bearers", "choir", "belfry", "undercroft", "altar"]
 		var n := beats.find({"landing": "font", "door": "cistern"}.get(beat, beat))
 		if n <= 0:
 			return
@@ -2574,6 +2683,8 @@ func _follow_lead() -> void:
 	elif stage == "purple":
 		p.facing = 1 if bed_x > p.x else -1         # at the bed's far side, to the Matron's linen
 		p.enter("take")
+	elif stage == "blue":
+		p.facing = 1 if altar_x > p.x else -1       # to the Keeper's veil, on the altar's steps
 	elif stage == "orange":
 		p.facing = 1 if hearthwarden.x > p.x else -1  # to the fallen Hearthwarden, her head bowed to its hearth
 		p.enter("take")
@@ -3032,6 +3143,8 @@ func _advance() -> void:
 				_take_yellow()
 			elif stage == "purple":
 				_take_purple()
+			elif stage == "blue":
+				_take_blue()
 			elif stage == "orange":
 				_take_orange()
 			else:
@@ -3819,7 +3932,7 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "hearthwarden":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "weeper" or f.kind == "hearthwarden":
 		return f.state != "stagger"
 	if f.kind == "cog":
 		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
@@ -3905,6 +4018,15 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 			if matron_phase(f) != was:
 				f.count = 0
 				events.append({"type": "matron_phase", "phase": matron_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
+		"weeper":
+			var was_w := weeper_phase(f)
+			f.hp -= amount
+			if f.hp <= 0:
+				_kill(f)
+				return
+			if weeper_phase(f) != was_w:
+				f.count = 0
+				events.append({"type": "weeper_phase", "phase": weeper_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
 		"hearthwarden":
 			# only reached while it reels (a parry, or its cord cut), or by an echo of a blow that landed then
 			var was_phase := warden_phase(f)
@@ -3965,6 +4087,12 @@ func _kill(f: Foe) -> void:
 			if o.kind == "gurney" and o.state != "dead" and o.state != "gone" and o.x >= float(arena[0]) - 40.0:
 				o.enter("gone")
 		events.append({"type": "matron_down", "pos": Vector2(f.x, f.y)})
+	elif f.kind == "weeper":
+		weeper_done = true
+		ending_t = 0
+		tide_waves.clear()
+		tears.clear()
+		events.append({"type": "weeper_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "hearthwarden":
 		warden_on = false
 		warden_done = true
@@ -4009,6 +4137,9 @@ func _awake(f: Foe) -> bool:
 		"matron":
 			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0
 			return f.awake
+		"weeper":
+			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0 and not weeper_done
+			return f.awake
 		"bearer":
 			return front_on
 		"vigil":
@@ -4045,7 +4176,7 @@ func _foe_think(f: Foe) -> void:
 		if f.spec.get("fixed", false):
 			return    # an eye stays in its mount
 		# one killed in the air comes down where it was
-		var fl := stand_y(f.x)
+		var fl := f.perch if f.perch != INF else stand_y(f.x)
 		if f.y < fl - 0.01 or f.vy < 0.0:
 			f.vy += FOE_GRAVITY
 			f.y += f.vy
@@ -4200,7 +4331,7 @@ func _think_melee(f: Foe) -> void:
 				f.x = nx
 				if s.get("scrambles", false):
 					f.y = stand_y(f.x)  # up a step or down one, as it runs
-			elif f.t > int(s.rest) - (int(s.gap_cut) if (f.kind == "matron" and matron_phase(f) >= 2) or (f.kind == "hearthwarden" and warden_phase(f) >= 2) else 0) \
+			elif f.t > int(s.rest) - _gap_cut(f) \
 					and absf(iris.y - f.y) < 34.0 and _pair_ready(f) and _calm_ok(f) and not _matron_holds(f):
 				if s.has("blows"):
 					_next_blow(f)
@@ -4225,7 +4356,12 @@ func _think_melee(f: Foe) -> void:
 			if s.has("lunge"):
 				f.x = clampf(f.x + f.facing * float(s.lunge), f.lo, f.hi)  # the hound's lunge: 90 px in all
 				f.moving = true
-			if s.get("jet", false):
+			if s.has("release"):
+				# the Weeping Keeper's wave and tears: nothing to parry, something to read (see _weeper_release)
+				if not f.hit_done and f.t >= int(s.get("lands", 0)):
+					f.hit_done = true
+					_weeper_release(f, String(s.release))
+			elif s.get("jet", false):
 				if not f.hit_done and f.t >= int(s.get("lands", 0)):
 					_jet_hits(f)
 			elif not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach) \
@@ -4314,6 +4450,9 @@ func _next_blow(f: Foe) -> void:
 		return
 	if f.kind == "hearthwarden":
 		_warden_pick(f)
+		return
+	if f.kind == "weeper":
+		_weeper_pick(f)
 		return
 	var blows: Array = f.base.blows
 	var i := 0 if bool(f.base.get("string", false)) else f.count % blows.size()
@@ -4435,6 +4574,111 @@ func _matron_step() -> void:
 		events.append({"type": "dark", "pos": Vector2(m.x, m.y - 80.0)})
 
 
+## 1 above 50 health, 2 above 25, else 3.
+func weeper_phase(f: Foe) -> int:
+	return 1 if f.hp > 50 else (2 if f.hp > 25 else 3)
+
+
+## The Weeping Keeper's blows by phase: 0 the slam, 1 the wave, 2 the tears. Each phase starts its round over, so the first
+## blow of a phase is always a slam, and the slam stays the one blow that opens it.
+const WEEPER_PATTERN := [[0, 1], [0, 2, 1, 0, 2, 1], [0, 2, 1, 0, 1, 2, 0]]
+
+
+func _weeper_pick(f: Foe) -> void:
+	var pat: Array = WEEPER_PATTERN[weeper_phase(f) - 1]
+	var code: int = pat[f.count % pat.size()]
+	f.count += 1
+	_set_blow(f, code)
+
+
+## How many frames sooner it starts its next blow: from the second phase it gives her 20 less.
+func _gap_cut(f: Foe) -> int:
+	if f.kind == "matron" and matron_phase(f) >= 2:
+		return int(f.spec.gap_cut)
+	if f.kind == "weeper" and weeper_phase(f) >= 2:
+		return int(f.spec.gap_cut)
+	if f.kind == "hearthwarden" and warden_phase(f) >= 2:
+		return int(f.spec.gap_cut)
+	return 0
+
+
+## Its reel from a parry: a white one staggers it 60 frames, a blue one freezes it `freeze` frames and ends with the
+## freeze. It does not bleed.
+func _weeper_reel(f: Foe, stance: String) -> void:
+	f.bleed = 0
+	f.stagger_extra = 0
+	if stance == "blue":
+		f.frozen = int(f.spec.freeze)
+		f.stagger_extra = 2 - int(f.spec.stagger)
+
+
+## The wave leaves it, running along the floor toward her, or a line of tears is marked for her.
+func _weeper_release(f: Foe, what: String) -> void:
+	if what == "wave":
+		tide_waves.append({"x": f.x + f.facing * 28.0, "dir": f.facing, "t": 0, "frozen": 0})
+		events.append({"type": "wave", "dir": f.facing, "pos": Vector2(f.x + f.facing * 28.0, ground)})
+		return
+	# tears: a column at her feet and two either side, each its own gap from the last, the nearest to the Keeper first
+	var xs: Array = []
+	for k in [-2, -1, 0, 1, 2]:
+		var x := iris.x + float(k) * TEARS_STEP
+		if x > float(arena[0]) + 20.0 and x < float(arena[1]) - 20.0:
+			xs.append(x)
+	xs.sort_custom(func(a: float, b: float) -> bool: return absf(a - f.x) < absf(b - f.x))
+	for i in xs.size():
+		tears.append({"x": float(xs[i]), "t": 0, "fall": TEARS_MARK + i * TEARS_ORDER, "done": false})
+		events.append({"type": "tears_mark", "pos": Vector2(float(xs[i]), ground)})
+
+
+## The arena floods for the third phase, or drains.
+func _flood(on: bool) -> void:
+	flooded = on
+	for w: Dictionary in waters:
+		if w.get("arena", false):
+			w.dry = not on
+			w.top = ground - FLOOD_DEPTH if on else ground
+
+
+## What the Weeping Keeper's water does each frame: the waves run and hit (or freeze), the tears fall, the arena floods in
+## the third phase and drains when it is down.
+func _weeper_step() -> void:
+	var p := iris
+	var w: Foe = null
+	for f: Foe in foes:
+		if f.kind == "weeper":
+			w = f
+	for wv: Dictionary in tide_waves.duplicate():
+		wv.t += 1
+		if wv.frozen > 0:
+			wv.frozen -= 1
+			if wv.frozen == 0:
+				events.append({"type": "wave_melt", "pos": Vector2(wv.x, ground)})
+				tide_waves.erase(wv)
+			continue
+		wv.x += float(wv.dir) * WAVE_SPEED
+		if wv.x < float(arena[0]) - 20.0 or wv.x > float(arena[1]) + 20.0:
+			tide_waves.erase(wv)
+			continue
+		if p.state != "dead" and absf(p.x - wv.x) < WAVE_HALF + HALF and p.y > ground - WAVE_TALL and not _dodging() and p.safe == 0:
+			tide_waves.erase(wv)
+			events.append({"type": "wave_break", "pos": Vector2(p.x, p.y - 10.0)})
+			_hurt(1, float(wv.dir) * 3.4, Vector2(p.x, p.y - 12.0), "wave")
+	for t: Dictionary in tears.duplicate():
+		t.t += 1
+		if t.t == int(t.fall):
+			events.append({"type": "tear", "pos": Vector2(t.x, ground)})
+			if p.state != "dead" and absf(p.x - float(t.x)) < TEARS_HALF + HALF and not _dodging() and p.safe == 0:
+				_hurt(1, 0.0, Vector2(p.x, p.y - 22.0), "tears")
+		if t.t >= int(t.fall) + 8:
+			tears.erase(t)
+	if w != null and w.state != "dead" and w.state != "gone":
+		if weeper_phase(w) >= 3 and not flooded:
+			_flood(true)
+			events.append({"type": "flood", "pos": Vector2((float(arena[0]) + float(arena[1])) * 0.5, ground)})
+	elif flooded:
+		_flood(false)
+
+
 ## Its spec becomes the kind's with blow `i` merged in, and its color the blow's.
 func _set_blow(f: Foe, i: int) -> void:
 	var b: Dictionary = f.base.blows[i]
@@ -4463,6 +4707,12 @@ func _owed_blow(f: Foe, dx: float) -> void:
 ## ruins and the court.
 func _toll(f: Foe, length: int) -> void:
 	if f.tolled:
+		return
+	if f.spec.has("release"):
+		# nothing to parry: the Keeper lifts its arms CUE frames ahead of the wave or the tears
+		if f.t >= length - CUE + 1:
+			f.tolled = true
+			events.append({"type": "warn", "kind": String(f.spec.release), "who": f, "pos": Vector2(f.x, f.y - float(f.spec.tall) - 10.0)})
 		return
 	if f.spec.has("toll") and f.t >= length - int(f.spec.toll):
 		f.tolled = true
@@ -5448,6 +5698,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 				events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 		if f.kind == "matron":
 			_matron_reel(f, p.stance)
+		elif f.kind == "weeper":
+			_weeper_reel(f, p.stance)
 		elif f.kind == "hearthwarden":
 			_warden_reel(f, p.stance)
 		_count_parry(f)
@@ -5644,6 +5896,13 @@ func _respawn() -> void:
 			hazards.clear()
 			dark = false
 			gurney_due = false
+		if f.kind == "weeper":
+			f.hp = int(f.base.hp)
+			f.count = 0
+			f.spec = f.base.merged(f.base.blows[0], true)
+			tide_waves.clear()
+			tears.clear()
+			_flood(false)
 		if f.kind == "hearthwarden" and not warden_done:
 			f.hp = int(f.base.hp)
 			f.count = 0
@@ -6303,14 +6562,47 @@ func last_beast_down() -> bool:
 	return last == null or last.state == "dead"
 
 
-## The blue world's way on: past the last of Wing 1, at its far door.
+## The blue world's story, a frame at a time: the end of the Weeping Keeper (it does not fall: the veil slips, the arena's
+## water drains, and she is walked to the altar and kneels), the blue crossing to her eye, the whole cathedral draining,
+## and the ferryman at the dock, who rows her out. The stage ends at the dock, and only with the blue taken.
 func _story_blue() -> void:
 	var p := iris
-	if not done and p.x >= exit_x and p.on_ground and p.state == "free":
+	if done:
+		return
+	if weeper_done:
+		ending_t += 1
+		if ending_t == WEEPER_DRAIN:
+			_flood(false)
+			events.append({"type": "arena_drain", "pos": Vector2((float(arena[0]) + float(arena[1])) * 0.5, ground)})
+		if ending_t > WEEPER_LEAD and not drained and not led and p.state == "free" and p.on_ground and p.x > float(arena[0]):
+			_begin_lead(blue_take_spot())
+	if drained and p.x >= exit_x and p.on_ground and p.state == "free":
 		done = true
 		p.vx = 0.0
 		p.enter("end")
 		events.append({"type": "exit"})
+
+
+## Where she kneels to the fallen Keeper's veil: a little before the altar, clear of its body.
+func blue_take_spot() -> float:
+	return altar_x - 60.0
+
+
+## The blue leaves the Keeper's veil as drops of water and crosses to her eye; then she rises and the cathedral drains.
+func _take_blue() -> void:
+	var p := iris
+	var at := Vector2(altar_x, ground - 50.0)
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": at})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = "blue"
+		drained = true
+		exit_x = float(level(stage).exit)
+		events.append({"type": "blue_returns", "pos": at})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
+		events.append({"type": "ebb", "pos": Vector2(p.x, p.y - 200.0)})
 
 
 ## The walk home has one beat: she walks left to the cloth and stops beside it. Nothing else.
