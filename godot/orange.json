@@ -196,6 +196,12 @@
   3800,
   4200
  ],
+ "arena": [
+  4260,
+  5100
+ ],
+ "hearth": 5040,
+ "exit": 5130,
  "wicks": {
   "nodes": [
    {
@@ -479,6 +485,18 @@
     "x": 4180,
     "y": 70,
     "kind": "beacon"
+   },
+   {
+    "id": "HC0",
+    "x": 4340,
+    "y": 126,
+    "kind": "junction"
+   },
+   {
+    "id": "HC1",
+    "x": 4860,
+    "y": 126,
+    "kind": "junction"
    }
   ],
   "edges": [
@@ -767,6 +785,12 @@
      ]
     ],
     "relay": true
+   },
+   {
+    "id": "hw_feed",
+    "a": "HC0",
+    "b": "HC1",
+    "via": []
    }
   ]
  },
@@ -932,6 +956,12 @@
    "x": 4080,
    "facing": -1,
    "feed": "b44"
+  },
+  {
+   "kind": "hearthwarden",
+   "x": 4900,
+   "facing": -1,
+   "feed": "hw_feed"
   }
  ],
  "bakers": [
@@ -1174,6 +1204,18 @@
     "a44",
     "w44b",
     "rl45"
+   ]
+  },
+  {
+   "id": "4.6",
+   "at": 4240,
+   "past": 5160,
+   "nodes": [
+    "HC0",
+    "HC1"
+   ],
+   "edges": [
+    "hw_feed"
    ]
   }
  ],

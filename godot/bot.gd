@@ -15,7 +15,7 @@ const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, 
 	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0,
 	"thorn": 130.0, "creeper": 150.0, "sporecap": 120.0, "gardener": 300.0,
 	"foreman": 200.0, "curator": 200.0, "groundskeeper": 200.0, "harbormaster": 200.0, "astronomer": 200.0, "impresario": 200.0,
-	"mourner": 130.0, "pallbearer": 150.0, "weeper": 300.0}
+	"mourner": 130.0, "pallbearer": 150.0, "weeper": 300.0, "hearthwarden": 300.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -26,6 +26,14 @@ var juggled := 0         # air cuts made on a lifted husk this time off the grou
 ## cuts in white, the plain route that takes about twice as long.
 var quiet := false       # it also does the optional Quiet Ward after purple is hers (the Rotunda's seam, then the Ledger)
 var matron_plain := false
+## The Hearthwarden: `false` parries in red (the longest reel) and cuts in orange inside it (the echo and the ember); `true`
+## parries and cuts in white all through, the plain route.
+var warden_plain := false
+## Reels the bot has opened on it (a clean parry), and the frames of its breath it jumped.
+var warden_windows := 0
+## Cut the Hearthwarden's draught cord with the red slash (the second way to open it) whenever the cord is whole: the
+## fight tests turn this on, the rest of the time it parries only.
+var warden_cord := false
 ## Windows the bot has opened on her (a clean parry), for the test that counts them.
 var matron_windows := 0
 ## The Gardener's windows the bot has opened on her (a clean parry), for the test that counts them.
@@ -134,6 +142,8 @@ func decide(g: Sim) -> Dictionary:
 		_fight_sporecap(g, foe, out)
 	elif foe.kind == "weeper":
 		_fight_weeper(g, foe, out)
+	elif foe.kind == "hearthwarden":
+		_fight_warden(g, foe, out)
 	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"] or foe.kind in KEEPERS:
 		_fight_guarded(g, foe, out)
 	else:
@@ -179,6 +189,12 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 			return 999.0
+		"hearthwarden":
+			if s.get("jet", false):
+				return 999.0      # its breath is not a blow to turn: it is jumped (see _fight_warden)
+			if dist < float(s.reach) + 16.0:
+				var eta := _eta(f)
+				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron", "mourner", "pallbearer", "weeper", \
 		"thorn", "creeper", "gardener", "foreman", "curator", "groundskeeper", "harbormaster", "astronomer", "impresario":
 			if dist < float(s.reach) + 16.0:
@@ -229,7 +245,7 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 		if f.kind == "dropper" and f.state in ["hang", "drop_tell", "fall", "crush"]:
 			continue  # walk on: out from under it is the answer
 		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or ((f.kind == "matron" or f.kind == "gardener" or f.kind == "weeper" or f.kind in KEEPERS) and not f.awake) \
-				or (f.kind == "vigil" and not g.vigil_on):
+				or (f.kind == "vigil" and not g.vigil_on) or (f.kind == "hearthwarden" and not g.warden_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
 		# over a wall or bank from her. Going back for it only walks her up and down that wall.
@@ -340,6 +356,11 @@ func _wear_against(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 	var want := foe.color
 	if want == "purple" or want == "green":
 		want = "blue"   # (a green blow is turned by either half of green: blue freezes the attacker, the cleanest)
+	if foe.kind == "hearthwarden":
+		want = "" if warden_plain else "red"
+		if g.iris.state == "free":
+			out["color"] = want
+		return
 	if foe.kind == "matron" and matron_plain:
 		want = ""
 		if g.iris.state == "free":
@@ -1171,6 +1192,62 @@ func _fight_weeper(g: Sim, w: Sim.Foe, out: Dictionary) -> void:
 		_go(g, -toward, out)
 	elif dist > 100.0:
 		_go(g, toward, out)
+
+
+## The Hearthwarden: parry what it throws (its breath is jumped, not turned), cut it only while it reels, keep outside its
+## reach otherwise. In its reel the bot swaps to orange, whose echo and ember make each cut worth more; the next blow's
+## cue sends it back to red for the shield.
+func _fight_warden(g: Sim, w: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var dist := absf(w.x - p.x)
+	var toward := 1 if w.x >= p.x else -1
+	if w.spec.get("jet", false) and (w.state == "windup" or w.state == "strike") and dist < float(w.spec.reach) + 40.0:
+		# the breath goes under a jump begun as it swells
+		if w.state == "windup" and float(w.spec.windup) - float(w.t) <= 7.0 and p.on_ground and p.state == "free":
+			out["jump"] = true
+		elif p.state == "free" and p.facing != toward and p.on_ground:
+			out["right" if toward > 0 else "left"] = true
+		return
+	if w.state == "stagger":
+		if w.t <= 1:
+			warden_windows += 1
+		if p.state == "free":
+			out["color"] = "" if warden_plain else ("orange" if g.owns("orange") else "red")
+		_press(g, w, out, false)
+		return
+	if warden_cord and g.owns("red") and _cord_whole(g) and p.state == "free":
+		if _cut_cord(g, w, out):
+			return
+	if p.state == "free" and p.facing != toward:
+		out["right" if toward > 0 else "left"] = true
+	elif dist < 40.0 and p.state == "free":
+		_go(g, -toward, out)
+	elif dist > 110.0:
+		_go(g, toward, out)
+
+
+## Whether the Hearthwarden's draught cord can still starve it this fight.
+func _cord_whole(g: Sim) -> bool:
+	var w := g.hearthwarden
+	return w != null and w.gutters < int(w.spec.gutters) and not w.fed_cut and w.state != "stagger"
+
+
+## Walk to a place on the cord well clear of the Warden's hearth (190 px west of it for the first starving, 260 for the
+## second) and cut it there with a red three-cut chain. False when she is mid-blow and has nothing to press.
+func _cut_cord(g: Sim, w: Sim.Foe, out: Dictionary) -> bool:
+	var p := g.iris
+	var spot := w.home - 190.0 - 70.0 * float(w.gutters)
+	if p.state == "free" and absf(p.x - spot) > 6.0:
+		_go(g, 1 if spot > p.x else -1, out)
+		return true
+	if p.state != "free" and p.state != "light":
+		return false
+	out["color"] = "red"
+	if p.state == "free" and p.facing != 1:
+		out["right"] = true
+		return true
+	out["light"] = true
+	return true
 
 
 ## Whether a lens-eye that can see the spot x is still alive.
