@@ -289,7 +289,7 @@ const G=level.ground;
 /* The village grew on 2026-12-09 (Sable's rooftop race, 410 px, and the lake at its left, 100 px):
    everything placed by hand from the field on moved this far right with it, and half as far on the
    middle layer, which slides at half speed. */
-const GREW=510;
+const GREW=1010;
 if(want("stage")){
   /* the sky: dark overhead, pale where the mist lies, one huge moon. It is taller than the screen
      because the camera follows her up the bell tower. */
