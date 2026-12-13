@@ -9,6 +9,7 @@ const Colors := preload("res://colors.gd")
 const Flame := preload("res://flame.gd")                      # the Amber Hearth: wicks and fires
 const HearthMachines := preload("res://hearth_machines.gd")  # ... and what the flame works: gates, heat grates, tinder
 const Veins := preload("res://veins.gd")       # the Violet Hospice: red and blue flows, sluices, valves, throats and gates
+const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
@@ -809,6 +810,9 @@ var answered := {}                 # owner of a hostile beam she has parried -> 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
 var home_t := 0                    # frames since she stopped there, or 0
+var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
+var depart := ""                   # the world she is leaving the hub for, once she has chosen
+var depart_from := ""              # ... and the hub's departure that took her
 
 
 func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
@@ -856,6 +860,11 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 			grant(k.substr(4))
 	if carry.has("has_yellow"):
 		has_yellow = carry.has_yellow
+	# the hub: the village after the walk home, with what she has taken (see hub.gd)
+	for c: String in carry.get("owned", []):
+		grant(c)
+	if stage == "home" and carry.get("hub", false):
+		_setup_hub(lv, carry)
 
 
 func _setup_gray(lv: Dictionary) -> void:
@@ -896,6 +905,31 @@ func _setup_home(lv: Dictionary) -> void:
 	sable.enter("gone")
 	keeper = _add_foe("keeper", lv.keeper, 0.0)
 	keeper.enter("gone")
+
+
+## The hub: Gray Hollow after the walk home, free to walk, with nobody in it and a way out of the
+## village for each world she can reach (see hub.gd and the level's `hub` list). `carry.owned` is
+## what she has taken, `carry.from` the departure she comes back by ("" the first time: the tower
+## seat, where the walk home ended).
+func _setup_hub(lv: Dictionary, carry: Dictionary) -> void:
+	hub = Hub.new(lv.hub)
+	has_axe = true
+	grant("red")
+	stripes = clampi(owned.size(), 1, 4)
+	iris.stance = ""
+	lanterns = lv.lanterns.duplicate()
+	lantern_y = []
+	for lx: float in lanterns:
+		lantern_y.append(stand_y(lx))
+	var back := hub.spawn_x(String(carry.get("from", "")))
+	iris.x = back if back >= 0.0 else home_x
+	iris.facing = 1 if back >= 0.0 else -1
+	iris.y = stand_y(iris.x)
+	lit = 0
+	for i in lanterns.size():
+		if float(lanterns[i]) <= iris.x:
+			lit = i
+	events = []
 
 
 ## DEBUG ONLY. A movement gauntlet: husks for the pogo run and the rising cut, nothing else to
@@ -6154,6 +6188,9 @@ func _story_blue() -> void:
 ## The walk home has one beat: she walks left to the cloth and stops beside it. Nothing else.
 func _story_home() -> void:
 	var p := iris
+	if hub != null:
+		hub.step(self)
+		return
 	if done:
 		home_t += 1
 		return

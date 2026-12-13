@@ -1,0 +1,205 @@
+extends RefCounted
+## Gray Hollow as the hub. There is no world map: after the Red Kingdom she walks home, and from
+## then on the village is the way to every other world. Each way out is found in the village itself,
+## by a different method, and none of them is written on screen:
+##
+##   ferry   the ferryman, at the end of the jetty: she stands there and he comes for her. He rows
+##           the first world she can reach (blue; the second ride, purple).
+##   shine   light that falls on her oddly in the field and, if she stays in it, lays a stair of
+##           light across the sky to a door (the Golden Sanctum, yellow).
+##   reveal  a way that shows itself as she walks toward it, one step ahead of her feet: embers
+##           on the court's far side, a vine up the last tree.
+##
+## Which are open is the color system's own rule: a departure lists the colors she must already own
+## (`needs`) and the world it leads to; it is offered only while she does not own that world's
+## color, and only if the stage exists (`stages`). The data is the level file's `hub` list, so a
+## world that is added later adds a departure there and nothing here.
+##
+## Nothing in this file moves her except the last step of a departure, which freezes her (like the
+## ends of the other stages) and tells the view where she is going: `game.depart`.
+##
+## Each departure in `hub.departures`:
+##   id, kind, needs                      as above
+##   world                                the stage it leads to (ferry: `worlds`, a list of {world, needs})
+##   ferry:  x0, x1                       where she stands on the jetty
+##   shine:  x, w, steps, door            the shaft's place and width, the stair [x, y, w] and the door's [x, y]
+##   reveal: stones, door, reach, style   the way's [x, y, w] stones, the door's [x, y], how near she must come, how it looks
+
+const WAIT := 60          # frames she stands at the ferry before the ferryman comes
+const BOARD := 45         # ... and then before he rows her off
+const SHINE := 40         # frames she stands in the shaft before the stair begins
+const SHINE_GAP := 7      # frames between one step of the stair and the next
+const SHINE_SEE := 140.0  # how far off the shaft shows itself
+const REVEAL_SEE := 260.0 # how far off the first stone's glow shows
+const DOOR_STAY := 30     # frames she stands in a door before it takes her
+const DOOR_X := 12.0      # ... within this far of its middle
+const DOOR_Y := 8.0       # ... and this far of its height
+
+var deps: Array = []      # the level's departures with what each has done so far: {..., phase, t, shown}
+
+
+func _init(data: Dictionary) -> void:
+	for d: Dictionary in data.get("departures", []):
+		var s: Dictionary = d.duplicate(true)
+		s.phase = "idle"
+		s.t = 0
+		s.shown = 0     # steps or stones laid so far
+		deps.append(s)
+
+
+func dep(id: String) -> Dictionary:
+	for d: Dictionary in deps:
+		if d.id == id:
+			return d
+	return {}
+
+
+## The world a departure leads to for her now, or "": every color it needs is hers, she does not
+## yet own the world's own, and the stage exists.
+func world_of(g: Variant, d: Dictionary) -> String:
+	var options: Array = d.worlds if d.has("worlds") else [{"world": d.world, "needs": d.get("needs", [])}]
+	for o: Dictionary in options:
+		var w := String(o.world)
+		if not g.STAGES.has(w) or g.owns(w):
+			continue
+		var ok := true
+		for c: String in o.get("needs", []):
+			ok = ok and g.owns(c)
+		if ok and g.route_open(w):
+			return w
+	return ""
+
+
+## Where she is put when she comes back from a world she left by this departure: the spot she
+## left from, so that the ferryman's second ride begins where the first did.
+func spawn_x(id: String) -> float:
+	var d := dep(id)
+	if d.is_empty():
+		return -1.0
+	match String(d.kind):
+		"ferry":
+			return float(d.x0) + 6.0
+		"shine":
+			return float(d.x) - 40.0
+		_:
+			var s: Array = d.stones[0]
+			return float(s[0]) - 50.0
+
+
+## The shaft: is she standing in it?
+func in_shaft(g: Variant, d: Dictionary) -> bool:
+	return absf(g.iris.x - float(d.x)) <= float(d.w) * 0.5 and g.iris.on_ground
+
+
+func step(g: Variant) -> void:
+	if g.done:
+		return
+	for d: Dictionary in deps:
+		var w := world_of(g, d)
+		if w == "":
+			d.phase = "idle"
+			d.t = 0
+			continue
+		match String(d.kind):
+			"ferry":
+				_ferry(g, d, w)
+			"shine":
+				_shine(g, d, w)
+			"reveal":
+				_reveal(g, d, w)
+
+
+func _calm(g: Variant) -> bool:
+	return g.iris.on_ground and g.iris.state == "free"
+
+
+func _ferry(g: Variant, d: Dictionary, w: String) -> void:
+	var at: bool = _calm(g) and g.iris.x >= float(d.x0) and g.iris.x <= float(d.x1)
+	if String(d.phase) == "idle":
+		d.phase = "wait"
+	if not at:
+		d.t = 0   # the ferryman comes only to someone who stays
+		return
+	d.t += 1
+	if String(d.phase) == "wait" and d.t >= WAIT:
+		d.phase = "here"
+		d.t = 0
+		g.events.append({"type": "ferry_come", "world": w, "pos": Vector2(float(d.x0) - 18.0, g.ground)})
+	elif String(d.phase) == "here" and d.t >= BOARD:
+		_leave(g, d, w)
+
+
+func _shine(g: Variant, d: Dictionary, w: String) -> void:
+	var steps: Array = d.steps
+	if String(d.phase) == "idle":
+		d.phase = "dim"
+	if String(d.phase) == "dim":
+		# the shaft opens where she is going to stand, as she comes near it
+		if absf(g.iris.x - float(d.x)) <= SHINE_SEE and int(d.get("seen", 0)) == 0:
+			d.seen = 1
+			g.events.append({"type": "shine_open", "pos": Vector2(float(d.x), g.ground)})
+		if in_shaft(g, d):
+			d.t += 1
+			if d.t >= SHINE:
+				d.phase = "laying"
+				d.t = 0
+				g.events.append({"type": "shine_on", "pos": Vector2(float(d.x), g.ground)})
+		else:
+			d.t = maxi(0, int(d.t) - 2)
+	elif String(d.phase) == "laying":
+		d.t += 1
+		if d.t % SHINE_GAP == 0 and int(d.shown) < steps.size():
+			var s: Array = steps[int(d.shown)]
+			g.platforms.append(Rect2(float(s[0]), float(s[1]), float(s[2]), 4.0))
+			d.shown += 1
+			g.events.append({"type": "shine_step", "pos": Vector2(float(s[0]) + float(s[2]) * 0.5, float(s[1])), "n": int(d.shown)})
+		if int(d.shown) >= steps.size():
+			d.phase = "open"
+			d.t = 0
+	elif String(d.phase) == "open":
+		_door(g, d, w)
+
+
+func _reveal(g: Variant, d: Dictionary, w: String) -> void:
+	var stones: Array = d.stones
+	var reach := float(d.get("reach", 70.0))
+	if String(d.phase) == "idle":
+		d.phase = "dim"
+	if String(d.phase) == "dim":
+		if int(d.shown) == 0 and absf(g.iris.x - float(stones[0][0])) <= REVEAL_SEE and int(d.get("seen", 0)) == 0:
+			d.seen = 1
+			g.events.append({"type": "reveal_hint", "pos": Vector2(float(stones[0][0]), float(stones[0][1]))})
+		# the next stone shows itself when she has come near it, never before the one under it
+		var n := int(d.shown)
+		if n < stones.size():
+			var s: Array = stones[n]
+			var near := absf(g.iris.x - float(s[0])) <= reach
+			var standing_ok: bool = n == 0 or g.iris.y <= float(stones[n - 1][1]) + 6.0
+			if near and standing_ok:
+				g.platforms.append(Rect2(float(s[0]), float(s[1]), float(s[2]), 4.0))
+				d.shown += 1
+				g.events.append({"type": "reveal_step", "pos": Vector2(float(s[0]) + float(s[2]) * 0.5, float(s[1])), "n": int(d.shown), "style": String(d.get("style", ""))})
+				if int(d.shown) >= stones.size():
+					d.phase = "open"
+					d.t = 0
+	elif String(d.phase) == "open":
+		_door(g, d, w)
+
+
+## The door at the top: standing in it for a moment takes her.
+func _door(g: Variant, d: Dictionary, w: String) -> void:
+	var door: Array = d.door
+	var in_door: bool = _calm(g) and absf(g.iris.x - float(door[0])) <= DOOR_X and absf(g.iris.y - float(door[1])) <= DOOR_Y
+	d.t = int(d.t) + 1 if in_door else 0
+	if d.t >= DOOR_STAY:
+		_leave(g, d, w)
+
+
+func _leave(g: Variant, d: Dictionary, w: String) -> void:
+	d.phase = "gone"
+	g.depart = w
+	g.depart_from = String(d.id)
+	g.done = true
+	g.iris.vx = 0.0
+	g.iris.enter("end")
+	g.events.append({"type": "depart", "world": w, "from": String(d.id)})

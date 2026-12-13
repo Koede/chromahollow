@@ -90,6 +90,7 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance",
 	"chime", "chime_dull", "clink", "hiss", "rise", "flutter"]
+const Hub := preload("res://hub.gd")
 const Light := preload("res://light.gd")
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
@@ -111,6 +112,7 @@ const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
 const PURPLE_DROP := Color("b46bff")  # the purple, as drops from the Matron's linen and on the last card
 const YELLOW_CARD := 700       # the Golden Sanctum's last card can be answered after this many frames of the end
+const DEPART_T := 150          # frames from the moment a departure takes her to the next world
 const HOME_CARD := 640         # ... and until the last card can be answered
 const RED_TRAVEL := 38         # frames a mote of the red takes from the cloth to her eye
 # The banner seen from the watch tower: where its pole stands on the far layer's picture (the
@@ -286,6 +288,7 @@ var bot: Bot = null
 var stage := "gray"           # the rules in play: "gray", "red" or "home" (the walk home through Gray Hollow)
 var world := "gray"           # the look: "gray" (Gray Hollow, and the walk home through it) or "red"
 var start_stage := "gray"
+var start_carry := {}         # `--hub`: what the first stage is begun with
 var start_at := ""
 var start_x := 0.0
 var start_open: PackedStringArray = []
@@ -346,6 +349,8 @@ var sable_drawn := {}
 var drawn := {}               # the picture each foe had when the last step ended: foe -> [clip, frame]
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
+var taken := {}               # every color she has taken so far this game: kept from stage to stage
+var last_carry := {}          # what the stage now in play was begun with (a restart begins it the same way)
 var title_t := 0
 var fade_in := 0              # frames of the dark still lifting after a hand-over
 var first_stage := true       # the very first stage begun: it opens without a fade
@@ -460,6 +465,9 @@ func _ready() -> void:
 		elif a == "--purple":
 			start_colors.append("purple")  # the Matron's gift, taken in advance
 			start_stage = "purple"
+		elif a == "--hub":
+			start_stage = "home"   # Gray Hollow as the hub, red taken (--colors= gives more)
+			start_carry = {"hub": true, "owned": ["red"], "has_axe": true}
 		elif a == "--yellow":
 			start_colors.append("yellow")
 		elif a == "--orange":
@@ -477,7 +485,7 @@ func _ready() -> void:
 			start_x = float(a.substr(4))
 		elif a.begins_with("--open="):
 			start_open = a.substr(7).split(",")
-	_begin(start_stage, start_at)
+	_begin(start_stage, start_at, start_carry)
 
 
 ## Whole-number scaling keeps the pixels square, but on a phone held sideways (about 390 px tall)
@@ -554,14 +562,19 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 ## Start a stage from its beginning, or partway with `at`. What she has done so far (`used`) is
 ## kept: the Red Kingdom follows Gray Hollow, and a stage begun again is begun by the same hands.
 ## Only _begin_again() empties it.
-func _begin(stage_name: String, at := "") -> void:
+func _begin(stage_name: String, at := "", carry := {}) -> void:
+	if game != null:
+		for c: String in game.owned.keys():
+			if game.owned[c]:
+				taken[c] = true   # what she has taken travels on to the next stage (see _hub_carry)
 	stage = stage_name
+	last_carry = carry
 	world = stage if stage == "red" or stage == "blue" or stage == "yellow" else "gray"
 	# in the Red Kingdom even the pale and the dark are reds: words, hit flashes, rims
 	bone = PALE_RED if world == "red" else (PALE_YELLOW if world == "yellow" else Color(String(atlas.colors.bone)))
 	ink = INK_RED if world == "red" else (INK_YELLOW if world == "yellow" else Color(String(atlas.colors.ink)))
 	hall_lit = []
-	game = Sim.new(stage)
+	game = Sim.new(stage, carry)
 	game.set_hollow(hollow)
 	game.world = rhythm_world
 	level = Sim.level(stage)
@@ -719,14 +732,29 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
 func _last_card() -> bool:
-	return game.done and (stage == "home" or stage == "yellow" or stage == "purple") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
+	return game.done and game.hub == null and (stage == "home" or stage == "yellow" or stage == "purple") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
 
 
 ## The whole game from its first step, as if by someone who has never played: this is the only
 ## place where what she has done is forgotten.
 func _begin_again() -> void:
+	if stage == "home" or stage == "yellow" or stage == "purple":
+		_begin("home", "", _hub_carry(""))   # a card that ends a stage leads to the hub
+		return
 	used = {}
-	_begin(stage if stage == "yellow" or stage == "purple" else "gray")
+	_begin("gray")
+
+
+## What a stage is begun with from the hub: the colors she has taken, and (for the hub itself) the
+## departure she comes back by.
+func _hub_carry(from: String) -> Dictionary:
+	return {"hub": true, "from": from, "owned": taken.keys(), "has_axe": true}
+
+
+## The stage that follows this one when it ends of itself (not at a card): Gray Hollow into the Red
+## Kingdom, the Red Kingdom into the walk home, and every other world back into the hub.
+func _stage_after(from: String) -> String:
+	return {"gray": "red", "red": "home"}.get(from, "home")
 
 
 ## R (Back on a controller) held for a second begins this stage again. One press does nothing, so
@@ -740,7 +768,7 @@ func _hold_to_restart() -> void:
 	elif hold_r >= 0 and not _last_card():
 		hold_r += 1
 		if hold_r >= HOLD_TO_RESTART:
-			_begin(stage)
+			_begin(stage, "", last_carry)
 			hold_r = -1  # and nothing more until it is let go
 
 
@@ -881,9 +909,15 @@ func _physics_process(_delta: float) -> void:
 		pressed.erase("parry")
 		parry_stop = false
 	kept.clear()
+	if game.done and game.depart != "" and end_t > DEPART_T:
+		# she has chosen a way out of the hub, and the ferryman, the light or the path has taken her
+		_begin(game.depart, "", _hub_carry(game.depart_from))
+		return
 	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and (end_t > 620 or not pressed.is_empty()):
-		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home
-		_begin({"gray": "red", "red": "blue"}.get(stage, "home"))
+		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home; out of any
+		# other world, the hub
+		var next := _stage_after(stage)
+		_begin(next, "", _hub_carry("") if next == "home" and stage != "red" else {})
 		return
 	var input := pressed.duplicate()
 	input["left"] = _held(-1)
@@ -1516,6 +1550,23 @@ func _react() -> void:
 				_play("tick", 1.4 if e.color != "" else 0.9)
 			"exit":
 				wind_want = 0.0
+			# ---- the hub: the ways out of Gray Hollow
+			"ferry_come":
+				_play("creak", 0.8, -4.0)
+				_play("tick", 0.6, -6.0)
+			"shine_open":
+				_play("rise", 0.7, -8.0)
+			"shine_on":
+				_play("swell", 1.4, -2.0)
+			"shine_step":
+				_play("chime", 0.8 + 0.07 * float(e.n), -6.0)
+			"reveal_hint":
+				_play("tick", 0.7, -10.0)
+			"reveal_step":
+				_play("tick", 1.0 + 0.08 * float(e.n), -6.0)
+			"depart":
+				wind_want = 0.0
+				_play("swell", 0.8, -4.0)
 			# ---- the Golden Sanctum
 			"socket_lit":
 				_play("chime", 0.667 if String(game.light.sockets[e.id].kind) == "main" else 1.0, -2.0)
@@ -2706,6 +2757,8 @@ func _paint_back(c: CanvasItem) -> void:
 		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
 	if stage == "home":
 		_paint_home(c)
+		if game.hub != null:
+			_paint_hub(c)
 	# the ways that are shut, or have been cut open
 	for s: Dictionary in game.seals:
 		if not art.has(s.id):
@@ -2866,6 +2919,77 @@ func _paint_tower(c: CanvasItem) -> void:
 ## The red accents of the walk home: the overlay baked from the level's own geometry (roofs, doors,
 ## the bell rope, flowers, berries), and the cloths the wind moves, whose places the bake worked out
 ## too: a torn flag on the bell tower, washing across the lanes, and the cloth tied where Sable fell.
+## The hub's ways out, as placeholders until their own pictures are made: the ferryman at the
+## jetty's end, the shaft of light and the stair it lays, the glow of the first ember and the
+## stones and vines that show themselves, and a door at the top of each.
+func _paint_hub(c: CanvasItem) -> void:
+	var hub: Hub = game.hub
+	var ground := game.ground
+	var pale := Color(bone, 0.9)
+	for d: Dictionary in hub.deps:
+		if hub.world_of(game, d) == "" and String(d.phase) != "gone":
+			continue
+		match String(d.kind):
+			"ferry":
+				if String(d.phase) == "here" or String(d.phase) == "gone":
+					# the ferryman, a hooded ink figure with a pale eye and his oar, beside the empty boat
+					var o := _screen(float(d.x0) - 14.0, ground)
+					c.draw_rect(Rect2(o.x - 3, o.y - 22, 7, 22), ink)
+					c.draw_rect(Rect2(o.x - 2, o.y - 21, 5, 5), ink.lightened(0.15))
+					c.draw_rect(Rect2(o.x + 1, o.y - 19, 1, 1), pale)
+					c.draw_rect(Rect2(o.x + 6, o.y - 30, 1, 30), ink)
+			"shine":
+				var sh_x := float(d.x)
+				var seen: bool = int(d.get("seen", 0)) == 1
+				if seen:
+					# a slanted shaft, wider than she is, with motes in it; brighter as she stays
+					var glow := clampf(float(d.t) / float(Hub.SHINE), 0.0, 1.0) if String(d.phase) == "dim" else 1.0
+					var top := _screen(sh_x, ground - 230.0)
+					var foot := _screen(sh_x, ground)
+					var w := float(d.w)
+					for i in 24:
+						var f := float(i) / 24.0
+						var y := lerpf(top.y, foot.y, f)
+						var x := lerpf(top.x - 50.0, foot.x, f)
+						c.draw_rect(Rect2(x - w * 0.5, y, w, foot.y / 24.0 + 1.0), Color(1.0, 0.92, 0.55, 0.05 + 0.1 * glow))
+					for i in 7:
+						var m := fposmod(float(tick) * 0.3 + float(i) * 31.0, 100.0) / 100.0
+						c.draw_rect(Rect2(lerpf(top.x - 50.0, foot.x, m) + sin(float(i) * 2.1 + float(tick) * 0.02) * 6.0, lerpf(top.y, foot.y, m), 1, 1), Color(1.0, 0.95, 0.7, 0.8))
+				for i in int(d.shown):
+					var s: Array = d.steps[i]
+					var so := _screen(float(s[0]), float(s[1]))
+					c.draw_rect(Rect2(so.x, so.y, float(s[2]), 4), Color(1.0, 0.92, 0.55, 0.9))
+					c.draw_rect(Rect2(so.x, so.y + 4, float(s[2]), 2), Color(1.0, 0.92, 0.55, 0.3))
+				if String(d.phase) == "open":
+					_paint_hub_door(c, d, Color(1.0, 0.92, 0.55))
+			"reveal":
+				var vine := String(d.get("style", "")) == "vine"
+				var tint := Color(0.4, 0.85, 0.45) if vine else Color(1.0, 0.55, 0.2)
+				var stones: Array = d.stones
+				if int(d.shown) == 0 and absf(game.iris.x - float(stones[0][0])) <= Hub.REVEAL_SEE:
+					# the first stone's glow, a pulse low on the ground, before there is a stone
+					var go := _screen(float(stones[0][0]) + float(stones[0][2]) * 0.5, float(stones[0][1]))
+					c.draw_rect(Rect2(go.x - 2, go.y - 1, 4, 3), Color(tint, 0.35 + 0.3 * sin(float(tick) / 14.0)))
+				for i in int(d.shown):
+					var s: Array = stones[i]
+					var so := _screen(float(s[0]), float(s[1]))
+					c.draw_rect(Rect2(so.x, so.y, float(s[2]), 4), Color(tint, 0.9))
+					if vine:
+						c.draw_rect(Rect2(so.x + float(s[2]) * 0.5, so.y + 4, 1, 28), Color(tint, 0.6))
+				if String(d.phase) == "open":
+					_paint_hub_door(c, d, tint)
+
+
+## A door at the top of a hub path: a tall pale frame that fills as she stands in it.
+func _paint_hub_door(c: CanvasItem, d: Dictionary, tint: Color) -> void:
+	var o := _screen(float(d.door[0]), float(d.door[1]))
+	var fill := clampf(float(d.t) / float(Hub.DOOR_STAY), 0.0, 1.0)
+	c.draw_rect(Rect2(o.x - 7, o.y - 34, 14, 34), Color(tint, 0.25 + 0.5 * fill))
+	c.draw_rect(Rect2(o.x - 8, o.y - 36, 16, 2), Color(tint, 0.9))
+	c.draw_rect(Rect2(o.x - 8, o.y - 36, 2, 36), Color(tint, 0.9))
+	c.draw_rect(Rect2(o.x + 6, o.y - 36, 2, 36), Color(tint, 0.9))
+
+
 func _paint_home(c: CanvasItem) -> void:
 	var h: Dictionary = atlas.home
 	c.draw_texture(_texture(h.accents.file), _screen(0.0, float(h.accents.top)))
@@ -4120,12 +4244,16 @@ func _paint_end_blue(c: CanvasItem) -> void:
 ## The walk home ends with nothing said: she has stopped beside the red cloth, and the cloth moves in
 ## the wind. After a while the dark comes, and the last card.
 func _paint_end_home(c: CanvasItem) -> void:
+	if game.hub != null:
+		# the hub has no card: a way out takes her into the dark and the next world's own beginning
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, clampf((end_t - 20) / 110.0, 0.0, 1.0)))
+		return
 	if end_t > HOME_QUIET:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, clampf((end_t - HOME_QUIET) / 170.0, 0.0, 1.0)))
 	if end_t > HOME_QUIET + 60:
 		_words(c, "RED HAS COME BACK", 80, RED, 2, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
 	if end_t > HOME_CARD:
-		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
+		_words(c, "%s  GO ON" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
 
 
 ## The Golden Sanctum after the Keeper: the roof open to the daylight, green's half-gate beside the road's end, the
@@ -4162,7 +4290,7 @@ func _paint_afterlight(c: CanvasItem) -> void:
 	if end_t > 400:
 		_words(c, "YELLOW HAS COME BACK", 80, GOLD, 2, clampf((end_t - 400) / 60.0, 0.0, 1.0))
 	if end_t > YELLOW_CARD:
-		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - YELLOW_CARD) / 60.0, 0.0, 1.0))
+		_words(c, "%s  GO ON" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - YELLOW_CARD) / 60.0, 0.0, 1.0))
 
 
 func _paint_eye(c: CanvasItem) -> void:
