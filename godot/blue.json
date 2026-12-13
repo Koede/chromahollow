@@ -1,7 +1,7 @@
 {
-  "note": "The blue world, the Azure Drowned Cathedral: the ferryman's crossing and Wing 1, eight rooms of water and ice. Same conventions as level.json. The crossing's pit is open water with no bottom (its surface lies WATER_DIP under the lips). Every basin is a pit with a stone bed and a water level that moves: bells open sluices, the tide rises and falls on one clock, currents carry ice, and falls pour in until frozen. Solids of kind slick cannot be held or vaulted. The boat rows from `from` to `to` and stalls there.",
+  "note": "The blue world, the Azure Drowned Cathedral: the ferryman's crossing, Wing 1 (eight rooms of water and ice), Wing 2 (the Nave: the mourners, a pallbearer, a second tide), Wing 3 (the belfry's tears, the flooded undercroft) and the Altar, where the Weeping Keeper weeps the tide. Same conventions as level.json. The crossing's pit is open water with no bottom (its surface lies WATER_DIP under the lips). Every basin is a pit with a stone bed and a water level that moves: bells open sluices, the tide rises and falls on one clock, currents carry ice, and falls pour in until frozen. Solids of kind slick cannot be held or vaulted. The boat rows from `from` to `to` and stalls there. `drips` are columns of tears on a clock; `arena` is the Altar's floor; `altar` is where the Keeper's veil lies once it has fallen, `ferryman` where the ferryman waits (the stage ends there, once the blue is hers).",
   "name": "THE DROWNED CATHEDRAL",
-  "width": 5560,
+  "width": 10700,
   "ground": 150,
   "top": -200,
   "light": 1,
@@ -12,11 +12,12 @@
     [3640, -10, 80, "slick"],
     [4120, -20, 140, "slick"],
     [4480, -200, 220, "slick", 96],
-    [5360, -120, 80, "slick"]
+    [5360, -120, 80, "slick"],
+    [7464, -10, 236, "slick"]
   ],
   "platforms": [],
   "pits": [[60, 846]],
-  "shallows": [],
+  "shallows": [[5700, 6300, 14]],
   "basins": [
     {"id": "font", "x0": 1140, "x1": 1480, "bed": 250, "level": 250},
     {"id": "west", "x0": 1740, "x1": 1940, "bed": 190, "level": 34},
@@ -24,14 +25,25 @@
     {"id": "well", "x0": 2620, "x1": 2684, "bed": 250, "level": 230, "tide": {"low": 230, "high": 30, "lag": 0}},
     {"id": "culvert", "x0": 3160, "x1": 3360, "bed": 250, "level": 156, "flow": {"dir": 1, "speed": 1.5, "when": "ebb"}},
     {"id": "weep", "x0": 4460, "x1": 4700, "bed": 190, "level": 100, "cap": 100},
-    {"id": "cistern", "x0": 4960, "x1": 5360, "bed": 250, "level": 250, "cap": 156}
+    {"id": "cistern", "x0": 4960, "x1": 5360, "bed": 250, "level": 250, "cap": 156},
+    {"id": "nave", "x0": 6560, "x1": 6760, "bed": 190, "level": 120},
+    {"id": "choir", "x0": 7400, "x1": 7464, "bed": 250, "level": 230, "tide": {"low": 230, "high": 30, "lag": 0}},
+    {"id": "under", "x0": 8860, "x1": 9300, "bed": 250, "level": 250, "cap": 156}
   ],
-  "gates": {"font": false, "twins": false, "tears": false},
-  "bells": [{"x": 1060, "y": 120, "gate": "font"}, {"x": 1680, "y": 120, "gate": "twins"}, {"x": 4890, "y": 120, "gate": "tears"}],
+  "gates": {"font": false, "twins": false, "tears": false, "nave": false, "under": false},
+  "bells": [
+    {"x": 1060, "y": 120, "gate": "font"},
+    {"x": 1680, "y": 120, "gate": "twins"},
+    {"x": 4890, "y": 120, "gate": "tears"},
+    {"x": 6440, "y": 120, "gate": "nave"},
+    {"x": 8780, "y": 120, "gate": "under"}
+  ],
   "sluices": [
     {"a": "font", "to": 156, "rate": 0.75, "gate": "font"},
     {"a": "west", "b": "east", "rate": 0.75, "gate": "twins"},
-    {"a": "weep", "to": 190, "rate": 0.5}
+    {"a": "weep", "to": 190, "rate": 0.5},
+    {"a": "nave", "to": 190, "rate": 0.75, "gate": "nave"},
+    {"a": "under", "to": 156, "rate": 0.75, "gate": "under"}
   ],
   "falls": [
     {"id": "stair", "x": 4104, "w": 16, "top": -20, "bottom": 150},
@@ -40,7 +52,25 @@
   ],
   "tide": {"low": 240, "rise": 180, "high": 240, "fall": 180, "toll": 60, "offset": 0},
   "boat": {"from": 56, "to": 520, "w": 48, "speed": 0.7},
-  "lanterns": [16, 890, 1560, 2440, 2980, 3420, 3800, 4320, 4760],
-  "foes": [{"kind": "husk", "x": 3600, "facing": -1, "roam": 40, "reform": 180}],
-  "exit": 5500
+  "lanterns": [16, 890, 1560, 2440, 2980, 3420, 3800, 4320, 4760, 5560, 6340, 7120, 7900, 8700, 9560],
+  "foes": [
+    {"kind": "husk", "x": 3600, "facing": -1, "roam": 40, "reform": 180},
+    {"kind": "mourner", "x": 5960, "facing": -1, "roam": 60},
+    {"kind": "mourner", "x": 6200, "facing": -1, "roam": 60},
+    {"kind": "pallbearer", "x": 6930, "facing": -1, "roam": 70},
+    {"kind": "mourner", "x": 7620, "y": -10, "facing": -1, "roam": 40},
+    {"kind": "mourner", "x": 9470, "facing": -1, "roam": 40},
+    {"kind": "weeper", "x": 10120, "facing": -1}
+  ],
+  "exit": 10560,
+  "drips": [
+    {"x": 8200, "period": 150, "offset": 0, "mark": 36},
+    {"x": 8330, "period": 150, "offset": 50, "mark": 36},
+    {"x": 8460, "period": 150, "offset": 100, "mark": 36}
+  ],
+  "ringer": 8080,
+  "arena": [9640, 10280],
+  "altar": 10330,
+  "ferryman": 10560,
+  "note_exit": "the dock: the stage ends there once the blue is hers"
 }
