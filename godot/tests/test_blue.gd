@@ -337,7 +337,10 @@ func cistern() -> void:
 			climbed = true
 			break
 	check("cistern: she climbs the frozen tears onto the wall", climbed)
-	check("cistern: the far door ends the stage", until(g, func(h: Sim) -> bool: return h.done, 400, {"right": true}))
+	# (it used to end the stage here: past the cistern's wall the cathedral goes on, into the Nave, and only the blue taken at the
+	# Altar and the dock end it)
+	walk_to(g, 5600.0, 400)
+	check("cistern: past the wall she walks on into the Nave, and the stage does not end", g.iris.x >= 5600.0 and not g.done and g.lit == 9)
 
 
 func _init() -> void:
