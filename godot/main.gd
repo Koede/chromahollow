@@ -102,7 +102,8 @@ const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""
 	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
 	"blue": ["THE DROWNED CATHEDRAL", ""],
 	"orange": ["THE AMBER HEARTH", ""],
-	"purple": ["THE VIOLET HOSPICE", ""]}
+	"purple": ["THE VIOLET HOSPICE", ""],
+	"green": ["THE VERDANT OVERGROWTH", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -110,6 +111,7 @@ const LIFT_HOLD := 3           # frames the lying axe stays drawn into the lift,
 const FLOOR_ON_SCREEN := 166.0 * 216.0 / 180.0  # thrown up off it, the floor she rose from stays this far down the screen, or higher
 const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
+const GREEN_DROP := Color("5fd36f")   # the green, as drops from the Gardener's hedge and on the last card
 const ORANGE_SPARK := Color("ff8a2b")  # the orange, as sparks from the Hearthwarden's hearth
 const PURPLE_DROP := Color("b46bff")  # the purple, as drops from the Matron's linen and on the last card
 const YELLOW_CARD := 700       # the Golden Sanctum's last card can be answered after this many frames of the end
@@ -462,6 +464,8 @@ func _ready() -> void:
 		elif a == "--purple":
 			start_colors.append("purple")  # the Matron's gift, taken in advance
 			start_stage = "purple"
+		elif a == "--green":
+			start_stage = "green"   # the Overgrowth opens to yellow and blue, which the stage grants on the way in
 		elif a == "--yellow":
 			start_colors.append("yellow")
 		elif a == "--orange":
@@ -721,14 +725,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## The card after the Red Kingdom, where one press begins the whole thing again.
 func _last_card() -> bool:
-	return game.done and (stage == "home" or stage == "yellow" or stage == "purple") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
+	return game.done and (stage == "home" or stage == "yellow" or stage == "purple" or stage == "green") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
 
 
 ## The whole game from its first step, as if by someone who has never played: this is the only
 ## place where what she has done is forgotten.
 func _begin_again() -> void:
 	used = {}
-	_begin(stage if stage == "yellow" or stage == "purple" else "gray")
+	_begin(stage if stage == "yellow" or stage == "purple" or stage == "green" else "gray")
 
 
 ## R (Back on a controller) held for a second begins this stage again. One press does nothing, so
@@ -883,7 +887,7 @@ func _physics_process(_delta: float) -> void:
 		pressed.erase("parry")
 		parry_stop = false
 	kept.clear()
-	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and (end_t > 620 or not pressed.is_empty()):
+	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and stage != "green" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home
 		_begin({"gray": "red", "red": "blue"}.get(stage, "home"))
 		return
@@ -1482,11 +1486,27 @@ func _react() -> void:
 			"absorb":
 				absorb = 0
 				eye_red = false
-				if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "orange":
-					absorb_from = e.pos      # the cracked crown lens (the Matron's linen, the Keeper's veil, the Warden's hearth): the color leaves it as drops
+				if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green" or stage == "orange":
+					absorb_from = e.pos      # the cracked crown lens (the Matron's linen, the Keeper's veil, the Gardener's hedge, the Warden's hearth): the color leaves it as drops
 				else:
 					cloth = _cloth_points()
 				_play("spark", 0.7)
+			"green_returns":
+				shake = maxi(shake, 6)
+				_play("swell", 0.9)
+				_burst(e.pos, 16, Color(GREEN_DROP, 0.9), 2.0, 0.04, 36)
+			"vine":
+				_play("rise", 0.7, 2.0)
+				_burst(e.pos, 8, Color(GREEN_DROP, 0.8), 1.4, 0.06, 20)
+			"wither":
+				_play("tick", 0.5, -6.0)
+			"seed":
+				_play("tick", 0.8, 4.0 if e.what == "lit" else -2.0)
+			"bramble":
+				_play("creak", 0.6)
+			"gardener_down":
+				shake = maxi(shake, 16)
+				_play("thud", 0.8, 2.0)
 			"purple_returns":
 				shake = maxi(shake, 6)
 				_play("swell", 0.9)
@@ -1881,10 +1901,10 @@ func _follow() -> void:
 	# thrown off it like sparks: each mote starts inside the cloth, sags as it crosses and never
 	# rises, and the last of them arrive as the cloth is left gray.
 	if absorb >= 0 and absorb <= Sim.ABSORB_FRAMES - RED_TRAVEL and absorb % 2 == 0:
-		if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "orange":
+		if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green" or stage == "orange":
 			var at := absorb_from + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
 			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0,
-				"color": GOLD if stage == "yellow" else (BLUE if stage == "blue" else (ORANGE_SPARK if stage == "orange" else PURPLE_DROP)),
+				"color": GOLD if stage == "yellow" else (BLUE if stage == "blue" else (GREEN_DROP if stage == "green" else (ORANGE_SPARK if stage == "orange" else PURPLE_DROP))),
 				"sag": randf_range(3.0, 9.0)})
 		else:
 			var from := _cloth_point()
@@ -2154,6 +2174,7 @@ func _loop(clip: String, offset := 0) -> Array:
 const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "husk_", "dropper": "husk_",
 	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
 	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_",
+	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_",
 	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_"}
 
 
@@ -2871,6 +2892,8 @@ func _paint_back(c: CanvasItem) -> void:
 		_paint_tower(c)
 	elif level.get("tall", false):
 		_paint_level_tall(c)
+	elif stage == "green":
+		_paint_green(c)
 	else:
 		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
 	if stage == "home":
@@ -3859,6 +3882,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_afterlight(c)
 	elif stage == "purple":
 		_paint_end_purple(c)
+	elif stage == "green":
+		_paint_end_green(c)
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
@@ -4279,6 +4304,17 @@ func _paint_end_purple(c: CanvasItem) -> void:
 		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0))
 
 
+## She has walked out over the last cliff: the dark, her eye alone in it, and the Overgrowth's name in its own green.
+func _paint_end_green(c: CanvasItem) -> void:
+	if end_t > 60:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.0, 0.03, 0.01, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
+	_paint_eye(c)
+	if end_t > 250:
+		var a := clampf((end_t - 250) / 60.0, 0.0, 1.0)
+		_words(c, "THE VERDANT OVERGROWTH", 58, GREEN_DROP, 2, a)
+		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0))
+
+
 func _paint_end_blue(c: CanvasItem) -> void:
 	if end_t > 60:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.0, 0.01, 0.03, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
@@ -4297,6 +4333,55 @@ func _paint_end_home(c: CanvasItem) -> void:
 		_words(c, "RED HAS COME BACK", 80, RED, 2, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
 	if end_t > HOME_CARD:
 		_words(c, "%s  BEGIN AGAIN" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
+
+
+## The Verdant Overgrowth, as flat placeholders until its pictures are baked: dark soil and moss-dark cliffs with a
+## pale slick face, seeds at their feet (a drop of blue for the water, a drop of gold for the light, a shoot once
+## both have come), the vines up the faces, the Gardener's brambles and her last bed.
+func _paint_green(c: CanvasItem) -> void:
+	var soil := Color("0d2412")
+	var moss := Color("2f6b3a")
+	for b: Dictionary in game.blocks:
+		var r: Rect2 = b.rect
+		var tl := _screen(r.position.x, r.position.y)
+		if tl.x > 330.0 or tl.x + r.size.x < -10.0:
+			continue
+		c.draw_rect(Rect2(tl, r.size), Color("0a1c0e") if b.kind == "plateau" else Color("183b20"))
+		if b.kind == "plateau":
+			c.draw_rect(Rect2(tl.x, tl.y, r.size.x, 2), moss)
+		else:
+			c.draw_rect(Rect2(tl.x + r.size.x - 1.0, tl.y, 1, r.size.y), Color(bone, 0.35))   # the slick face
+	var g0 := _screen(0.0, game.ground)
+	c.draw_rect(Rect2(0, g0.y, 330, 400), soil)
+	c.draw_rect(Rect2(0, g0.y, 330, 2), moss)
+	for p: Array in game.pits:
+		var a := _screen(float(p[0]), game.ground)
+		c.draw_rect(Rect2(a.x, a.y, float(p[1]) - float(p[0]), 400), Color("020702"))
+	for v: Dictionary in game.vines:
+		var o := _screen(float(v.x) - 3.0, float(v.top))
+		var fade := 1.0 if int(v.t) < Sim.VINE_LIFE - Sim.VINE_WITHER else 0.45 + 0.4 * sin(int(v.t) * 0.5)
+		c.draw_rect(Rect2(o.x, o.y, 3, float(v.base) - float(v.top)), Color(GREEN_DROP, 0.9 * fade))
+		for k in range(0, int(float(v.base) - float(v.top)), 14):
+			c.draw_rect(Rect2(o.x - 3.0 + (k / 14 % 2) * 4.0, o.y + k, 3, 2), Color(moss, fade))
+	for sd: Dictionary in game.seeds:
+		var o := _screen(float(sd.x) - 10.0, float(sd.base))
+		c.draw_rect(Rect2(o.x, o.y - 3.0, 4, 3), Color("5a3b1e"))
+		if int(sd.wet) > 0:
+			c.draw_rect(Rect2(o.x - 3.0, o.y - 8.0, 3, 3), BLUE)
+		if int(sd.lit) > 0:
+			c.draw_rect(Rect2(o.x + 5.0, o.y - 8.0, 3, 3), GOLD)
+	var bed := _screen(game.bed_x - 18.0, game.ground)
+	c.draw_rect(Rect2(bed.x, bed.y - 6.0, 36, 6), Color("1d4a27"))
+	c.draw_rect(Rect2(bed.x, bed.y - 6.0, 36, 1), Color(GREEN_DROP, 0.6 if game.gardener_done else 0.25))
+	for h: Dictionary in game.hazards:
+		var t := int(h.t)
+		var o := _screen(float(h.x) - Sim.LINEN_HALF, game.ground)
+		var w := Sim.LINEN_HALF * 2.0
+		if t < Sim.LINEN_DROP:
+			c.draw_rect(Rect2(o.x, o.y - 2.0, w, 2), Color(GREEN_DROP, 0.3 + 0.5 * float(t) / float(Sim.LINEN_DROP)))
+		else:
+			for k in 6:
+				c.draw_rect(Rect2(o.x + k * w / 6.0, o.y - 20.0 - (k % 2) * 8.0, 2, 28), Color("7fe08a"))
 
 
 ## The Golden Sanctum after the Keeper: the roof open to the daylight, green's half-gate beside the road's end, the
