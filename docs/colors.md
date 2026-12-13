@@ -48,3 +48,8 @@ Color ids, in slot order from straight up: `red, vermilion, orange, amber, yello
 ## Tests
 
 `godot --headless --path godot -s tests/test_colors.gd` covers the registry, the stick slots, the key chords (every pair, both orders, the 6 and 7 frame edges), the stick ring, the rules (ownership, picks, toggles, parry of mixed blows) and the bot. `tests/test_sim.gd` is unchanged apart from running as before.
+
+## What the leaning mixed colors do (`godot/tertiary.gd`)
+
+Vermilion, amber, lime, teal, indigo and magenta are offense stances: no parry, one power each (rust-cut, resin, spring, pull, lull and stars, flourish). A tertiary is wearable once it is owned and `route_open` for it. The table of numbers and the level keys they work on (`rusts`, `curtains`, `stars`, `rings`, `barges`) are in `docs/plan.md` ("The mixed colors: stances") and at the top of `tertiary.gd`. `--stage=tertiary_room` is the debug room for all six.
+

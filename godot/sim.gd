@@ -9,6 +9,7 @@ const Colors := preload("res://colors.gd")
 const Flame := preload("res://flame.gd")                      # the Amber Hearth: wicks and fires
 const HearthMachines := preload("res://hearth_machines.gd")  # ... and what the flame works: gates, heat grates, tinder
 const Veins := preload("res://veins.gd")       # the Violet Hospice: red and blue flows, sluices, valves, throats and gates
+const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: what each does, and the level objects they work on
 const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
@@ -19,7 +20,8 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"yellow": "res://yellow.json",    # the Golden Sanctum
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
 	"purple": "res://purple.json",
-	"purple_room": "res://purple_room.json"}  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
+	"purple_room": "res://purple_room.json",
+	"tertiary_room": "res://tertiary_room.json"}  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -395,6 +397,10 @@ const FOES := {
 		"blows": [{"name": "thrust", "color": "red", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
 			{"name": "sweep", "color": "blue", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
 			{"name": "lamp", "color": "purple", "windup": 60, "active": 8, "recovery": 64, "reach": 96.0, "low": false}]},
+	# a mannequin: stands where it is put and takes a cut, for the stage-hands' rooms; it never strikes.
+	"mannequin": {"speed": 0.0, "windup": 9999, "active": 6, "recovery": 40, "stagger": 20, "reach": 0.0,
+		"range": 0.0, "rest": 30, "hp": 40, "damage": 0, "sight": 0.0, "hit_stun": 6, "tall": 44.0, "die": 20,
+		"cue": 21, "lands": 2, "girth": 8.0, "no_resin": true},
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -600,6 +606,8 @@ class Foe extends Actor:
 	var run := 0.0            # how far this charge has gone
 	var count := 0            # blows so far, for the bearer's pattern
 	var planted := false      # the bearer has reached its second half
+	var resin := 0            # frames it is still slowed by amber resin (it acts on every other frame)
+	var lull := 0             # frames it will still not walk or begin a blow, after an indigo cut
 	var bleed := 0            # health it will still lose to a red parry
 	var bleed_t := 0
 	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
@@ -810,6 +818,7 @@ var answered := {}                 # owner of a hostile beam she has parried -> 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
 var home_t := 0                    # frames since she stopped there, or 0
+var tert: Tertiary = null          # what the leaning mixed colors do and the level objects they work on (tertiary.gd)
 var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
 var depart := ""                   # the world she is leaving the hub for, once she has chosen
 var depart_from := ""              # ... and the hub's departure that took her
@@ -844,6 +853,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_parkour(lv)
 	elif stage == "purple" or stage == "purple_room":
 		_setup_purple(lv)
+	elif stage == "tertiary_room":
+		_setup_tertiary_room(lv)
 	elif stage == "orange":
 		_setup_orange(lv)
 	elif stage == "yellow" or stage == "yellow_room":
@@ -860,6 +871,10 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 			grant(k.substr(4))
 	if carry.has("has_yellow"):
 		has_yellow = carry.has_yellow
+	tert = Tertiary.new(self)
+	tert.load_level(lv)
+	if tert.active and base_platforms.is_empty():
+		base_platforms = platforms.duplicate()
 	# the hub: the village after the walk home, with what she has taken (see hub.gd)
 	for c: String in carry.get("owned", []):
 		grant(c)
@@ -990,6 +1005,25 @@ func _setup_purple(lv: Dictionary) -> void:
 	base_platforms = platforms.duplicate()   # the Hospice's own ledges: the dusk-glass of its basins is added to these
 	veins = Veins.new(self)
 	veins.load_level(lv)
+
+
+## DEBUG ONLY: the six leaning mixed colors in small rooms (tertiary_room.json), every color hers.
+func _setup_tertiary_room(lv: Dictionary) -> void:
+	has_axe = true
+	stripes = 4
+	for c: String in ["red", "yellow", "blue", "orange", "green", "purple"] + Tertiary.OWNERS:
+		grant(c)
+	exit_x = float(lv.get("exit", 0.0))
+	for d: Dictionary in lv.get("foes", []):
+		var f := _place_foe(d, float(d.x))
+		f.facing = int(d.get("facing", -1))
+		f.awake = bool(d.get("awake", false))
+		f.keep_awake = f.awake
+	sable = _add_foe("sable", 0.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 0.0, 0.0)
+	keeper.enter("gone")
+	events = []
 
 
 ## The room she stands in, as its dictionary in `rooms`, or an empty one outside every room.
@@ -2102,6 +2136,8 @@ func attack_spec() -> Dictionary:
 				return ORANGE_LIGHT[p.combo]
 			if p.stance == "purple" and not p.aloft:
 				return PURPLE_LIGHT[p.combo]
+			if p.combo == 2 and not p.aloft and not tert.third_cut(p.stance).is_empty():
+				return tert.third_cut(p.stance)
 			return AIR_LIGHT[mini(p.combo, 2)] if p.aloft else LIGHT[mini(p.combo, 2)]
 		"heavy":
 			return HEAVY
@@ -2429,6 +2465,8 @@ func select_color(color: String) -> void:
 func wearable(color: String) -> bool:
 	if not owns(color):
 		return false
+	if Colors.tier(color) == "tertiary":
+		return route_open(color)   # a tertiary also wants the way to it open: its primary and its secondary
 	return color != "purple" or route_open("purple")
 
 
@@ -3527,6 +3565,7 @@ func _iris_hits() -> void:
 					crowded = true
 			p.vx = 0.0 if crowded else p.facing * (2.0 if heavy or p.combo == 2 else 1.3)
 		_swing_event()
+		tert.cut_begins()
 		if heavy and p.stance == "orange":
 			_spawn_trail()
 		if flame != null and is_slash():
@@ -3560,6 +3599,7 @@ func _iris_hits() -> void:
 		_slash_shatters_ice()
 	if is_rend():
 		_rend_opens_seams()
+	tert.cut_active()
 	if is_slash():
 		for s: Dictionary in seals:
 			var ahead: float = (s.x - p.x) * p.facing
@@ -3685,6 +3725,7 @@ func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
 		events.append({"type": "bruise", "on": true, "foe": f.kind, "pos": at})
 	if p.stance == "orange":
 		_orange_landed(f, damage, heavy, at)
+	tert.landed(f, damage, heavy, move, at)
 	if was_up and f.state == "launched":
 		# a husk in the air: a cut keeps it up beside her, the plunge pushes it down, the chop slams it
 		f.drift = 0
@@ -3990,6 +4031,18 @@ func _foe_think(f: Foe) -> void:
 		if f.frozen == 0:
 			events.append({"type": "thaw", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
 		return
+	if f.resin > 0:
+		# held in amber resin: its clock runs at half speed
+		f.resin -= 1
+		if frame % 2 == 1 and f.state != "dead":
+			f.t -= 1
+			f.moving = false
+			return
+	if f.lull > 0:
+		f.lull -= 1
+		if f.state == "idle" or f.state == "approach":
+			f.moving = false
+			return   # it neither walks nor begins a blow until the lull is over
 	if f.bleed > 0:
 		# what a red parry leaves behind
 		f.bleed_t += 1
@@ -5386,6 +5439,7 @@ func _lose_hold() -> void:
 func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 	var p := iris
 	taken += 1
+	tert.hurt()
 	events.append({"type": "hurt", "pos": at, "by": by})
 	led = false  # a blow ends a lead; if she is still near enough when she is up, it begins again
 	_end_shine(false)
@@ -6619,6 +6673,7 @@ func step(input: Dictionary = {}) -> void:
 		_blue_world()
 	if veins != null:
 		veins.step()
+	tert.step()
 	_control(input)
 	_physics()
 	_iris_hits()
@@ -6644,7 +6699,7 @@ func step(input: Dictionary = {}) -> void:
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
 	elif stage == "purple":
 		_story_purple(from_x)
-	elif stage == "purple_room":
+	elif stage == "purple_room" or stage == "tertiary_room":
 		pass  # the debug rooms have no story
 	elif stage == "orange":
 		_story_orange()
