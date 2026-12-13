@@ -90,6 +90,7 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance",
 	"chime", "chime_dull", "clink", "hiss", "rise", "flutter"]
+const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
 const Light := preload("res://light.gd")
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
@@ -99,6 +100,7 @@ const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the moveme
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
 	"purple_room": ["THE VIOLET HOSPICE", ""],
+	"tertiary_room": ["THE STAGE-HANDS' ROOM", ""],
 	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
 	"blue": ["THE DROWNED CATHEDRAL", ""],
 	"orange": ["THE AMBER HEARTH", ""],
@@ -1550,6 +1552,24 @@ func _react() -> void:
 				_play("tick", 1.4 if e.color != "" else 0.9)
 			"exit":
 				wind_want = 0.0
+			# ---- the leaning mixed colors (tertiary.gd)
+			"spring_plant":
+				_play("tick", 1.6, -4.0)
+			"spring":
+				_play("rise", 1.5, -2.0)
+			"resin":
+				_play("glance", 0.6, -8.0)
+			"pull", "barge_pull":
+				_play("creak", 1.2, -6.0)
+			"lull":
+				_play("tick", 0.6, -8.0)
+			"rust_break":
+				_play("seal", 1.2, -2.0)
+				_burst(e.pos, 10, Colors.rgb("vermilion").darkened(0.4), 2.0, 0.1, 22)
+			"ovation":
+				_play("swell", 1.6, -4.0)
+			"curtain_open":
+				_play("swell", 1.1, -2.0)
 			# ---- the hub: the ways out of Gray Hollow
 			"ferry_come":
 				_play("creak", 0.8, -4.0)
@@ -2509,6 +2529,115 @@ func _paint_blue_stage(c: CanvasItem) -> void:
 ## The Hospice's veins, drawn plainly until the art is baked: a pipe for each (dim where nothing runs, bright
 ## where the flow has got to), a stitched seam for a sluice, a knot for a valve, a bar across a throat that
 ## holds a slab, a shut gate a wall.
+## The leaning mixed colors' stages have no baked pictures yet: a stage and its debug room are
+## drawn plain, from the level file, in their own color (placeholders until each is painted).
+func _plain_stage() -> bool:
+	return stage == "tertiary_room" or Tertiary.OWNERS.has(stage)
+
+
+func _paint_back_plain(c: CanvasItem) -> void:
+	var col := Colors.rgb(stage) if Tertiary.OWNERS.has(stage) else Colors.rgb("magenta")
+	var ground_y := _screen(0.0, game.ground).y
+	var bands := 10
+	for i in bands:
+		var f := float(i) / float(bands - 1)
+		c.draw_rect(Rect2(0, float(i) * VIEW.y / float(bands), VIEW.x, VIEW.y / float(bands) + 1.0),
+			col.darkened(0.93 - 0.2 * f))
+	# hills, slow behind
+	for layer in 2:
+		var slide := 0.15 + 0.15 * float(layer)
+		var base := ground_y - 6.0 - float(layer) * 14.0
+		for x in range(0, int(VIEW.x), 2):
+			var wx := float(x) + eye_cam.x * slide
+			var h := 22.0 + 14.0 * sin(wx / (40.0 + 25.0 * layer)) + 8.0 * sin(wx / (13.0 + 7.0 * layer) + float(layer))
+			c.draw_rect(Rect2(x, base - h, 2, h + 6.0), col.darkened(0.82 - 0.1 * float(layer)))
+	# the ground, with a gap where there is a pit
+	var floor_col := col.darkened(0.78)
+	c.draw_rect(Rect2(0, ground_y, VIEW.x, VIEW.y - ground_y), floor_col)
+	c.draw_rect(Rect2(0, ground_y, VIEW.x, 1), col.darkened(0.35))
+	for pit: Array in game.pits:
+		var a := _screen(float(pit[0]), 0.0).x
+		var b := _screen(float(pit[1]), 0.0).x
+		c.draw_rect(Rect2(a, ground_y, b - a, VIEW.y - ground_y), col.darkened(0.97))
+	for b: Dictionary in game.blocks:
+		if b.open and b.kind != "wall":
+			continue
+		var r: Rect2 = b.rect
+		var o := _screen(r.position.x, r.position.y)
+		if o.x > VIEW.x or o.x + r.size.x < 0.0:
+			continue
+		if b.kind == "rust" or b.kind == "curtain":
+			continue   # drawn by _paint_tertiary
+		c.draw_rect(Rect2(o, r.size), col.darkened(0.62))
+		c.draw_rect(Rect2(o.x, o.y, r.size.x, 1), col.darkened(0.3))
+	var plats: Array = game.base_platforms if not game.base_platforms.is_empty() else game.platforms
+	for pl: Rect2 in plats:
+		var o := _screen(pl.position.x, pl.position.y)
+		c.draw_rect(Rect2(o.x, o.y, pl.size.x, 4), col.darkened(0.25))
+	for i in game.lit + 1:
+		var at := _screen(float(game.lanterns[i]) + 5.0, float(game.lantern_y[i]))
+		c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), col.darkened(0.7))
+		c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color(col.lightened(0.3), 0.9))
+	if game.exit_x > 0.0:
+		var e := _screen(game.exit_x, game.ground)
+		c.draw_rect(Rect2(e.x - 6, e.y - 30, 12, 30), Color(col, 0.35))
+	_paint_tertiary(c)
+
+
+## What the leaning mixed colors work on (tertiary.gd), as placeholders until each world has its own
+## pictures: a lime spring, a teal barge and its ring, indigo's stars, a vermilion rust wall and a
+## magenta curtain.
+func _paint_tertiary(c: CanvasItem) -> void:
+	var t: Tertiary = game.tert
+	for r: Dictionary in t.rusts:
+		var b: Rect2 = game.blocks[int(r.block)].rect
+		var o := _screen(b.position.x, b.position.y)
+		var rust := Colors.rgb("vermilion").darkened(0.45)
+		if r.open:
+			c.draw_rect(Rect2(o.x, o.y + b.size.y - 5, b.size.x, 5), Color(rust, 0.8))
+		else:
+			c.draw_rect(Rect2(o, b.size), rust)
+			for k in range(0, int(b.size.y), 9):
+				c.draw_rect(Rect2(o.x, o.y + k, b.size.x, 1), Color(0.0, 0.0, 0.0, 0.35))
+	for cu: Dictionary in t.curtains:
+		var b: Rect2 = game.blocks[int(cu.block)].rect
+		var o := _screen(b.position.x, b.position.y)
+		var m := Colors.rgb("magenta")
+		if cu.open:
+			c.draw_rect(Rect2(o.x - 2, o.y, 3, b.size.y), Color(m, 0.8))
+			c.draw_rect(Rect2(o.x + b.size.x - 1, o.y, 3, b.size.y), Color(m, 0.8))
+		else:
+			c.draw_rect(Rect2(o, b.size), m.darkened(0.3))
+			for k in range(0, int(b.size.x), 3):
+				c.draw_rect(Rect2(o.x + k, o.y, 1, b.size.y), Color(0.0, 0.0, 0.0, 0.3))
+	for sp: Dictionary in t.springs:
+		var o := _screen(float(sp.x), float(sp.y))
+		var lime := Colors.rgb("lime")
+		var fade := clampf(float(Tertiary.SPRING_LIFE - int(sp.t)) / 60.0, 0.2, 1.0)
+		c.draw_rect(Rect2(o.x - 7, o.y - 2, 14, 2), Color(lime, fade))
+		for k in 3:
+			c.draw_rect(Rect2(o.x - 5 + k * 4, o.y - 6 + (k % 2) * 2, 2, 4), Color(lime, fade))
+	for ring: Dictionary in t.rings:
+		var o := _screen(float(ring.x), game.ground - 30.0)
+		var teal := Colors.rgb("teal")
+		c.draw_rect(Rect2(o.x - 3, o.y, 7, 1), teal)
+		c.draw_rect(Rect2(o.x - 3, o.y + 6, 7, 1), teal)
+		c.draw_rect(Rect2(o.x - 3, o.y, 1, 7), teal)
+		c.draw_rect(Rect2(o.x + 3, o.y, 1, 7), teal)
+	for b: Dictionary in t.barges:
+		var o := _screen(float(b.x), float(b.y))
+		c.draw_rect(Rect2(o.x, o.y, float(b.w), 4), Colors.rgb("teal").darkened(0.35))
+		c.draw_rect(Rect2(o.x, o.y + 4, float(b.w), 2), Color(Colors.rgb("teal"), 0.3))
+	for st: Rect2 in t.stars:
+		var o := _screen(st.position.x, st.position.y)
+		var ind := Colors.rgb("indigo")
+		if t.stars_solid():
+			c.draw_rect(Rect2(o.x, o.y, st.size.x, 4), Color(ind.lightened(0.3), 0.95))
+			c.draw_rect(Rect2(o.x + st.size.x * 0.5 - 1, o.y - 3, 2, 3), Color(1, 1, 1, 0.9))
+		else:
+			c.draw_rect(Rect2(o.x + st.size.x * 0.5, o.y, 1, 1), Color(ind.lightened(0.5), 0.6 + 0.3 * sin(float(tick) / 20.0 + st.position.x)))
+
+
 func _paint_veins(c: CanvasItem) -> void:
 	var vs = game.veins
 	for id: String in vs.veins:
@@ -2708,6 +2837,9 @@ func _paint_seal_placeholder(c: CanvasItem, s: Dictionary) -> void:
 
 
 func _paint_back(c: CanvasItem) -> void:
+	if _plain_stage():
+		_paint_back_plain(c)
+		return
 	if level.get("tall", false):
 		_paint_back_tall(c)
 	elif stage == "yellow":
@@ -2770,6 +2902,7 @@ func _paint_back(c: CanvasItem) -> void:
 		c.draw_texture(_texture(d.open if s.open else d.file), at)
 	if game.veins != null:
 		_paint_veins(c)
+	_paint_tertiary(c)
 	# lanterns she has lit
 	for i in game.lit + 1:
 		c.draw_texture(_texture(atlas.lantern.file),

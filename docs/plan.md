@@ -371,3 +371,23 @@ The walk home ends on its card, and any key now goes on into the hub: Gray Hollo
 - Everything is data in `level.json`; the stairs are `[x, y, w]` ledges, spaced so each is a double jump from the last (the test checks it).
 
 Guessed: the paths' places (field for light, court for embers, last tree for vines); that a world she has taken is not offered again (no replays); the ferryman's second ride has no dusk yet (the village has no time of day); the ferryman, light, embers and vines are placeholder shapes; a card that ends a world is followed by "GO ON" into the hub, where it used to say "BEGIN AGAIN" (a whole new game is now only reachable by closing the game). Not built: survivors settling in the hub, the hub gaining color as worlds are taken, the way in to the mixed-color worlds (each of those lands with its world).
+
+## The mixed colors: stances (2026-12-13)
+
+The six that lean (vermilion, amber, lime, teal, indigo, magenta) had input slots and nothing else. Each now has what it does once worn, in `godot/tertiary.gd` (numbers, level objects, once-a-frame rules; the Sim calls it where a blow lands, a cut begins, a foe thinks and once a frame). Tests: `tests/test_tertiary.gd` (about 50 checks) in the debug room `--stage=tertiary_room` (`tertiary_room.json`, every color hers).
+
+**The rule, unchanged from the design doc (decision 12): a mixed color is an offense stance and cannot parry.** The shield key does nothing in it; she swaps back to a primary to raise the shield, and a mixed color's blows are answered by either parent (`Colors.blow_matches`). What each gives instead:
+
+| | Power | Level objects it works on |
+|---|---|---|
+| vermilion (red leaning orange) | the third cut is a rust-cut: 3 damage, reach 54 | `rusts`: a wall only the rust-cut breaks, for good |
+| amber (yellow leaning orange) | every landed cut leaves the foe in resin: half speed for 4 s (a boss 1.5 s) | |
+| lime (yellow leaning green) | the third cut plants a spring 30 px ahead; landing on it throws her about 120 px up (a jump is 58, a double jump about 100). Two at a time, 7 s each | ledges 130 px up |
+| teal (blue leaning green) | every landed cut draws the foe in (22 px, 40 on the third, 6 on a boss); the third cut at an iron ring pulls its barge across | `rings`, `barges` |
+| indigo (blue leaning purple) | a landed cut lulls the foe: no walking or winding up for 50 frames (a boss 20). The stars are solid only while she wears it | `stars` |
+| magenta (red leaning purple) | flourish: landed cuts in a row, every fourth an ovation (2 extra damage) that opens curtains within 90 px; a hit taken or 150 idle frames ends the run | `curtains`, mannequins to practice on |
+
+A tertiary is wearable only when she owns it **and** the way to it is open (its primary and its secondary, `route_open`), as purple already wanted red and blue.
+
+Guessed: all the numbers; that amber, indigo and magenta keep the ordinary three-cut chain (only vermilion and teal change the third cut); that a boss takes a shortened version of resin, pull and lull so none can lock it down; that the spring is the first of her two jumps and keeps the double jump; that a barge drifts back after 7 s unless she is on it. Not built: the powers' own pictures (placeholders: a green coil, a teal plank, pale stars, a brown wall, a magenta drape), and their worlds (one slice each, after this).
+

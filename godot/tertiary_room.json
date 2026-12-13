@@ -1,0 +1,97 @@
+{
+ "note": "DEBUG ONLY. The six leaning mixed colors in small rooms, every color hers (tertiary.gd): a rust wall (vermilion), a ledge only a spring reaches (lime), a barge on the water (teal), stars over a pit (indigo), curtains and mannequins (magenta), and a husk to try resin, the pull and the lull on (amber, teal, indigo). A real world uses the same keys.",
+ "name": "THE STAGE-HANDS' ROOM",
+ "width": 2000,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [
+  [
+   500,
+   20,
+   60
+  ]
+ ],
+ "pits": [
+  [
+   700,
+   900
+  ],
+  [
+   1060,
+   1260
+  ]
+ ],
+ "lanterns": [
+  40,
+  340,
+  640,
+  1010,
+  1310
+ ],
+ "foes": [
+  {
+   "kind": "mannequin",
+   "x": 1380,
+   "facing": -1
+  },
+  {
+   "kind": "mannequin",
+   "x": 1430,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1700,
+   "facing": -1
+  }
+ ],
+ "exit": 1980,
+ "rusts": [
+  {
+   "id": "r1",
+   "x": 200,
+   "w": 14
+  }
+ ],
+ "rings": [
+  {
+   "id": "ring1",
+   "x": 670,
+   "barge": "b1"
+  }
+ ],
+ "barges": [
+  {
+   "id": "b1",
+   "x": 704,
+   "y": 150,
+   "w": 44,
+   "to": 856
+  }
+ ],
+ "stars": [
+  [
+   1090,
+   126,
+   30
+  ],
+  [
+   1140,
+   106,
+   30
+  ],
+  [
+   1190,
+   126,
+   30
+  ]
+ ],
+ "curtains": [
+  {
+   "id": "c1",
+   "x": 1500,
+   "w": 12
+  }
+ ]
+}
