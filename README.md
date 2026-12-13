@@ -51,6 +51,16 @@ The whole kingdom is monochrome red, as Gray Hollow is monochrome gray: sky, bac
 6. She kneels at the fallen banner and the red comes to her: the first stripe on her scarf, the red stance, and the old blood shows again across the whole field: the soaked ground, the dead where they fell, blood down every wall. The kingdom stays red.
 7. In red, the third cut of the chain is a slash that opens what is sealed: the gate ahead, and the kennel behind. A parry made in red leaves the attacker bleeding. Past the gate the last war beast wakes; the way out stays shut until it is down.
 
+### The Drowned Cathedral
+
+The blue world, after the Red Kingdom (`godot/blue.json`, 10,700 px). The ferryman rows her across the lake from the village jetty and the crossing teaches the ice: a blue cut low over water freezes a slab to stand on. In blue a parry freezes the attacker, who then stands as a step for a while. Every basin is a pit with a stone bed and a water level that moves: bells open sluices, the tide rises and falls on one clock, currents carry slabs, and falls pour in until a blue cut freezes them into walls.
+
+1. Wing 1, eight rooms of water and ice: the crossing, the font, the twins, the well, the culvert, the step, the stair, the weep and the cistern.
+2. Wing 2, the Nave. The veil: two mourners wailing across a wade (a wail is blue, and a blue parry freezes them). The bearers: a bell drains a deep nave, and a pallbearer waits past it with a coffin that turns the blade from the front (it costs two). The choir: a second tide, with a mourner on the high wall.
+3. Wing 3. The belfry: three columns of tears fall on a clock, each marked on the floor 36 frames ahead, and the last bell-ringer tolls the hours for no one. The undercroft: a bell floods a dry basin, and she crosses it on three slabs to a mourner on the far shore.
+4. The Altar: the Weeping Keeper (76 health). Blades glance off it unless a parry has it reeling: a blue parry freezes it for 110 frames, a white one staggers it for 60. Its slam is blue and costs two, glints 23 frames ahead and can be parried. Its wave runs along the floor (it lifts its arms 23 frames ahead; jump it, or freeze it with a blue cut, and the frozen wave is a step). Its tears are marked on the floor 36 frames ahead in a line with a column at her feet: step into the gap beside it. Below 50 health it weeps the tears too; below 25 the arena floods and she wades.
+5. She kneels at the altar, the blue crosses to her eye (the scarf's second stripe), and the whole cathedral drains. The ferryman waits at the dock; walking onto it ends the stage.
+
 ### The walk home
 
 A short walk back into Gray Hollow, still gray except for small red accents: roofs and doors, the bell tower's rope and a torn flag on it, washing across the lanes, flowers in the grass, berries on the last tree. She comes in where the spark was, at the far right end of Gray Hollow, and walks left the whole way home: past the yard, the ruins and the court, then up the village itself (its roofs, and the bell tower, climbed the same way she once wall-clung it with Sable) to a red cloth now tied on the tower, where they once sat. No fighting, no words: she stops, the cloth moves in the wind, and the last card comes.
@@ -77,7 +87,7 @@ Tests (the rules of all three stages, the bot's full run of each, and random key
 
     godot --headless --path godot -s tests/test_sim.gd
 
-Extras when running the game, after `--`: `--stage=red` starts in the Red Kingdom, `--stage=home` on the walk home, `--at=yard` starts partway (Gray Hollow: `field`, `yard`, `ruins`, `court`, `spark`; the Red Kingdom: `trench`, `siege`, `tower`, `front`, `after`; the walk home: `court`, `yard`), `--hub` starts in the hub (Gray Hollow with red taken; add `--colors=yellow,blue` to open more of its ways out), and `--bot` lets it play itself.
+Extras when running the game, after `--`: `--stage=red` starts in the Red Kingdom, `--stage=home` on the walk home, `--at=yard` starts partway (Gray Hollow: `field`, `yard`, `ruins`, `court`, `spark`; the Red Kingdom: `trench`, `siege`, `tower`, `front`, `after`; the walk home: `court`, `yard`; the blue world, with `--stage=blue`: `crossing`, `font`, `twins`, `well`, `culvert`, `step`, `stair`, `weep`, `cistern`, `veil`, `bearers`, `choir`, `belfry`, `undercroft`, `altar`), `--hub` starts in the hub (Gray Hollow with red taken; add `--colors=yellow,blue` to open more of its ways out), and `--bot` lets it play itself.
 
 The earlier browser version (`index.html`, `src/`, `test/`) is kept for reference and is no longer the one to change.
 
