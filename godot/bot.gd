@@ -6,11 +6,14 @@ extends RefCounted
 
 const Sim := preload("res://sim.gd")
 const HearthMachines := preload("res://hearth_machines.gd")
+const Colors := preload("res://colors.gd")
+const KEEPERS := ["foreman", "curator", "gardener", "harbormaster", "astronomer", "impresario"]   # the leaning mixed colors' keepers (tertiary.gd)
 
 const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, "thrower": 250.0, "bearer": 220.0, "pike": 180.0, "bulwark": 160.0,
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
 	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0,
-	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0}
+	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0,
+	"foreman": 200.0, "curator": 200.0, "gardener": 200.0, "harbormaster": 200.0, "astronomer": 200.0, "impresario": 200.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -112,7 +115,7 @@ func decide(g: Sim) -> Dictionary:
 		_fight_vigil(g, foe, out)
 	elif foe.kind == "matron":
 		_fight_matron(g, foe, out)
-	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"]:
+	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"] or foe.kind in KEEPERS:
 		_fight_guarded(g, foe, out)
 	else:
 		_fight(g, foe, out)
@@ -157,7 +160,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 			return 999.0
-		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron":
+		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron", "foreman", "curator", "gardener", "harbormaster", "astronomer", "impresario":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
@@ -205,7 +208,7 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue      # an eye is met by its flare, a sleeping cog is left to sleep
 		if f.kind == "dropper" and f.state in ["hang", "drop_tell", "fall", "crush"]:
 			continue  # walk on: out from under it is the answer
-		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or (f.kind == "matron" and not f.awake) \
+		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or ((f.kind == "matron" or f.kind in KEEPERS) and not f.awake) \
 				or (f.kind == "vigil" and not g.vigil_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
@@ -322,7 +325,9 @@ func _wear_against(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 		if g.iris.state == "free":
 			out["color"] = ""
 		return
-	if (want == "red" or want == "blue") and g.owns(want) and g.iris.state == "free":
+	if Colors.tier(want) == "tertiary":
+		want = String(Colors.row(want).parents[0])   # the primary it leans toward turns it, and so does the other parent
+	if (want == "red" or want == "blue" or want == "yellow") and g.owns(want) and g.iris.state == "free":
 		out["color"] = want   # (every frame: the bot's default color is pressed first, and must not win back)
 
 

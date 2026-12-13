@@ -9,13 +9,14 @@ extends RefCounted
 ##   vermilion  (red, leaning orange)    the third cut is a rust-cut: three damage, a longer reach, and
 ##                                       it breaks the rusted walls (`rusts`) a plain cut only dents.
 ##   amber      (yellow, leaning orange) every landed cut leaves the foe in resin: it moves at half
-##                                       speed for 4 s (a boss, 1.5 s).
+##                                       speed for 4 s (a boss, 1.5 s). A honeycomb wall (`combs`) opens,
+##                                       for good, once `need` foes near it are in resin at the same time.
 ##   lime       (yellow, leaning green)  the third cut plants a spring ahead of her feet. A spring
 ##                                       throws whoever lands on it far higher than a double jump
 ##                                       reaches. Two at a time, 7 s each.
 ##   teal       (blue, leaning green)    every landed cut draws the foe toward her; the third cut is
-##                                       the undertow, which also pulls a barge across by its ring
-##                                       (`rings`, `barges`).
+##                                       the undertow, which also draws a barge to the near bank by its
+##                                       ring, to ferry her across (`rings`, `barges`).
 ##   indigo     (blue, leaning purple)   a landed cut lulls the foe: it does not start to walk or wind
 ##                                       up for a moment. And the stars (`stars`) are solid only while
 ##                                       she wears it.
@@ -29,11 +30,13 @@ extends RefCounted
 ##
 ## Level keys (all optional; every one is a list):
 ##   rusts     {id, x, w, top?}               a wall that only the vermilion rust-cut opens, and for good
+##   combs     {id, x, w, need, top?}         a wall that opens for good while `need` foes within COMB_RADIUS are in resin at once
 ##   curtains  {id, x, w, top?}               a wall that an ovation within OVATION_REACH opens, and for good
 ##   stars     {x, y, w}                      a ledge that is there only while she wears indigo
 ##   rings     {id, x, barge}                 an iron ring: the teal undertow within RING_REACH pulls its barge
-##   barges    {id, x, y, w, to}              a ledge on the water at x that glides to `to` when pulled and
-##                                            drifts back after BARGE_STAY frames
+##   barges    {id, x, y, w, dock}            a ferry ledge on the water, resting at x (the far bank). Pulled by its
+##                                            ring it comes to `dock` (the near bank) and waits; when she is
+##                                            aboard it carries her back to x. It does not leave without her.
 ## The ledges they make are added to the Sim's `platforms` each frame (the stage's own stay in
 ## `base_platforms`).
 
@@ -59,7 +62,7 @@ const PULL_BOSS := 6.0
 const PULL_STOP := 22.0     # ... but never nearer to her than this
 const RING_REACH := 56.0    # how near the ring she must stand, and how far the undertow reaches along the ground
 const BARGE_SPEED := 1.2
-const BARGE_STAY := 420
+const BOARD := 12            # frames aboard before a barge at its dock sets out
 const LULL := 50            # frames a landed indigo cut keeps a foe from walking or winding up
 const LULL_BOSS := 20
 const STAR_GRACE := 12      # frames the stars stay solid after she takes indigo off
@@ -68,11 +71,13 @@ const FLOURISH_BONUS := 2
 const FLOURISH_LAPSE := 150 # frames without a landed cut after which the count is lost
 const OVATION_REACH := 90.0
 const RUST_REACH := 64.0
+const COMB_RADIUS := 150.0
 
 var g: Variant
 var springs: Array = []     # {x, y, t, cool}
 var rusts: Array = []       # {id, x, w, open, block}
 var curtains: Array = []    # {id, x, w, open, block}
+var combs: Array = []       # {id, x, w, need, open, block}
 var stars: Array = []       # Rect2
 var rings: Array = []       # {id, x, barge}
 var barges: Array = []      # {id, x, y, w, from, to, pulled, t}
@@ -91,6 +96,10 @@ func load_level(lv: Dictionary) -> void:
 		var top := float(d.get("top", g.ground - 90.0))
 		g.blocks.append({"rect": Rect2(float(d.x), top, float(d.w), g.ground - top), "kind": "rust", "open": false, "hanging": false})
 		rusts.append({"id": String(d.id), "x": float(d.x), "w": float(d.w), "open": false, "block": g.blocks.size() - 1})
+	for d: Dictionary in lv.get("combs", []):
+		var top := float(d.get("top", g.ground - 90.0))
+		g.blocks.append({"rect": Rect2(float(d.x), top, float(d.w), g.ground - top), "kind": "comb", "open": false, "hanging": false})
+		combs.append({"id": String(d.id), "x": float(d.x), "w": float(d.w), "need": int(d.get("need", 2)), "open": false, "block": g.blocks.size() - 1})
 	for d: Dictionary in lv.get("curtains", []):
 		var top := float(d.get("top", g.ground - 90.0))
 		g.blocks.append({"rect": Rect2(float(d.x), top, float(d.w), g.ground - top), "kind": "curtain", "open": false, "hanging": false})
@@ -100,8 +109,8 @@ func load_level(lv: Dictionary) -> void:
 	for d: Dictionary in lv.get("rings", []):
 		rings.append({"id": String(d.id), "x": float(d.x), "barge": String(d.barge)})
 	for d: Dictionary in lv.get("barges", []):
-		barges.append({"id": String(d.id), "x": float(d.x), "y": float(d.y), "w": float(d.w), "from": float(d.x),
-			"to": float(d.to), "pulled": false, "t": 0})
+		barges.append({"id": String(d.id), "x": float(d.x), "y": float(d.y), "w": float(d.w), "home": float(d.x),
+			"dock": float(d.dock), "pulled": false, "state": "far", "t": 0})
 	g._stand_blocks()
 	active = not stars.is_empty() or not barges.is_empty()
 
@@ -121,6 +130,13 @@ func rust(id: String) -> Dictionary:
 	for r: Dictionary in rusts:
 		if r.id == id:
 			return r
+	return {}
+
+
+func comb(id: String) -> Dictionary:
+	for c: Dictionary in combs:
+		if c.id == id:
+			return c
 	return {}
 
 
@@ -174,8 +190,9 @@ func cut_active() -> void:
 		for ring: Dictionary in rings:
 			if absf(float(ring.x) - p.x) <= RING_REACH:
 				var b := barge(String(ring.barge))
-				if not b.is_empty() and not b.pulled:
+				if not b.is_empty() and b.state == "far":
 					b.pulled = true
+					b.state = "coming"
 					b.t = 0
 					g.events.append({"type": "barge_pull", "id": b.id, "pos": Vector2(float(ring.x), p.y - 30.0)})
 
@@ -239,6 +256,20 @@ func step() -> void:
 			flourish = 0
 	if p.stance != "magenta":
 		flourish = 0
+	# honeycomb walls: open for good when enough foes beside them are stuck in resin together
+	for c: Dictionary in combs:
+		if c.open:
+			continue
+		var mid := float(c.x) + float(c.w) * 0.5
+		var stuck := 0
+		for f: Variant in g.foes:
+			if f.resin > 0 and f.state != "dead" and f.state != "gone" and absf(f.x - mid) <= COMB_RADIUS:
+				stuck += 1
+		if stuck >= int(c.need):
+			c.open = true
+			g.blocks[int(c.block)].open = true
+			g._stand_blocks()
+			g.events.append({"type": "comb_open", "id": c.id, "pos": Vector2(mid, g.ground - 40.0)})
 	# springs: stood on or landed on, they throw her
 	for s: Dictionary in springs:
 		s.t += 1
@@ -260,15 +291,25 @@ func step() -> void:
 		star_on = STAR_GRACE + 1
 	elif star_on > 0:
 		star_on -= 1
-	# barges glide
+	# barges: pulled in to the near dock, they wait there for her and then carry her to the far bank
 	for b: Dictionary in barges:
-		var target: float = float(b.to) if b.pulled else float(b["from"])
-		if b.pulled:
-			b.t += 1
-			if int(b.t) > BARGE_STAY and not _on_barge(b):
-				b.pulled = false
-		var d: float = target - float(b.x)
-		var move := clampf(d, -BARGE_SPEED, BARGE_SPEED)
+		var target := float(b.x)
+		match String(b.state):
+			"coming":
+				target = float(b.dock)
+				if absf(float(b.x) - target) < 0.01:
+					b.state = "dock"
+					b.t = 0
+			"dock":
+				b.t = int(b.t) + 1 if _on_barge(b) else 0
+				if int(b.t) >= BOARD:
+					b.state = "going"
+			"going":
+				target = float(b.home)
+				if absf(float(b.x) - target) < 0.01:
+					b.state = "far"
+					b.pulled = false
+		var move := clampf(target - float(b.x), -BARGE_SPEED, BARGE_SPEED)
 		if absf(move) > 0.0:
 			if _on_barge(b):
 				p.x += move   # she rides it

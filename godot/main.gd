@@ -101,6 +101,8 @@ const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
 	"purple_room": ["THE VIOLET HOSPICE", ""],
 	"tertiary_room": ["THE STAGE-HANDS' ROOM", ""],
+	"vermilion": ["THE VERMILION WORKS", ""], "amber": ["THE AMBER RELIQUARY", ""], "lime": ["THE LIME TERRACES", ""],
+	"teal": ["THE TEAL LAGOON", ""], "indigo": ["THE INDIGO OBSERVATORY", ""], "magenta": ["THE MAGENTA THEATRE", ""],
 	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
 	"blue": ["THE DROWNED CATHEDRAL", ""],
 	"orange": ["THE AMBER HEARTH", ""],
@@ -567,7 +569,7 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 func _begin(stage_name: String, at := "", carry := {}) -> void:
 	if game != null:
 		for c: String in game.owned.keys():
-			if game.owned[c]:
+			if game.owned[c] and not game.lent.has(c):
 				taken[c] = true   # what she has taken travels on to the next stage (see _hub_carry)
 	stage = stage_name
 	last_carry = carry
@@ -1568,6 +1570,8 @@ func _react() -> void:
 				_burst(e.pos, 10, Colors.rgb("vermilion").darkened(0.4), 2.0, 0.1, 22)
 			"ovation":
 				_play("swell", 1.6, -4.0)
+			"comb_open":
+				_play("creak", 0.9, -2.0)
 			"curtain_open":
 				_play("swell", 1.1, -2.0)
 			# ---- the hub: the ways out of Gray Hollow
@@ -2566,7 +2570,7 @@ func _paint_back_plain(c: CanvasItem) -> void:
 		var o := _screen(r.position.x, r.position.y)
 		if o.x > VIEW.x or o.x + r.size.x < 0.0:
 			continue
-		if b.kind == "rust" or b.kind == "curtain":
+		if b.kind == "rust" or b.kind == "curtain" or b.kind == "comb":
 			continue   # drawn by _paint_tertiary
 		c.draw_rect(Rect2(o, r.size), col.darkened(0.62))
 		c.draw_rect(Rect2(o.x, o.y, r.size.x, 1), col.darkened(0.3))
@@ -2599,7 +2603,17 @@ func _paint_tertiary(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(o, b.size), rust)
 			for k in range(0, int(b.size.y), 9):
 				c.draw_rect(Rect2(o.x, o.y + k, b.size.x, 1), Color(0.0, 0.0, 0.0, 0.35))
-	for cu: Dictionary in t.curtains:
+	for cb: Dictionary in t.combs:
+		var b: Rect2 = game.blocks[int(cb.block)].rect
+		var o := _screen(b.position.x, b.position.y)
+		var am := Colors.rgb("amber")
+		if cb.open:
+			c.draw_rect(Rect2(o.x, o.y + b.size.y - 4, b.size.x, 4), Color(am, 0.6))
+		else:
+			c.draw_rect(Rect2(o, b.size), Color(am.darkened(0.4), 0.9))
+			for k in range(0, int(b.size.y), 8):
+				c.draw_rect(Rect2(o.x + 1, o.y + k, b.size.x - 2, 1), Color(am, 0.8))
+		for cu: Dictionary in t.curtains:
 		var b: Rect2 = game.blocks[int(cu.block)].rect
 		var o := _screen(b.position.x, b.position.y)
 		var m := Colors.rgb("magenta")

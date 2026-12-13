@@ -1,0 +1,78 @@
+{
+ "note": "Vermilion (red leaning orange): a rust-works. The tall rusted walls are broken only by the rust-cut, the third cut of the chain.",
+ "name": "THE VERMILION WORKS",
+ "width": 2700,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [],
+ "pits": [
+  [
+   960,
+   1060
+  ]
+ ],
+ "lanterns": [
+  40,
+  820,
+  1620,
+  2260
+ ],
+ "foes": [
+  {
+   "kind": "husk",
+   "x": 1100,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1210,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1700,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1840,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 2000,
+   "facing": -1
+  },
+  {
+   "kind": "foreman",
+   "x": 2480,
+   "facing": -1
+  }
+ ],
+ "exit": 2670,
+ "arena": [
+  2300,
+  2640
+ ],
+ "rusts": [
+  {
+   "id": "r1",
+   "x": 440,
+   "w": 16,
+   "top": 10
+  },
+  {
+   "id": "r2",
+   "x": 1330,
+   "w": 16,
+   "top": 10
+  },
+  {
+   "id": "r3",
+   "x": 1900,
+   "w": 16,
+   "top": 10
+  }
+ ]
+}
