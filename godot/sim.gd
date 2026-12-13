@@ -18,7 +18,8 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"yellow": "res://yellow.json",    # the Golden Sanctum
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
 	"purple": "res://purple.json",
-	"purple_room": "res://purple_room.json"}  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
+	"purple_room": "res://purple_room.json",  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
+	"green": "res://green.json"}    # the Verdant Overgrowth, opened only once yellow and blue are both taken
 
 # --- how Iris moves ---
 const RUN_SPEED := 2.3
@@ -117,6 +118,25 @@ const ENDING_SKY := 120           # ... and the skylight opens a hand's width
 const LEDGER_WAIT := 240          # the orderly writes this long, then goes with her to the dock
 const LINEN_DROP := 30           # the Matron's columns: frames from the pale mark on the floor to the cloth
 const LINEN_HALF := 18.0         # ... and how far either side of its centre it covers
+# --- the green stance (yellow and blue together: an offensive stance with no parry; vines, poison, wall-climbing) ---
+# The chain keeps its three cuts, a little longer in the third. Every green hit that lands poisons: POISON_TICKS
+# of 1 damage, one every POISON_EVERY frames, renewed (never stacked) by the next hit. A boss that glances the
+# blade still takes poison it was given while it reeled. The third cut on the ground, near a seed, grows its vine.
+const GREEN_LIGHT := [
+	{"startup": 4, "active": 4, "recovery": 11, "reach": 34.0, "damage": 1},
+	{"startup": 4, "active": 4, "recovery": 11, "reach": 34.0, "damage": 1},
+	{"startup": 7, "active": 5, "recovery": 18, "reach": 56.0, "damage": 2},
+]
+const POISON_TICKS := 4
+const POISON_EVERY := 36
+const SEED_HOLD := 300           # a wet seed waits this long for the light (and a lit one for the water)
+const BLOOM_REACH := 64.0        # a seed this near ahead of her (or 12 px behind) takes the third cut
+const VINE_LIFE := 900           # a grown vine holds this long, then it withers and lets go
+const VINE_WITHER := 90          # the last frames it is drawn dying (it still holds)
+const VINE_UP := 1.4             # px a frame she climbs up it (the ledge vault wants less than 1.5)
+const VINE_DOWN := 1.8           # ... and lets herself down
+const GARDENER_FREEZE := 100     # a blue parry holds the Gardener this long, and a yellow one adds YELLOW_GLARE to the reel
+const YELLOW_GLARE := 20
 const BRUISE_TICKS := 240       # a purple hit marks a foe this long: the next hit on it from any stance deals double
 const SHATTER_TIMES := 3        # a red slash on a frozen foe (in the Hospice) deals triple, and ends the freeze
 # up + J on the ground: a rising cut. It reaches from 10 px below her feet to `up` above them, and
@@ -409,6 +429,36 @@ const FOES := {
 		"blows": [{"name": "thrust", "color": "red", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
 			{"name": "sweep", "color": "blue", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
 			{"name": "lamp", "color": "purple", "windup": 60, "active": 8, "recovery": 64, "reach": 96.0, "low": false}]},
+	# The Verdant Overgrowth's foes. Their blows are green (answered by yellow or blue, her shield's two halves),
+	# yellow or blue, announced CUE frames before they land, and none begins in the 6 frames after she changes stance.
+	# the thorn: a briar-bound husk. It pricks (green) and snaps (yellow) by turns.
+	"thorn": {"speed": 0.8, "windup": 40, "active": 6, "recovery": 44, "stagger": 70, "reach": 52.0,
+		"range": 44.0, "rest": 36, "hp": 10, "damage": 1, "sight": 130.0, "hit_stun": 14, "tall": 48.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "calm": true,
+		"blows": [{"name": "prick", "color": "green", "windup": 40, "active": 6, "recovery": 44, "stagger": 70, "reach": 52.0},
+			{"name": "snap", "color": "yellow", "windup": 36, "active": 8, "recovery": 40, "stagger": 70, "reach": 46.0}]},
+	# the creeper: a root along the ground (green, 120 px, jumped by being in the air), and 30 frames after it a
+	# lash (blue). A parried snare leaves it a stagger of only `owed`, and then the lash comes.
+	"creeper": {"speed": 0.5, "windup": 56, "active": 10, "recovery": 46, "stagger": 80, "owed": 40, "reach": 120.0,
+		"range": 100.0, "rest": 36, "hp": 14, "damage": 1, "sight": 150.0, "hit_stun": 12, "tall": 40.0, "die": 50,
+		"cue": 21, "lands": 2, "poise": 80, "calm": true, "string": true, "again": 30,
+		"blows": [{"name": "snare", "color": "green", "windup": 56, "active": 10, "recovery": 46, "stagger": 80, "reach": 120.0, "low": true},
+			{"name": "lash", "color": "blue", "active": 6, "recovery": 50, "stagger": 70, "reach": 44.0, "low": false}]},
+	# the sporecap: rooted, a pod that swells and vents a cloud 110 px along the ground. The cloud cannot be
+	# parried: jump it or stand outside it. It is poison itself, so a green cut leaves nothing on it.
+	"sporecap": {"speed": 0.0, "windup": 46, "active": 24, "recovery": 60, "stagger": 60, "reach": 110.0,
+		"range": 96.0, "rest": 40, "hp": 12, "damage": 1, "sight": 130.0, "tall": 30.0, "girth": 12.0, "die": 40,
+		"cue": 22, "lands": 0, "poise": 90, "jet": true, "no_poison": true},
+	# The Gardener (the boss): she glances every blow off except while she reels from a parry. A white parry
+	# staggers her 50 frames, a yellow one 70 (the glare), a blue one freezes her GARDENER_FREEZE. Her blows: the
+	# shears (yellow), the hedge sweep (green, along the floor: a jump clears it) and, from the second third, the
+	# lop (blue). A pair is the shears and then the sweep, `again` 40 frames apart. Brambles rise under her feet.
+	"gardener": {"speed": 0.45, "windup": 44, "active": 6, "recovery": 54, "stagger": 50, "owed": 30, "reach": 64.0,
+		"range": 52.0, "rest": 100, "hp": 54, "damage": 1, "sight": 0.0, "tall": 80.0, "die": 90, "again": 40,
+		"cue": 21, "lands": 2, "poise": 9999, "calm": true, "boss": true, "no_bleed": true, "no_bruise": true,
+		"blows": [{"name": "shears", "color": "yellow", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
+			{"name": "sweep", "color": "green", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
+			{"name": "lop", "color": "blue", "windup": 60, "active": 8, "recovery": 60, "reach": 80.0, "low": false}]},
 	# The Drowned Cathedral's mourners and bearers (plan: "the blue world"). Every blow of theirs is blue (sorrow): a blue
 	# parry freezes the attacker, a white one deflects it, and a red shield is thrown back. The mourner wails: a sound
 	# wave 104 px along the floor, announced as every blow is, CUE frames before it lands. The pallbearer carries a coffin
@@ -557,6 +607,7 @@ class Iris extends Actor:
 	var aim := Vector2i.ZERO  # the pad's eight-way aim this frame, for the dash (zero: read the keys)
 	var wall := 0             # a wall she is pressed against: -1 on her left, 1 on her right
 	var cling := 0            # the wall she is holding on to
+	var vine := false         # ... and it is a vine she holds, so she climbs it and does not slip
 	var kick := 0             # frames left of a wall kick
 	var echo_acc := 0.0       # the share of an echo hit not yet dealt (orange)
 	var struck: Array = []    # who this swing has already hit
@@ -642,6 +693,8 @@ class Foe extends Actor:
 	var feed := ""            # the Amber Hearth: the wick that feeds it (cut, it gutters)
 	var fed_cut := false
 	var fed_seen: Array = []  # the cuts in its feed it has guttered for
+	var poison := 0           # ticks of poison it still has to take (green)
+	var poison_t := 0
 	var ember := 0            # ticks of burning it still has to take (orange)
 	var ember_t := 0
 	var dazzle := 0           # frames it is still blind from a yellow parry (counted once its stagger is over)
@@ -783,7 +836,11 @@ var ringer_x := -1.0             # the last bell-ringer, still ringing the hours
 var ferryman_x := -1.0           # the ferryman, waiting at the dock
 var flooded := false             # the arena is flooded (the third phase)
 var ending_t := -1               # frames since she was beaten (the troughs drain at ENDING_DRAIN, the skylight opens at ENDING_SKY)
-var bed_x := 0.0                 # the Long Ward's bed, where the Matron sits down when she is done
+var bed_x := 0.0                 # the Long Ward's bed, where the Matron sits down when she is done (green: the last bed)
+var seeds: Array = []            # the Verdant Overgrowth: {id, x, base, top}, the foot of a sheer cliff (x its face) where a vine can be grown
+var bloom_swing := -1            # the swing whose third cut has already reached the seeds
+var vines: Array = []            # the vines grown now: {id, x, base, top, t}, a cliff face she can climb while it holds
+var gardener_done := false       # the Gardener has been beaten
 var dock_x := 0.0                # the Hospice's ferry: the way out, once purple is hers
 var ledger_x := -1.0             # the Quiet Ward's last room: walking in ends it
 var ledger_t := -1               # frames since she walked into the Ledger
@@ -885,6 +942,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_parkour(lv)
 	elif stage == "purple" or stage == "purple_room":
 		_setup_purple(lv)
+	elif stage == "green":
+		_setup_green(lv)
 	elif stage == "orange":
 		_setup_orange(lv)
 	elif stage == "yellow" or stage == "yellow_room":
@@ -896,7 +955,7 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	if carry.has("has_axe"):
 		has_axe = carry.has_axe
 	# the colors she has taken travel with her, in the same dictionary as the axe
-	for k: String in ["has_red", "has_blue", "has_purple"]:
+	for k: String in ["has_red", "has_blue", "has_purple", "has_green"]:
 		if carry.has(k) and carry[k]:
 			grant(k.substr(4))
 	if carry.has("has_yellow"):
@@ -953,6 +1012,31 @@ func _setup_parkour(lv: Dictionary) -> void:
 	sable.enter("gone")
 	keeper = _add_foe("keeper", 40.0, 0.0)
 	keeper.enter("gone")
+
+
+## The Verdant Overgrowth. It opens only once yellow and blue are both taken (the half-gate in the Golden Sanctum
+## burns for both lenses), so she comes in owning them, and red, and the axe: three stripes. Green is hers once the
+## Gardener has fallen and she has knelt at the last bed. `seeds` are where a green cut grows a vine up a sheer
+## (slick) cliff; `arena` is the Gardener's garden, `bed` the bed she sits down at, `exit` the way out.
+func _setup_green(lv: Dictionary) -> void:
+	has_axe = true
+	has_red = true
+	has_yellow = true
+	has_blue = true
+	stripes = 3
+	exit_x = float(lv.exit)
+	arena = [float(lv.arena[0]), float(lv.arena[1])]
+	bed_x = float(lv.bed)
+	for d: Dictionary in lv.seeds:
+		seeds.append({"id": String(d.id), "x": float(d.x), "base": float(d.get("base", ground)), "top": float(d.top), "wet": 0, "lit": 0})
+	for d: Dictionary in lv.foes:
+		var f := _place_foe(d, float(d.x))
+		f.facing = int(d.get("facing", -1))
+		f.awake = bool(d.get("awake", false))
+		f.keep_awake = f.awake
+		if f.kind == "gardener":
+			f.lo = float(arena[0]) + 20.0
+			f.hi = float(arena[1]) - 20.0
 
 
 ## The Violet Hospice. It opens only once red and blue are both taken, so she comes in wearing
@@ -1828,7 +1912,7 @@ func stand_y(x: float) -> float:
 func _place_foe(d: Dictionary, x: float) -> Foe:
 	var kind := String(d.kind)
 	var roam := 300.0 if kind in ["beast", "gurney"] else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden",
-		"stitcher", "bandager", "drop", "clot"] else 0.0)
+		"stitcher", "bandager", "drop", "clot", "thorn", "creeper"] else 0.0)
 	if kind == "scrambler":
 		roam = 420.0
 	var f := _add_foe(kind, x, roam)
@@ -2162,6 +2246,11 @@ func is_rend() -> bool:
 	return iris.state == "light" and iris.combo == 2 and iris.stance == "purple" and not iris.aloft
 
 
+## The third cut of a green chain, on the ground: it grows the vine of a seed beside her.
+func is_bloom() -> bool:
+	return iris.state == "light" and iris.combo == 2 and iris.stance == "green" and not iris.aloft
+
+
 ## Index of the last cut of the chain she is wearing: purple has one more than the rest.
 func _last_cut() -> int:
 	return 3 if iris.stance == "purple" else 2
@@ -2177,6 +2266,8 @@ func attack_spec() -> Dictionary:
 				return ORANGE_LIGHT[p.combo]
 			if p.stance == "purple" and not p.aloft:
 				return PURPLE_LIGHT[p.combo]
+			if p.stance == "green" and not p.aloft:
+				return GREEN_LIGHT[mini(p.combo, 2)]
 			return AIR_LIGHT[mini(p.combo, 2)] if p.aloft else LIGHT[mini(p.combo, 2)]
 		"heavy":
 			return HEAVY
@@ -2504,7 +2595,7 @@ func select_color(color: String) -> void:
 func wearable(color: String) -> bool:
 	if not owns(color):
 		return false
-	return color != "purple" or route_open("purple")
+	return (color != "purple" and color != "green") or route_open(color)
 
 
 ## Does she own this color (a boss gave it to her)?
@@ -2591,8 +2682,8 @@ func _follow_lead() -> void:
 	elif stage == "yellow":
 		p.facing = 1 if vigil.x > p.x else -1       # to the fallen Keeper, her head bowed to its crown
 		p.enter("take")
-	elif stage == "purple":
-		p.facing = 1 if bed_x > p.x else -1         # at the bed's far side, to the Matron's linen
+	elif stage == "purple" or stage == "green":
+		p.facing = 1 if bed_x > p.x else -1         # at the bed's far side, to the Matron's linen or the Gardener's hedge
 		p.enter("take")
 	elif stage == "blue":
 		p.facing = 1 if altar_x > p.x else -1       # to the Keeper's veil, on the altar's steps
@@ -3052,6 +3143,8 @@ func _advance() -> void:
 				_take_yellow()
 			elif stage == "purple":
 				_take_purple()
+			elif stage == "green":
+				_take_green()
 			elif stage == "blue":
 				_take_blue()
 			else:
@@ -3256,6 +3349,7 @@ func _physics() -> void:
 	p.wall = 0
 	var wall_i := -1
 	var no_hold := false
+	var vine_wall := false      # the wall she is pressed against is a cliff with a vine on it, and she is within it
 	var a := minf(p.x, nx) - HALF
 	var b := maxf(p.x, nx) + HALF
 	for i in solids.size():
@@ -3267,11 +3361,19 @@ func _physics() -> void:
 					p.wall = 1
 					wall_i = i
 					no_hold = smooth[i]
+					vine_wall = false
+					if no_hold and _vine_holds(s.position.x, p.y):
+						no_hold = false
+						vine_wall = true
 			elif nx < s.end.x + HALF:
 				nx = s.end.x + HALF
 				p.wall = -1
 				wall_i = i
 				no_hold = smooth[i]
+				vine_wall = false
+				if no_hold and _vine_holds(s.end.x, p.y):
+					no_hold = false
+					vine_wall = true
 	var lo := left_edge
 	var hi := width - HALF - 2.0
 	if locked.x >= 0.0:
@@ -3309,6 +3411,8 @@ func _physics() -> void:
 			p.facing = -p.facing  # she cannot stand here: she glides back out the way she came
 
 	# a wall or a ledge just above her: she pulls up over it rather than fall back
+	var was_vine := p.vine
+	p.vine = false
 	p.cling = 0
 	if not p.on_ground and (p.state == "free" or p.state == "airdash"):
 		if p.wall != 0 and not no_hold:
@@ -3318,10 +3422,15 @@ func _physics() -> void:
 		if _vault_ledge():
 			return
 	# holding toward a wall while falling: she catches it and slides
-	if p.state == "free" and not p.on_ground and p.wall != 0 and p.want == p.wall \
-			and p.vy > 0.0 and p.kick == 0 and not no_hold:
+	if p.state == "free" and p.wall != 0 and p.want == p.wall and p.kick == 0 and not no_hold \
+			and ((not p.on_ground and (p.vy > 0.0 or (vine_wall and was_vine))) \
+				or (p.on_ground and vine_wall and p.held_up and not p.held_down)):
 		p.cling = p.wall
 		p.vy = minf(p.vy, CLING_SLIDE)
+		if vine_wall:
+			# a vine is held, not slid down: up climbs it, down lets her down, and nothing leaves her where she is
+			p.vine = true
+			p.vy = -VINE_UP if p.held_up else (VINE_DOWN if p.held_down else 0.0)
 		p.facing = p.wall
 		p.jumps = maxi(p.jumps, 1)
 		p.air_cuts = 0
@@ -3640,6 +3749,12 @@ func _iris_hits() -> void:
 		_slash_shatters_ice()
 	if is_rend():
 		_rend_opens_seams()
+	if is_bloom():
+		_touch_seeds("bloom")
+	elif p.state == "light" and not p.aloft and p.stance == "blue":
+		_touch_seeds("wet")
+	elif p.state == "light" and not p.aloft and p.stance == "yellow":
+		_touch_seeds("lit")
 	if is_slash():
 		for s: Dictionary in seals:
 			var ahead: float = (s.x - p.x) * p.facing
@@ -3765,6 +3880,11 @@ func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
 		events.append({"type": "bruise", "on": true, "foe": f.kind, "pos": at})
 	if p.stance == "orange":
 		_orange_landed(f, damage, heavy, at)
+	if p.stance == "green" and int(f.spec.hp) > 0 and f.state != "dead" and f.state != "gone" and not bool(f.base.get("no_poison", false)):
+		if f.poison == 0:
+			f.poison_t = 0
+		f.poison = POISON_TICKS
+		events.append({"type": "poison", "on": true, "foe": f.kind, "pos": at})
 	if was_up and f.state == "launched":
 		# a husk in the air: a cut keeps it up beside her, the plunge pushes it down, the chop slams it
 		f.drift = 0
@@ -3839,7 +3959,7 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "weeper":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "gardener" or f.kind == "weeper":
 		return f.state != "stagger"
 	if f.kind == "cog":
 		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
@@ -3925,6 +4045,15 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 			if matron_phase(f) != was:
 				f.count = 0
 				events.append({"type": "matron_phase", "phase": matron_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
+		"gardener":
+			var was_g := gardener_phase(f)
+			f.hp -= amount
+			if f.hp <= 0:
+				_kill(f)
+				return
+			if gardener_phase(f) != was_g:
+				f.count = 0
+				events.append({"type": "gardener_phase", "phase": gardener_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
 		"weeper":
 			var was_w := weeper_phase(f)
 			f.hp -= amount
@@ -3962,6 +4091,7 @@ func _kill(f: Foe) -> void:
 	f.hp = 0
 	f.bleed = 0
 	f.ember = 0
+	f.poison = 0
 	f.frozen = 0
 	f.dazzle = 0
 	f.enter("dead")
@@ -3985,6 +4115,13 @@ func _kill(f: Foe) -> void:
 			if o.kind == "gurney" and o.state != "dead" and o.state != "gone" and o.x >= float(arena[0]) - 40.0:
 				o.enter("gone")
 		events.append({"type": "matron_down", "pos": Vector2(f.x, f.y)})
+	elif f.kind == "gardener":
+		gardener_done = true
+		ending_t = 0
+		hazards.clear()
+		f.x = bed_x - 26.0          # she does not fall: she walks to the last bed and sits at its edge
+		f.facing = 1
+		events.append({"type": "gardener_down", "pos": Vector2(f.x, f.y)})
 	elif f.kind == "weeper":
 		weeper_done = true
 		ending_t = 0
@@ -4024,7 +4161,7 @@ func _awake(f: Foe) -> bool:
 			return training == "on" or training == "quiet"
 		"keeper":
 			return court_on
-		"matron":
+		"matron", "gardener":
 			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0
 			return f.awake
 		"weeper":
@@ -4109,6 +4246,21 @@ func _foe_think(f: Foe) -> void:
 			if f.hp <= 0:
 				_kill(f)
 				return
+	if f.poison > 0:
+		# what a green hit leaves behind: it works on a boss too, through the plates that turn a blade aside
+		f.poison_t += 1
+		if f.poison_t >= POISON_EVERY:
+			f.poison_t = 0
+			f.poison -= 1
+			var was_ph := gardener_phase(f) if f.kind == "gardener" else 0
+			f.hp -= 1
+			events.append({"type": "poison", "on": f.poison > 0, "tick": true, "foe": f.kind, "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
+			if f.hp <= 0:
+				_kill(f)
+				return
+			if f.kind == "gardener" and gardener_phase(f) != was_ph:
+				f.count = 0
+				events.append({"type": "gardener_phase", "phase": gardener_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
 	if f.kind == "lenseye":
 		_think_eye(f)
 		return
@@ -4229,7 +4381,7 @@ func _think_melee(f: Foe) -> void:
 				f.echo = false
 				# worn down, the keeper swings twice; a pike always thrusts twice
 				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
-				if f.kind == "matron":
+				if f.kind == "matron" or f.kind == "gardener":
 					f.second = f.stitch
 				_pick_rhythm(f)
 		"windup":
@@ -4335,6 +4487,9 @@ func _calm_ok(f: Foe) -> bool:
 func _next_blow(f: Foe) -> void:
 	if f.kind == "matron":
 		_matron_pick(f)
+		return
+	if f.kind == "gardener":
+		_gardener_pick(f)
 		return
 	if f.kind == "weeper":
 		_weeper_pick(f)
@@ -5546,6 +5701,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 				events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
 		if f.kind == "matron":
 			_matron_reel(f, p.stance)
+		elif f.kind == "gardener":
+			_gardener_reel(f, p.stance)
 		elif f.kind == "weeper":
 			_weeper_reel(f, p.stance)
 		_count_parry(f)
@@ -5734,6 +5891,13 @@ func _respawn() -> void:
 		f.enter("hang" if f.kind == "dropper" else f.rest_state)
 		if f.kind == "gurney" and not arena.is_empty() and f.home >= float(arena[0]) - 40.0:
 			f.enter("gone")   # the one she pushed in goes with the fight
+		f.poison = 0
+		if f.kind == "gardener":
+			f.hp = int(f.base.hp)
+			f.count = 0
+			f.stitch = false
+			f.spec = f.base.merged(f.base.blows[0], true)
+			hazards.clear()
 		if f.kind == "matron":
 			f.hp = int(f.base.hp)
 			f.count = 0
@@ -5760,6 +5924,7 @@ func _respawn() -> void:
 	vigil_on = false
 	halo = {}
 	locked = Vector2(-1, -1)
+	vines.clear()   # a vine she grew is gone with the fall: the cliff is as she found it
 	if light != null:
 		light.reset_small()   # the small sockets go dark and the mirrors go back; a main lamp stays lit
 		machines.reset()
@@ -6613,6 +6778,180 @@ func _take_purple() -> void:
 		events.append({"type": "lamp_down", "pos": Vector2(float(arena[0]) + 20.0, ground - 30.0)})
 
 
+# ---------------------------------------------------------------- the Verdant Overgrowth
+
+## 1 above two thirds of her health, 2 above one third, else 3.
+func gardener_phase(f: Foe) -> int:
+	var hp := int(f.base.hp)
+	return 1 if f.hp * 3 > hp * 2 else (2 if f.hp * 3 > hp else 3)
+
+
+## Her blows by phase: 0 shears, 1 sweep, 2 lop, 10 a pair (the shears, then the sweep). Each phase starts its
+## round over, so the quick route meets the new blow.
+const GARDENER_PATTERN := [[0, 1], [0, 1, 10, 2, 0, 10], [0, 2, 1, 10, 0, 2, 10]]
+
+
+func _gardener_pick(f: Foe) -> void:
+	var pat: Array = GARDENER_PATTERN[gardener_phase(f) - 1]
+	var code: int = pat[f.count % pat.size()]
+	f.count += 1
+	f.stitch = code == 10
+	_set_blow(f, 0 if code == 10 else code)
+	if f.stitch:
+		events.append({"type": "pair", "pos": Vector2(f.x, f.y - 60.0)})
+
+
+## A reel of hers from a parry: a white one lasts 50 frames, a yellow one adds a glare (YELLOW_GLARE), a blue one
+## freezes her GARDENER_FREEZE and ends with the freeze. She does not bleed (and poison she was given keeps working).
+func _gardener_reel(f: Foe, stance: String) -> void:
+	f.bleed = 0
+	f.stagger_extra = 0
+	if stance == "yellow":
+		f.stagger_extra = YELLOW_GLARE
+	elif stance == "blue":
+		f.frozen = GARDENER_FREEZE
+		f.stagger_extra = 2 - int(f.spec.stagger)
+
+
+## What the fight does apart from her blows: from the second third a bramble rises under her feet (a pale mark, then
+## 30 frames, then the thorns), and in the third two do.
+func _gardener_step() -> void:
+	var m: Foe = null
+	for f: Foe in foes:
+		if f.kind == "gardener":
+			m = f
+	if m == null:
+		return
+	if m.state == "dead":
+		hazards.clear()
+		return
+	if m.awake and m.state == "approach" and gardener_phase(m) >= 2 and m.t == 40 and m.count % 2 == 0 and hazards.is_empty():
+		hazards.append({"x": iris.x, "t": 0})
+		events.append({"type": "bramble", "x": iris.x, "pos": Vector2(iris.x, ground - 20.0)})
+		if gardener_phase(m) >= 3:
+			var other := iris.x + (46.0 if iris.x < float(arena[1]) - 70.0 else -46.0)
+			hazards.append({"x": other, "t": 0})
+			events.append({"type": "bramble", "x": other, "pos": Vector2(other, ground - 20.0)})
+	for h: Dictionary in hazards.duplicate():
+		h.t += 1
+		if h.t == LINEN_DROP and absf(iris.x - float(h.x)) < LINEN_HALF and iris.state != "dead" and iris.on_ground:
+			_hurt(1, 0.0, Vector2(iris.x, iris.y - 22.0), "bramble")
+		if h.t >= LINEN_DROP + 8:
+			hazards.erase(h)
+
+
+## A cut of hers on the ground reaches the seeds beside her. A seed sprouts when it is both wet (a blue cut) and lit
+## (a yellow one) within SEED_HOLD frames of each other: the mix of her two colors is green. The third cut in green
+## itself is the whole of it at once, and renews a vine that is already grown.
+func _touch_seeds(how: String) -> void:
+	var p := iris
+	if how == "bloom":
+		if swing_n == bloom_swing:
+			return   # once a swing
+		bloom_swing = swing_n
+	for sd: Dictionary in seeds:
+		var ahead: float = (float(sd.x) - p.x) * p.facing
+		if ahead < -12.0 or ahead > BLOOM_REACH or absf(float(sd.base) - p.y) > 20.0:
+			continue
+		match how:
+			"wet":
+				if int(sd.wet) == 0:
+					events.append({"type": "seed", "id": sd.id, "what": "wet", "pos": Vector2(float(sd.x), float(sd.base))})
+				sd.wet = SEED_HOLD
+			"lit":
+				if int(sd.lit) == 0:
+					events.append({"type": "seed", "id": sd.id, "what": "lit", "pos": Vector2(float(sd.x), float(sd.base))})
+				sd.lit = SEED_HOLD
+			"bloom":
+				sd.wet = SEED_HOLD
+				sd.lit = SEED_HOLD
+
+
+func _grow(sd: Dictionary) -> void:
+	sd.wet = 0
+	sd.lit = 0
+	var grown := false
+	for v: Dictionary in vines:
+		if v.id == sd.id:
+			v.t = 0   # an old vine is renewed
+			grown = true
+	if not grown:
+		vines.append({"id": sd.id, "x": float(sd.x), "base": float(sd.base), "top": float(sd.top), "t": 0})
+	events.append({"type": "vine", "id": sd.id, "renew": grown, "pos": Vector2(float(sd.x), float(sd.base))})
+
+
+func _vines_tick() -> void:
+	for sd: Dictionary in seeds:
+		if int(sd.wet) > 0 and int(sd.lit) > 0:
+			_grow(sd)
+		else:
+			sd.wet = maxi(0, int(sd.wet) - 1)
+			sd.lit = maxi(0, int(sd.lit) - 1)
+	for v: Dictionary in vines.duplicate():
+		v.t += 1
+		if v.t >= VINE_LIFE:
+			vines.erase(v)
+			events.append({"type": "wither", "id": v.id, "pos": Vector2(float(v.x), float(v.base))})
+
+
+## Whether a grown vine hangs on the cliff face at x and covers height y (her feet).
+func _vine_holds(face_x: float, y: float) -> bool:
+	for v: Dictionary in vines:
+		if absf(float(v.x) - face_x) < 1.5 and y >= float(v.top) - 1.0 and y <= float(v.base) + 1.0:
+			return true
+	return false
+
+
+## The vine (if any) with this seed's id.
+func vine_of(id: String) -> Dictionary:
+	for v: Dictionary in vines:
+		if v.id == id:
+			return v
+	return {}
+
+
+## The Garden's story: the Gardener sits when she is done, the green is hers when she kneels at the last bed, and
+## then the way out lies open.
+func _story_green() -> void:
+	var p := iris
+	if done:
+		return
+	if gardener_done:
+		ending_t += 1
+		if ending_t > 90 and not owns("green") and not led and p.state == "free" and p.on_ground and p.x > float(arena[0]):
+			_begin_lead(bed_x + 52.0)
+	if owns("green") and gardener_done and p.x >= exit_x and p.on_ground and p.state == "free":
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "exit"})
+
+
+## Where she kneels to the sitting Gardener: the last bed's far side.
+func green_take_spot() -> float:
+	return bed_x + 52.0
+
+
+## The green leaves the hedge as drops and crosses to her eye; then she rises, and the way out is open.
+func _take_green() -> void:
+	var p := iris
+	var m: Foe = null
+	for f: Foe in foes:
+		if f.kind == "gardener":
+			m = f
+	var at := Vector2(bed_x - 20.0, ground - 40.0) if m == null else Vector2(m.x, m.y - 50.0)
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": at})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		grant("green")
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = "green"
+		events.append({"type": "green_returns", "pos": at})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
+		events.append({"type": "garden_open", "pos": Vector2(float(arena[0]) + 20.0, ground - 30.0)})
+
+
 ## The Hospice's doors: crossing a warp's `at`, going its way, on its floor, with what it needs, puts her at `to`.
 func _warp_doors(from_x: float) -> void:
 	var p := iris
@@ -6881,6 +7220,9 @@ func step(input: Dictionary = {}) -> void:
 	if veins != null:
 		_merge_pairs()
 		_matron_step()
+	if stage == "green":
+		_gardener_step()
+		_vines_tick()
 	_bolts_fly()
 	_halo_fly()
 	if light != null:
@@ -6898,6 +7240,8 @@ func step(input: Dictionary = {}) -> void:
 		pass  # debug only: nothing to tell, nothing to fight but the husks themselves
 	elif stage == "purple":
 		_story_purple(from_x)
+	elif stage == "green":
+		_story_green()
 	elif stage == "purple_room":
 		pass  # the debug rooms have no story
 	elif stage == "orange":
