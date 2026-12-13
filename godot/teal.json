@@ -1,0 +1,101 @@
+{
+ "note": "Teal (blue leaning green): a lagoon of wide black water. The pits are 260 px, too wide to cross. An iron ring on the near bank pulls its barge over when the third cut, the undertow, is made beside it.",
+ "name": "THE TEAL LAGOON",
+ "width": 2700,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [],
+ "pits": [
+  [
+   640,
+   900
+  ],
+  [
+   1380,
+   1640
+  ],
+  [
+   2000,
+   2220
+  ]
+ ],
+ "lanterns": [
+  40,
+  940,
+  1700,
+  2260
+ ],
+ "foes": [
+  {
+   "kind": "husk",
+   "x": 1000,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1120,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1200,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1800,
+   "facing": -1
+  },
+  {
+   "kind": "harbormaster",
+   "x": 2480,
+   "facing": -1
+  }
+ ],
+ "exit": 2670,
+ "arena": [
+  2300,
+  2640
+ ],
+ "rings": [
+  {
+   "id": "g1",
+   "x": 600,
+   "barge": "b1"
+  },
+  {
+   "id": "g2",
+   "x": 1340,
+   "barge": "b2"
+  },
+  {
+   "id": "g3",
+   "x": 1960,
+   "barge": "b3"
+  }
+ ],
+ "barges": [
+  {
+   "id": "b1",
+   "x": 856,
+   "y": 150,
+   "w": 44,
+   "dock": 646
+  },
+  {
+   "id": "b2",
+   "x": 1596,
+   "y": 150,
+   "w": 44,
+   "dock": 1386
+  },
+  {
+   "id": "b3",
+   "x": 2176,
+   "y": 150,
+   "w": 44,
+   "dock": 2006
+  }
+ ]
+}

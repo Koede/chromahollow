@@ -9,6 +9,8 @@ const Colors := preload("res://colors.gd")
 const Flame := preload("res://flame.gd")                      # the Amber Hearth: wicks and fires
 const HearthMachines := preload("res://hearth_machines.gd")  # ... and what the flame works: gates, heat grates, tinder
 const Veins := preload("res://veins.gd")       # the Violet Hospice: red and blue flows, sluices, valves, throats and gates
+const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: what each does, and the level objects they work on
+const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
@@ -19,6 +21,9 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
 	"purple": "res://purple.json",
 	"purple_room": "res://purple_room.json",  # its debug room: two small puzzles, one red and one blue   # the Violet Hospice, opened only once red and blue are both taken
+	"tertiary_room": "res://tertiary_room.json",
+	"vermilion": "res://vermilion.json", "amber": "res://amber.json", "lime": "res://lime.json",
+	"teal": "res://teal.json", "indigo": "res://indigo.json", "magenta": "res://magenta.json",
 	"green": "res://green.json"}    # the Verdant Overgrowth, opened only once yellow and blue are both taken
 
 # --- how Iris moves ---
@@ -459,6 +464,50 @@ const FOES := {
 		"blows": [{"name": "shears", "color": "yellow", "windup": 44, "active": 6, "recovery": 54, "reach": 64.0},
 			{"name": "sweep", "color": "green", "windup": 52, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
 			{"name": "lop", "color": "blue", "windup": 60, "active": 8, "recovery": 60, "reach": 80.0, "low": false}]},
+	# The keepers of the six leaning mixed colors' worlds (see tertiary.gd). The keeper's rules: blades glance off
+	# unless it reels from a parry; its first blow is a parent's color, its second the mixed color's (a red or yellow
+	# shield answers a vermilion blow, and so on); worn down to half it swings twice. A parry staggers it, and
+	# the mixed color is its weakness. It wakes when she is 24 px inside its arena (`arena_boss`).
+	"foreman": {"speed": 0.7, "windup": 52, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 58.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "vermilion", "no_resin": false,
+		"blows": [{"name": "slam", "color": "red", "windup": 52, "active": 6, "recovery": 50, "reach": 58.0},
+			{"name": "swing", "color": "vermilion", "windup": 58, "active": 8, "recovery": 56, "reach": 88.0, "low": false}]},
+	"curator": {"speed": 0.7, "windup": 40, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 52.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "amber", "no_resin": false,
+		"blows": [{"name": "tap", "color": "yellow", "windup": 40, "active": 6, "recovery": 50, "reach": 52.0},
+			{"name": "seep", "color": "amber", "windup": 62, "active": 10, "recovery": 60, "reach": 110.0, "low": true}]},
+	"groundskeeper": {"speed": 0.7, "windup": 44, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 56.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "lime", "no_resin": false,
+		"blows": [{"name": "snip", "color": "yellow", "windup": 44, "active": 6, "recovery": 50, "reach": 56.0},
+			{"name": "vine", "color": "lime", "windup": 60, "active": 8, "recovery": 56, "reach": 120.0, "low": true}]},
+	"harbormaster": {"speed": 0.7, "windup": 52, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 64.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "teal", "no_resin": false,
+		"blows": [{"name": "hook", "color": "blue", "windup": 52, "active": 6, "recovery": 50, "reach": 64.0},
+			{"name": "wave", "color": "teal", "windup": 62, "active": 12, "recovery": 60, "reach": 132.0, "low": true}]},
+	"astronomer": {"speed": 0.7, "windup": 46, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 60.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "indigo", "no_resin": false,
+		"blows": [{"name": "bolt", "color": "blue", "windup": 46, "active": 6, "recovery": 50, "reach": 60.0},
+			{"name": "comet", "color": "indigo", "windup": 66, "active": 8, "recovery": 62, "reach": 100.0, "low": false}]},
+	"impresario": {"speed": 0.7, "windup": 40, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 56.0,
+		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
+		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
+		"corpse": true, "poise": 9999, "weak": "magenta", "no_resin": false,
+		"blows": [{"name": "jab", "color": "red", "windup": 40, "active": 6, "recovery": 50, "reach": 56.0},
+			{"name": "flourish", "color": "magenta", "windup": 60, "active": 8, "recovery": 58, "reach": 92.0, "low": false}]},
+	# a mannequin: stands where it is put and takes a cut, for the stage-hands' rooms; it never strikes.
+	"mannequin": {"speed": 0.0, "windup": 9999, "active": 6, "recovery": 40, "stagger": 20, "reach": 0.0,
+		"range": 0.0, "rest": 30, "hp": 40, "damage": 0, "sight": 0.0, "hit_stun": 6, "tall": 44.0, "die": 20,
+		"cue": 21, "lands": 2, "girth": 8.0, "no_resin": true},
 	# The Drowned Cathedral's mourners and bearers (plan: "the blue world"). Every blow of theirs is blue (sorrow): a blue
 	# parry freezes the attacker, a white one deflects it, and a red shield is thrown back. The mourner wails: a sound
 	# wave 104 px along the floor, announced as every blow is, CUE frames before it lands. The pallbearer carries a coffin
@@ -701,6 +750,8 @@ class Foe extends Actor:
 	var run := 0.0            # how far this charge has gone
 	var count := 0            # blows so far, for the bearer's pattern
 	var planted := false      # the bearer has reached its second half
+	var resin := 0            # frames it is still slowed by amber resin (it acts on every other frame)
+	var lull := 0             # frames it will still not walk or begin a blow, after an indigo cut
 	var bleed := 0            # health it will still lose to a red parry
 	var bleed_t := 0
 	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
@@ -934,6 +985,12 @@ var answered := {}                 # owner of a hostile beam she has parried -> 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
 var home_t := 0                    # frames since she stopped there, or 0
+var tert: Tertiary = null          # what the leaning mixed colors do and the level objects they work on (tertiary.gd)
+var lent := {}                     # colors she wears here but has not taken: they do not leave the stage with her
+var tert_boss: Foe = null          # the keeper of a leaning mixed color's world
+var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
+var depart := ""                   # the world she is leaving the hub for, once she has chosen
+var depart_from := ""              # ... and the hub's departure that took her
 
 
 func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
@@ -965,6 +1022,10 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_parkour(lv)
 	elif stage == "purple" or stage == "purple_room":
 		_setup_purple(lv)
+	elif stage == "tertiary_room":
+		_setup_tertiary_room(lv)
+	elif Tertiary.OWNERS.has(stage):
+		_setup_tertiary_world(lv)
 	elif stage == "green":
 		_setup_green(lv)
 	elif stage == "orange":
@@ -983,6 +1044,15 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 			grant(k.substr(4))
 	if carry.has("has_yellow"):
 		has_yellow = carry.has_yellow
+	tert = Tertiary.new(self)
+	tert.load_level(lv)
+	if tert.active and base_platforms.is_empty():
+		base_platforms = platforms.duplicate()
+	# the hub: the village after the walk home, with what she has taken (see hub.gd)
+	for c: String in carry.get("owned", []):
+		grant(c)
+	if stage == "home" and carry.get("hub", false):
+		_setup_hub(lv, carry)
 
 
 func _setup_gray(lv: Dictionary) -> void:
@@ -1023,6 +1093,31 @@ func _setup_home(lv: Dictionary) -> void:
 	sable.enter("gone")
 	keeper = _add_foe("keeper", lv.keeper, 0.0)
 	keeper.enter("gone")
+
+
+## The hub: Gray Hollow after the walk home, free to walk, with nobody in it and a way out of the
+## village for each world she can reach (see hub.gd and the level's `hub` list). `carry.owned` is
+## what she has taken, `carry.from` the departure she comes back by ("" the first time: the tower
+## seat, where the walk home ended).
+func _setup_hub(lv: Dictionary, carry: Dictionary) -> void:
+	hub = Hub.new(lv.hub)
+	has_axe = true
+	grant("red")
+	stripes = clampi(owned.size(), 1, 4)
+	iris.stance = ""
+	lanterns = lv.lanterns.duplicate()
+	lantern_y = []
+	for lx: float in lanterns:
+		lantern_y.append(stand_y(lx))
+	var back := hub.spawn_x(String(carry.get("from", "")))
+	iris.x = back if back >= 0.0 else home_x
+	iris.facing = 1 if back >= 0.0 else -1
+	iris.y = stand_y(iris.x)
+	lit = 0
+	for i in lanterns.size():
+		if float(lanterns[i]) <= iris.x:
+			lit = i
+	events = []
 
 
 ## DEBUG ONLY. A movement gauntlet: husks for the pogo run and the rising cut, nothing else to
@@ -1108,6 +1203,57 @@ func _setup_purple(lv: Dictionary) -> void:
 	base_platforms = platforms.duplicate()   # the Hospice's own ledges: the dusk-glass of its basins is added to these
 	veins = Veins.new(self)
 	veins.load_level(lv)
+
+
+## One of the six leaning mixed colors' worlds (vermilion.json, amber.json, ...). She comes in owning the colors the
+## way to it needs (its primary, its secondary and the secondary's parents); the color itself is the keeper's to
+## give. The keeper sleeps in `arena` until she is well inside it.
+func _setup_tertiary_world(lv: Dictionary) -> void:
+	has_axe = true
+	for c: String in Colors.needs(stage):
+		grant(c)
+		for pr: String in Colors.primaries_of(c):
+			grant(pr)
+	stripes = 3
+	# The color is lent to her for the length of its world, so that the world's own gates can be met with it: she
+	# keeps it, and takes it out of the world, only when the keeper falls (see _take_tertiary).
+	grant(stage)
+	lent[stage] = true
+	exit_x = float(lv.exit)
+	arena = [float(lv.arena[0]), float(lv.arena[1])]
+	for d: Dictionary in lv.get("foes", []):
+		var f := _place_foe(d, float(d.x))
+		f.facing = int(d.get("facing", -1))
+		f.awake = bool(d.get("awake", false))
+		f.keep_awake = f.awake
+		if f.spec.get("arena_boss", false):
+			f.lo = float(arena[0]) + 20.0
+			f.hi = float(arena[1]) - 20.0
+			tert_boss = f
+	sable = _add_foe("sable", 0.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 0.0, 0.0)
+	keeper.enter("gone")
+	events = []
+
+
+## DEBUG ONLY: the six leaning mixed colors in small rooms (tertiary_room.json), every color hers.
+func _setup_tertiary_room(lv: Dictionary) -> void:
+	has_axe = true
+	stripes = 4
+	for c: String in ["red", "yellow", "blue", "orange", "green", "purple"] + Tertiary.OWNERS:
+		grant(c)
+	exit_x = float(lv.get("exit", 0.0))
+	for d: Dictionary in lv.get("foes", []):
+		var f := _place_foe(d, float(d.x))
+		f.facing = int(d.get("facing", -1))
+		f.awake = bool(d.get("awake", false))
+		f.keep_awake = f.awake
+	sable = _add_foe("sable", 0.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 0.0, 0.0)
+	keeper.enter("gone")
+	events = []
 
 
 ## The room she stands in, as its dictionary in `rooms`, or an empty one outside every room.
@@ -1975,7 +2121,7 @@ func _stand_blocks() -> void:
 	for b: Dictionary in blocks:
 		if not b.open:
 			solids.append(b.rect)
-			smooth.append(b.kind == "gate" or b.kind == "slick")
+			smooth.append(b.kind == "gate" or b.kind == "slick" or b.kind == "rust" or b.kind == "comb" or b.kind == "curtain")   # no hold on these: a wall the mixed colors open is not climbed
 			hanging.append(bool(b.get("hanging", false)))
 
 
@@ -2001,7 +2147,7 @@ func stand_y(x: float) -> float:
 func _place_foe(d: Dictionary, x: float) -> Foe:
 	var kind := String(d.kind)
 	var roam := 300.0 if kind in ["beast", "gurney"] else (160.0 if kind in ["pike", "bulwark", "dropper", "lieutenant", "warden",
-		"stitcher", "bandager", "drop", "clot", "thorn", "creeper"] else 0.0)
+		"stitcher", "bandager", "drop", "clot", "thorn", "creeper", "foreman", "curator", "groundskeeper", "harbormaster", "astronomer", "impresario"] else 0.0)
 	if kind == "scrambler":
 		roam = 420.0
 	var f := _add_foe(kind, x, roam)
@@ -2355,6 +2501,8 @@ func attack_spec() -> Dictionary:
 				return ORANGE_LIGHT[p.combo]
 			if p.stance == "purple" and not p.aloft:
 				return PURPLE_LIGHT[p.combo]
+			if p.combo == 2 and not p.aloft and not tert.third_cut(p.stance).is_empty():
+				return tert.third_cut(p.stance)
 			if p.stance == "green" and not p.aloft:
 				return GREEN_LIGHT[mini(p.combo, 2)]
 			return AIR_LIGHT[mini(p.combo, 2)] if p.aloft else LIGHT[mini(p.combo, 2)]
@@ -2684,6 +2832,8 @@ func select_color(color: String) -> void:
 func wearable(color: String) -> bool:
 	if not owns(color):
 		return false
+	if Colors.tier(color) == "tertiary":
+		return route_open(color)   # a tertiary also wants the way to it open: its primary and its secondary
 	return (color != "purple" and color != "green") or route_open(color)
 
 
@@ -2773,6 +2923,9 @@ func _follow_lead() -> void:
 		p.enter("take")
 	elif stage == "purple" or stage == "green":
 		p.facing = 1 if bed_x > p.x else -1         # at the bed's far side, to the Matron's linen or the Gardener's hedge
+		p.enter("take")
+	elif Tertiary.OWNERS.has(stage):
+		p.facing = 1 if tert_boss.x > p.x else -1   # to the fallen keeper
 		p.enter("take")
 	elif stage == "blue":
 		p.facing = 1 if altar_x > p.x else -1       # to the Keeper's veil, on the altar's steps
@@ -3235,6 +3388,8 @@ func _advance() -> void:
 				_take_yellow()
 			elif stage == "purple":
 				_take_purple()
+			elif Tertiary.OWNERS.has(stage):
+				_take_tertiary()
 			elif stage == "green":
 				_take_green()
 			elif stage == "blue":
@@ -3810,6 +3965,7 @@ func _iris_hits() -> void:
 					crowded = true
 			p.vx = 0.0 if crowded else p.facing * (2.0 if heavy or p.combo == 2 else 1.3)
 		_swing_event()
+		tert.cut_begins()
 		if heavy and p.stance == "orange":
 			_spawn_trail()
 		if flame != null and is_slash():
@@ -3843,6 +3999,7 @@ func _iris_hits() -> void:
 		_slash_shatters_ice()
 	if is_rend():
 		_rend_opens_seams()
+	tert.cut_active()
 	if is_bloom():
 		_touch_seeds("bloom")
 	elif p.state == "light" and not p.aloft and p.stance == "blue":
@@ -3974,6 +4131,7 @@ func _strike(f: Foe, damage: int, heavy: bool, move: String) -> bool:
 		events.append({"type": "bruise", "on": true, "foe": f.kind, "pos": at})
 	if p.stance == "orange":
 		_orange_landed(f, damage, heavy, at)
+	tert.landed(f, damage, heavy, move, at)
 	if p.stance == "green" and int(f.spec.hp) > 0 and f.state != "dead" and f.state != "gone" and not bool(f.base.get("no_poison", false)):
 		if f.poison == 0:
 			f.poison_t = 0
@@ -4053,7 +4211,7 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
-	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "gardener" or f.kind == "weeper" or f.kind == "hearthwarden":
+	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "gardener" or f.kind == "weeper" or f.kind == "hearthwarden" or f.spec.get("glances", false):
 		return f.state != "stagger"
 	if f.kind == "cog":
 		# asleep it is only plates; awake its front glances, unless it reels or has its back to her
@@ -4275,6 +4433,9 @@ func _awake(f: Foe) -> bool:
 		"matron", "gardener":
 			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0
 			return f.awake
+		"foreman", "curator", "groundskeeper", "harbormaster", "astronomer", "impresario":
+			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0
+			return f.awake
 		"weeper":
 			f.awake = not arena.is_empty() and iris.state != "dead" and iris.x > float(arena[0]) + 24.0 and not weeper_done
 			return f.awake
@@ -4338,6 +4499,18 @@ func _foe_think(f: Foe) -> void:
 		if f.frozen == 0:
 			events.append({"type": "thaw", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5)})
 		return
+	if f.resin > 0:
+		# held in amber resin: its clock runs at half speed
+		f.resin -= 1
+		if frame % 2 == 1 and f.state != "dead":
+			f.t -= 1
+			f.moving = false
+			return
+	if f.lull > 0:
+		f.lull -= 1
+		if f.state == "idle" or f.state == "approach":
+			f.moving = false
+			return   # it neither walks nor begins a blow until the lull is over
 	if f.bleed > 0:
 		# what a red parry leaves behind
 		f.bleed_t += 1
@@ -4493,7 +4666,7 @@ func _think_melee(f: Foe) -> void:
 				f.tolled = false
 				f.echo = false
 				# worn down, the keeper swings twice; a pike always thrusts twice
-				f.second = ((f.kind == "keeper" or f.kind == "warden") and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
+				f.second = ((f.kind == "keeper" or f.kind == "warden" or bool(s.get("twice_at_half", false))) and f.hp * 2 <= int(s.hp)) or bool(s.get("string", false))
 				if f.kind == "matron" or f.kind == "gardener" or f.kind == "hearthwarden":
 					f.second = f.stitch
 				_pick_rhythm(f)
@@ -5915,6 +6088,7 @@ func _lose_hold() -> void:
 func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 	var p := iris
 	taken += 1
+	tert.hurt()
 	events.append({"type": "hurt", "pos": at, "by": by})
 	led = false  # a blow ends a lead; if she is still near enough when she is up, it begins again
 	_end_shine(false)
@@ -6774,6 +6948,9 @@ func _take_blue() -> void:
 ## The walk home has one beat: she walks left to the cloth and stops beside it. Nothing else.
 func _story_home() -> void:
 	var p := iris
+	if hub != null:
+		hub.step(self)
+		return
 	if done:
 		home_t += 1
 		return
@@ -6914,6 +7091,45 @@ func _story_purple(from_x: float) -> void:
 			p.vx = 0.0
 			p.enter("end")
 			events.append({"type": "exit"})
+
+
+## A leaning mixed color's world: when its keeper falls she is walked to it and kneels, the color crosses to her,
+## she rises, and the way out is the stage's `exit`.
+func _story_tertiary() -> void:
+	var p := iris
+	if done:
+		return
+	var b := tert_boss
+	if b != null and b.state == "dead" and lent.has(stage) and not led and p.state == "free" and p.on_ground and b.t > 40:
+		_begin_lead(tertiary_take_spot())
+	if owns(stage) and not lent.has(stage) and p.x >= exit_x and p.on_ground and p.state == "free":
+		done = true
+		p.vx = 0.0
+		p.enter("end")
+		events.append({"type": "exit"})
+
+
+## Where she kneels to its fallen keeper: a reach short of it, on the side she is on.
+func tertiary_take_spot() -> float:
+	var b := tert_boss
+	return b.x - signf(b.x - iris.x) * 52.0 if absf(b.x - iris.x) > 4.0 else b.x - 52.0
+
+
+## The color leaves the keeper's body and crosses to her.
+func _take_tertiary() -> void:
+	var p := iris
+	var b := tert_boss
+	var at := Vector2(b.x, b.y - 50.0)
+	if p.t == TAKE_KNEEL:
+		events.append({"type": "absorb", "pos": at})
+	if p.t == TAKE_KNEEL + ABSORB_FRAMES:
+		lent.erase(stage)
+		grant(stage)
+		stripes = mini(maxi(stripes, 0) + 1, 4)
+		p.stance = stage
+		events.append({"type": "color_returns", "color": stage, "pos": at})
+	if p.t >= TAKE_KNEEL + ABSORB_FRAMES + TAKE_RISE:
+		p.enter("free")
 
 
 ## Where she kneels to the sitting Matron: the bed's far side.
@@ -7376,6 +7592,7 @@ func step(input: Dictionary = {}) -> void:
 		_blue_world()
 	if veins != null:
 		veins.step()
+	tert.step()
 	_control(input)
 	_physics()
 	_iris_hits()
@@ -7406,8 +7623,10 @@ func step(input: Dictionary = {}) -> void:
 		_story_purple(from_x)
 	elif stage == "green":
 		_story_green()
-	elif stage == "purple_room":
+	elif stage == "purple_room" or stage == "tertiary_room":
 		pass  # the debug rooms have no story
+	elif Tertiary.OWNERS.has(stage):
+		_story_tertiary()
 	elif stage == "orange":
 		_story_orange()
 	elif stage == "yellow" or stage == "yellow_room":

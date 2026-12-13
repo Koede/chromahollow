@@ -31,6 +31,7 @@ Updated 2026-12-09. The design doc is `Chroma_Hollow_GDD.pdf`; your art picks ar
 | Held guard | Holding the parry key past the parry window turns it into a guard: ordinary blows are blocked (a small shove, no counter, slower movement); it never parries, and does not stop cloth or red blows. A tap is still the parry (2026-12-09) |
 | Sable's death scene | When red takes Sable, Iris tries to parry, then kneels where Sable fell and sobs, silently, head bowed, shoulders shaking (about 6 to 8 seconds, no words, no music), before getting up and silently lifting the axe (2026-12-09) |
 | Companion | Not in Gray Hollow. After Sable, Iris is completely alone until the red world |
+| The hub | Gray Hollow itself, not a separate map. Each color's way out is found in the village by a different method, never written on screen: the ferryman at the jetty (blue, and his second ride purple), the thing that killed her friend (the red, already the spark at the last tree), a path that shows itself ahead of her feet, and light that falls on her oddly and lays the path (yellow) (2026-12-13, Forest) |
 
 ## Red
 
@@ -357,6 +358,52 @@ Guessed: the Matron is placed at the bed at once (main draws her sitting); the o
 
 - Shore lane (2026-12-13): the 500 px between the jetty and the first roof is my guess at "something together before training": no new rules, just Sable doing each step first and waiting. If you want a real shared activity there (lighting the first lantern together, a task at the jetty), that is new work. The Red Kingdom's tall-palisade pit layout still needs re-tuning now that the air dash and momentum are in; not touched here.
 
+## The hub: Gray Hollow after the walk home (2026-12-13)
+
+The walk home ends on its card, and any key now goes on into the hub: Gray Hollow, free to walk, nobody in it, red hers. `godot/hub.gd`, the level's `hub.departures` list (`level.json`), `Sim._setup_hub`, `main.gd` (`_hub_carry`, `_stage_after`, `_paint_hub`). Tests: `tests/test_hub.gd` (34 checks). `--hub` starts there (`--colors=` gives more).
+
+- **Flow.** Gray Hollow, the Red Kingdom, the walk home, the hub. Every other world ends back in the hub (it used to chain blue into the walk home); the yellow and purple end cards lead to the hub too. What she has taken (`main.taken`) travels in the carry dictionary as `owned`, and a hub departure also passes `from` so she comes back at the place she left.
+- **Ways out.** A departure lists `needs` (colors she must own) and the stage it leads to; it is offered only while she does not own that world's color, and only if the stage exists. A new world adds a departure to the list and nothing else.
+  - *ferry* (blue, then purple): at the end of the jetty. Stand there 60 frames and the ferryman comes; 45 more and he rows her off. Walking away resets it. Blue needs red; the second ride, purple, needs red and blue (`route_open`).
+  - *shine* (yellow): a shaft of light opens in the field (x 1790) as she comes near, and falls on her oddly, slanted. Stand in it 40 frames and a stair of light lays itself across the sky, a step every 7 frames, up to a door; stand in the door 30 frames. Leaving the shaft early lets the light go.
+  - *reveal* (orange at the court's far side, green up the last tree): a glow shows the first stone from far off, and each stone shows itself as she comes near it, never before the one under it; the last opens a door. Orange needs red and yellow. Green needs yellow and blue and waits for its stage.
+  - *red* is not in the list: she is already past it when the hub opens.
+- Everything is data in `level.json`; the stairs are `[x, y, w]` ledges, spaced so each is a double jump from the last (the test checks it).
+
+Guessed: the paths' places (field for light, court for embers, last tree for vines); that a world she has taken is not offered again (no replays); the ferryman's second ride has no dusk yet (the village has no time of day); the ferryman, light, embers and vines are placeholder shapes; a card that ends a world is followed by "GO ON" into the hub, where it used to say "BEGIN AGAIN" (a whole new game is now only reachable by closing the game). Not built: survivors settling in the hub, the hub gaining color as worlds are taken, the way in to the mixed-color worlds (each of those lands with its world).
+
+## The mixed colors: stances (2026-12-13)
+
+The six that lean (vermilion, amber, lime, teal, indigo, magenta) had input slots and nothing else. Each now has what it does once worn, in `godot/tertiary.gd` (numbers, level objects, once-a-frame rules; the Sim calls it where a blow lands, a cut begins, a foe thinks and once a frame). Tests: `tests/test_tertiary.gd` (about 50 checks) in the debug room `--stage=tertiary_room` (`tertiary_room.json`, every color hers).
+
+**The rule, unchanged from the design doc (decision 12): a mixed color is an offense stance and cannot parry.** The shield key does nothing in it; she swaps back to a primary to raise the shield, and a mixed color's blows are answered by either parent (`Colors.blow_matches`). What each gives instead:
+
+| | Power | Level objects it works on |
+|---|---|---|
+| vermilion (red leaning orange) | the third cut is a rust-cut: 3 damage, reach 54 | `rusts`: a wall only the rust-cut breaks, for good |
+| amber (yellow leaning orange) | every landed cut leaves the foe in resin: half speed for 4 s (a boss 1.5 s) | |
+| lime (yellow leaning green) | the third cut plants a spring 30 px ahead; landing on it throws her about 120 px up (a jump is 58, a double jump about 100). Two at a time, 7 s each | ledges 130 px up |
+| teal (blue leaning green) | every landed cut draws the foe in (22 px, 40 on the third, 6 on a boss); the third cut at an iron ring pulls its barge across | `rings`, `barges` |
+| indigo (blue leaning purple) | a landed cut lulls the foe: no walking or winding up for 50 frames (a boss 20). The stars are solid only while she wears it | `stars` |
+| magenta (red leaning purple) | flourish: landed cuts in a row, every fourth an ovation (2 extra damage) that opens curtains within 90 px; a hit taken or 150 idle frames ends the run | `curtains`, mannequins to practice on |
+
+A tertiary is wearable only when she owns it **and** the way to it is open (its primary and its secondary, `route_open`), as purple already wanted red and blue.
+
+Guessed: all the numbers; that amber, indigo and magenta keep the ordinary three-cut chain (only vermilion and teal change the third cut); that a boss takes a shortened version of resin, pull and lull so none can lock it down; that the spring is the first of her two jumps and keeps the double jump; that a barge drifts back after 7 s unless she is on it. Not built: the powers' own pictures (placeholders: a green coil, a teal plank, pale stars, a brown wall, a magenta drape), and their worlds (one slice each, after this).
+
+
+## The mixed colors: worlds and ways in (2026-12-13)
+
+Each tertiary has a short world (`vermilion`, `amber`, `lime`, `teal`, `indigo`, `magenta` .json, written by `godot/tools/gen_tertiary.py`): three gates that only that stance answers, then a keeper in an arena at the far end. All placeholder art (plain tinted back, simple shapes). Names are guesses: THE VERMILION WORKS (foreman), THE AMBER RELIQUARY (curator), THE LIME TERRACES (gardener), THE TEAL LAGOON (harbormaster), THE INDIGO OBSERVATORY (astronomer), THE MAGENTA THEATRE (impresario).
+
+Gates: vermilion rusts (third cut breaks them), amber combs (open when enough foes are in resin at once), lime slick walls (spring plus double jump), teal ring and barge over water (third cut at the ring calls the ferry barge to the near dock; she boards and is carried), indigo stars (solid only while indigo is worn), magenta curtains (open on every fourth landed cut, the ovation).
+
+Guesses, to be overruled freely:
+- A tertiary world *lends* its color for the length of the world, so its gates can be met. She keeps it only when the keeper falls (then it comes back with the take scene); it never leaves the world as a loan.
+- Amber uses combs because resin alone could not gate anything.
+- Walls of kind rust, comb, curtain, slick give no wall hold (otherwise wall-kicks climb anything).
+- Keepers: 24 hp, glance unless staggered, strike twice at half health, name two blows (a parent color, then the tertiary).
+- Ways in from Gray Hollow reuse the four hub departures, each offering more worlds in order: the ferry also takes her to teal and indigo, the light to amber, the embers to vermilion, the last tree to lime and magenta.
 ## The blue world, finished (2026-12-13)
 
 The Drowned Cathedral now runs from the ferryman's crossing to the dock. `godot/blue.json` is 10,700 px; fifteen beats (`skip_to`): the crossing and Wing 1's eight rooms, then `veil`, `bearers`, `choir` (Wing 2, the Nave), `belfry`, `undercroft` (Wing 3) and `altar`. Tests: `tests/test_blue.gd` (Wing 1), `tests/test_blue_nave.gd` (37 checks, the new rooms), `tests/test_blue_keeper.gd` (38 checks, the boss, the take and the way out).
