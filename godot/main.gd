@@ -8,7 +8,8 @@ extends Node2D
 ##                     --stage=yellow the Golden Sanctum (--yellow also lets her wear yellow)
 ##   --at=yard         start partway (Gray Hollow: field, yard, ruins, court, spark;
 ##                     the Red Kingdom: trench, siege, tower, front, after; the walk home: court, yard)
-##                     the blue world: crossing, font, twins, well, culvert, step, stair, weep, cistern)
+##                     the blue world: crossing, font, twins, well, culvert, step, stair, weep, cistern,
+##                     veil, bearers, choir, belfry, undercroft, altar)
 ##   --x=1100          and stand her there; --open=font,twins opens the blue world's sluice gates
 ##   --stage=orange    the Amber Hearth (an empty road so far); --at=steps, kilns, market, table, hearth
 ##   --orange          wear orange from the start (red and yellow within 6 frames, U and P)
@@ -1463,8 +1464,8 @@ func _react() -> void:
 			"absorb":
 				absorb = 0
 				eye_red = false
-				if stage == "yellow" or stage == "purple" or stage == "green":
-					absorb_from = e.pos      # the cracked crown lens (or the Matron's linen, or the Gardener's hedge): the color leaves it as drops
+				if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green":
+					absorb_from = e.pos      # the cracked crown lens (the Matron's linen, the Keeper's veil, the Gardener's hedge): the color leaves it as drops
 				else:
 					cloth = _cloth_points()
 				_play("spark", 0.7)
@@ -1561,6 +1562,42 @@ func _react() -> void:
 				_play("glance", 1.5, -6.0)
 			"ice_crack":
 				_play("creak", 1.6, -4.0)
+			"warn":
+				_play("swell", 0.8, -4.0)         # the Keeper lifts its arms: a wave or the tears are coming
+			"wave":
+				_play("crash", 0.6, -4.0)
+				shake = maxi(shake, 6)
+			"wave_freeze":
+				_play("tick", 1.8)
+				_play("glance", 1.4, -6.0)
+				_burst(e.pos, 8, Color(0.8, 0.92, 1.0, 0.9), 1.4, 0.06, 20)
+			"wave_break":
+				_burst(e.pos, 10, Color(0.6, 0.8, 1.0, 0.9), 2.0, 0.1, 22)
+			"tears_mark", "drip_mark":
+				_play("tick", 2.0, -12.0)
+			"tear":
+				_play("tick", 0.8, -8.0)
+				_burst(e.pos + Vector2(0.0, -4.0), 4, Color(0.6, 0.8, 1.0, 0.8), 1.2, 0.1, 14)
+			"flood":
+				_play("swell", 0.5, -2.0)
+				shake = maxi(shake, 8)
+			"weeper_phase":
+				shake = maxi(shake, 12)
+				_play("bell", 0.55, -2.0)
+			"weeper_down":
+				shake = maxi(shake, 22)
+				_play("crash", 0.6)
+				_burst(e.pos + Vector2(0.0, -40.0), 20, Color(0.5, 0.75, 1.0, 0.9), 2.6, 0.1, 40)
+			"arena_drain":
+				_play("thud", 0.7, -4.0)
+			"ringer_toll":
+				_play("bell", 0.5, -6.0)
+			"blue_returns":
+				shake = maxi(shake, 6)
+				_play("swell", 0.8)
+				_burst(e.pos, 16, Color(BLUE, 0.9), 2.0, 0.04, 36)
+			"ebb":
+				_play("seal", 0.5, -4.0)
 			# ---- the Violet Hospice (placeholders until its own sounds are made)
 			"sluice_open":
 				_play("thud", 1.0, -2.0)
@@ -1842,9 +1879,9 @@ func _follow() -> void:
 	# thrown off it like sparks: each mote starts inside the cloth, sags as it crosses and never
 	# rises, and the last of them arrive as the cloth is left gray.
 	if absorb >= 0 and absorb <= Sim.ABSORB_FRAMES - RED_TRAVEL and absorb % 2 == 0:
-		if stage == "yellow" or stage == "purple" or stage == "green":
+		if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green":
 			var at := absorb_from + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
-			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0, "color": GOLD if stage == "yellow" else (GREEN_DROP if stage == "green" else PURPLE_DROP),
+			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0, "color": GOLD if stage == "yellow" else (BLUE if stage == "blue" else (GREEN_DROP if stage == "green" else PURPLE_DROP)),
 				"sag": randf_range(3.0, 9.0)})
 		else:
 			var from := _cloth_point()
@@ -2114,7 +2151,8 @@ func _loop(clip: String, offset := 0) -> Array:
 const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "husk_", "dropper": "husk_",
 	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
 	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_",
-	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_"}
+	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_",
+	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_"}
 
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
@@ -2302,7 +2340,7 @@ func _eye_color() -> Color:
 	if p.stance != "":
 		return Colors.rgb(p.stance)
 	if p.state == "take" and eye_red:
-		return GOLD if stage == "yellow" else RED  # the first of the color has crossed to her
+		return GOLD if stage == "yellow" else (BLUE if stage == "blue" else RED)  # the first of the color has crossed to her
 	return GRAY_EYE
 
 
@@ -2351,6 +2389,15 @@ func _sprite(c: CanvasItem, clip: String, frame: int, at: Vector2, facing: int, 
 	else:
 		# a negative width flips the picture in place
 		c.draw_texture_rect_region(_texture(file), Rect2(roundf(at.x) - (fw - float(d.ox)), y, -fw, fh), src, mod)
+
+
+## A backdrop layer that repeats sideways, as far as the stage runs.
+func _tiled(c: CanvasItem, file: String, w: int, slide: float, y: float, tint: Color) -> void:
+	var x0 := -fposmod(roundf(eye_cam.x * slide), float(w))
+	var n := 0
+	while x0 + float(n * w) < VIEW.x:
+		c.draw_texture(_texture(file), Vector2(x0 + float(n * w), y), tint)
+		n += 1
 
 
 func _layer_at(c: CanvasItem, d: Dictionary, tint := Color.WHITE) -> void:
@@ -2474,6 +2521,65 @@ func _paint_blue_stage(c: CanvasItem) -> void:
 			for k in 3:
 				var cx := o.x + 6.0 + k * 9.0
 				c.draw_line(Vector2(cx, o.y), Vector2(cx + 3, o.y + 4), Color(0.1, 0.2, 0.4, a), 1.0)
+	_paint_blue_story(c)
+
+
+## The cathedral's later pieces, as flat placeholders until its pictures are baked: the belfry's columns of tears (a pale mark on
+## the floor, then the drop), the last bell-ringer and his bell, the altar with the Keeper's veil, the Keeper's wave along the floor
+## (a pale ridge, ice when frozen), its tears (a mark, then a column), and the ferryman and his boat at the dock.
+func _paint_blue_story(c: CanvasItem) -> void:
+	var g := game.ground
+	var foam := Color(0.85, 0.94, 1.0)
+	for d: Dictionary in game.drips:
+		var o := _screen(float(d.x), g)
+		var ph: int = game.drip_phase(d)
+		c.draw_rect(Rect2(o.x - 3, o.y - 200, 6, 4), Color("0b1220"))      # the spout up in the dark
+		if game.drip_marked(d):
+			var k := float(ph - (int(d.period) - int(d.mark))) / float(d.mark)
+			c.draw_rect(Rect2(o.x - Sim.TEARS_HALF, o.y - 2, Sim.TEARS_HALF * 2.0, 2), Color(foam, 0.2 + 0.6 * k))
+		elif ph < 8:
+			c.draw_rect(Rect2(o.x - Sim.TEARS_HALF, o.y - 200, Sim.TEARS_HALF * 2.0, 200), Color(0.5, 0.75, 1.0, 0.7))
+	if game.ringer_x >= 0.0:
+		var o := _screen(game.ringer_x, g)
+		var swing := sin(tick * 0.2) * 2.0 * (1.0 if game.frame % Sim.RINGER_EVERY > Sim.RINGER_EVERY / 2 - 40 and game.frame % Sim.RINGER_EVERY < Sim.RINGER_EVERY / 2 + 80 else 0.2)
+		c.draw_rect(Rect2(o.x - 3, o.y - 22, 6, 22), Color("0d1424"))
+		c.draw_circle(Vector2(o.x, o.y - 25), 3.0, Color("0d1424"))
+		c.draw_rect(Rect2(o.x - 3, o.y - 22, 1, 22), Color(0.55, 0.7, 1.0))
+		c.draw_line(Vector2(o.x + 4, o.y - 40), Vector2(o.x + 4 + swing, o.y - 16), Color("4a3a2c"), 1.0)   # the rope
+		c.draw_colored_polygon(PackedVector2Array([o + Vector2(-2 + swing, -46), o + Vector2(10 + swing, -46), o + Vector2(13 + swing, -34), o + Vector2(-5 + swing, -34)]), Color("3a4f72"))
+	if game.altar_x > 0.0:
+		var o := _screen(game.altar_x, g)
+		c.draw_rect(Rect2(o.x - 14, o.y - 30, 56, 30), Color("1b2c4a"))
+		c.draw_rect(Rect2(o.x - 14, o.y - 30, 56, 1), Color("6f93c9"))
+		c.draw_rect(Rect2(o.x - 6, o.y - 36, 40, 6), Color("24385c"))
+		if not game.weeper_done:
+			c.draw_rect(Rect2(o.x + 4, o.y - 44, 20, 8), Color(foam, 0.75))      # the veil, folded on the altar
+		elif not game.drained:
+			c.draw_rect(Rect2(o.x + 4, o.y - 44, 20, 8), Color(BLUE, 0.9))      # the blue, waiting in it
+	for wv: Dictionary in game.tide_waves:
+		var o := _screen(float(wv.x), g)
+		if wv.frozen > 0:
+			var a := 1.0 if int(wv.frozen) > 30 else float(wv.frozen) / 30.0
+			c.draw_rect(Rect2(o.x - Sim.WAVE_HALF, o.y - Sim.WAVE_TALL, Sim.WAVE_HALF * 2.0, Sim.WAVE_TALL), Color(0.75, 0.9, 1.0, 0.85 * a))
+			c.draw_rect(Rect2(o.x - Sim.WAVE_HALF, o.y - Sim.WAVE_TALL, Sim.WAVE_HALF * 2.0, 1), Color(1, 1, 1, a))
+		else:
+			c.draw_colored_polygon(PackedVector2Array([o + Vector2(-Sim.WAVE_HALF, 0), o + Vector2(Sim.WAVE_HALF, 0), o + Vector2(Sim.WAVE_HALF * 0.4 * float(wv.dir), -Sim.WAVE_TALL)]), Color(0.3, 0.55, 0.95, 0.85))
+			c.draw_rect(Rect2(o.x - Sim.WAVE_HALF, o.y - 2, Sim.WAVE_HALF * 2.0, 2), Color(foam, 0.8))
+	for t: Dictionary in game.tears:
+		var o := _screen(float(t.x), g)
+		if int(t.t) < int(t.fall):
+			var k := float(t.t) / float(t.fall)
+			c.draw_rect(Rect2(o.x - Sim.TEARS_HALF, o.y - 2, Sim.TEARS_HALF * 2.0, 2), Color(foam, 0.2 + 0.7 * k))
+		else:
+			c.draw_rect(Rect2(o.x - Sim.TEARS_HALF, o.y - 200, Sim.TEARS_HALF * 2.0, 200), Color(0.5, 0.75, 1.0, 0.8))
+	if game.ferryman_x > 0.0:
+		var o := _screen(game.ferryman_x, g)
+		c.draw_colored_polygon(PackedVector2Array([o + Vector2(-26, 0), o + Vector2(26, 0), o + Vector2(21, 7), o + Vector2(-21, 7)]), Color("2a1f1a"))
+		c.draw_rect(Rect2(o.x - 26, o.y, 52, 1), Color("8b7a66"))
+		c.draw_rect(Rect2(o.x - 3, o.y - 24, 7, 24), Color("0d1424"))
+		c.draw_circle(Vector2(o.x + 0.5, o.y - 27), 3.5, Color("0d1424"))
+		c.draw_rect(Rect2(o.x - 3, o.y - 30, 1, 30), Color(0.55, 0.7, 1.0))
+		c.draw_line(Vector2(o.x + 2, o.y - 18), Vector2(o.x - 8, o.y + 9), Color("4a3a2c"), 1.0)
 
 
 ## The Hospice's veins, drawn plainly until the art is baked: a pipe for each (dim where nothing runs, bright
@@ -2685,13 +2791,20 @@ func _paint_back(c: CanvasItem) -> void:
 	else:
 		var sky: Dictionary = art.sky
 		var tint := BLUE_MOD if world == "blue" else Color.WHITE
-		c.draw_texture(_texture(sky.file),
-			Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - (0.0 if stage == "yellow" else roundf(eye_cam.y * 0.1))), tint)
-		_paint_far_council(c, true)
-		_layer_at(c, art.far, tint * Color(0.7, 0.7, 0.8))
-		_paint_far_banner(c)
-		_paint_far_council(c, false)
-		_layer_at(c, art.mid, tint * Color(0.8, 0.8, 0.9))
+		if world == "blue":
+			# the cathedral is three times as long as the pictures were painted for: until its own are baked they repeat
+			var sy := -float(sky.rise) - roundf(eye_cam.y * 0.1)
+			_tiled(c, sky.file, int(sky.w), float(sky.slide), sy, tint)
+			_tiled(c, art.far.file, int(art.far.w), float(art.far.slide), -roundf(eye_cam.y * float(art.far.slide)), tint * Color(0.7, 0.7, 0.8))
+			_tiled(c, art.mid.file, int(art.mid.w), float(art.mid.slide), -roundf(eye_cam.y * float(art.mid.slide)), tint * Color(0.8, 0.8, 0.9))
+		else:
+			c.draw_texture(_texture(sky.file),
+				Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - (0.0 if stage == "yellow" else roundf(eye_cam.y * 0.1))), tint)
+			_paint_far_council(c, true)
+			_layer_at(c, art.far, tint * Color(0.7, 0.7, 0.8))
+			_paint_far_banner(c)
+			_paint_far_council(c, false)
+			_layer_at(c, art.mid, tint * Color(0.8, 0.8, 0.9))
 		if world == "blue":
 			_paint_blue_stage(c)
 			for i in game.lanterns.size():

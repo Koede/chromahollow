@@ -11,7 +11,8 @@ const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, 
 	"hookman": 260.0, "dropper": 140.0, "scrambler": 140.0, "warden": 200.0, "lieutenant": 200.0,
 	"acolyte": 110.0, "tender": 110.0, "hearth_hound": 130.0, "bellows": 110.0, "cog": 110.0, "moth": 70.0, "lenseye": 0.0, "vigil": 220.0,
 	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0,
-	"thorn": 130.0, "creeper": 150.0, "sporecap": 120.0, "gardener": 300.0}
+	"thorn": 130.0, "creeper": 150.0, "sporecap": 120.0, "gardener": 300.0,
+	"mourner": 130.0, "pallbearer": 150.0, "weeper": 300.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -27,6 +28,9 @@ var matron_windows := 0
 ## The Gardener's windows the bot has opened on her (a clean parry), for the test that counts them.
 var gardener_windows := 0
 var in_window := false
+## The Weeping Keeper: the frames the bot spent jumping its waves and stepping out of its tears (for the test that counts them).
+var waves_jumped := 0
+var tears_dodged := 0
 
 var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
@@ -94,6 +98,9 @@ func decide(g: Sim) -> Dictionary:
 	# the Vigil Keeper's halo, and its beam when it is aimed at her
 	if g.vigil != null and g.vigil_on and _vigil_threat(g, out):
 		return out
+	# the Weeping Keeper's wave along the floor, and its tears: jump the first, step into the gap beside the second
+	if g.stage == "blue" and p.state == "free" and not g.arena.is_empty() and _weeper_hazard(g, out):
+		return out
 	# two at once: whichever blow lands first is the one to turn, whoever she meant to fight
 	# (no cut is begun that would still be swinging when it lands)
 	if soon <= 28.0:
@@ -122,6 +129,8 @@ func decide(g: Sim) -> Dictionary:
 		_fight_gardener(g, foe, out)
 	elif foe.kind == "sporecap":
 		_fight_sporecap(g, foe, out)
+	elif foe.kind == "weeper":
+		_fight_weeper(g, foe, out)
 	elif foe.kind in ["pike", "bulwark", "warden", "lieutenant"]:
 		_fight_guarded(g, foe, out)
 	else:
@@ -167,7 +176,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
 			return 999.0
-		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron", \
+		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron", "mourner", "pallbearer", "weeper", \
 		"thorn", "creeper", "gardener":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
@@ -216,7 +225,7 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 			continue      # an eye is met by its flare, a sleeping cog is left to sleep
 		if f.kind == "dropper" and f.state in ["hang", "drop_tell", "fall", "crush"]:
 			continue  # walk on: out from under it is the answer
-		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or ((f.kind == "matron" or f.kind == "gardener") and not f.awake) \
+		if (f.kind == "keeper" and not g.court_on) or (f.kind == "bearer" and not g.front_on) or ((f.kind == "matron" or f.kind == "gardener") and not f.awake) or (f.kind == "weeper" and not f.awake) \
 				or (f.kind == "vigil" and not g.vigil_on):
 			continue
 		# nothing to be done about one she cannot get at: past the edge of a fight she is held in, or
@@ -1091,6 +1100,72 @@ func _green_plan(g: Sim, out: Dictionary) -> bool:
 			out["light"] = true
 		return true
 	return false
+
+
+## A wave running at her: a jump when it is a few frames away. A line of tears: a step to the nearest gap that is clear of every
+## column. Says whether it did something about either.
+func _weeper_hazard(g: Sim, out: Dictionary) -> bool:
+	var p := g.iris
+	var eta := INF
+	for wv: Dictionary in g.tide_waves:
+		if wv.frozen > 0 or (p.x - wv.x) * wv.dir <= 0.0:
+			continue
+		eta = minf(eta, absf(p.x - float(wv.x)) / Sim.WAVE_SPEED)
+	for f: Sim.Foe in g.foes:
+		# the wave not yet loosed: it leaves the Keeper at the end of its wind-up, 28 px ahead of it
+		if f.kind == "weeper" and f.state == "windup" and String(f.spec.get("release", "")) == "wave":
+			var spawn: float = f.x + f.facing * 28.0
+			if (p.x - spawn) * f.facing > 0.0:
+				eta = minf(eta, float(int(f.spec.windup) - f.t) + absf(p.x - spawn) / Sim.WAVE_SPEED)
+	if eta <= 21.0 and eta >= 14.0 and p.on_ground:
+		out["jump"] = true
+		waves_jumped += 1
+		return true
+	if eta < INF and p.on_ground:
+		return true       # hold still for it: nothing to walk into
+	var best := INF
+	var goal := p.x
+	var danger := false
+	for t: Dictionary in g.tears:
+		if int(t.t) <= int(t.fall) and absf(p.x - float(t.x)) < Sim.TEARS_HALF + Sim.HALF + 10.0:
+			danger = true
+	if not danger:
+		return false
+	for t: Dictionary in g.tears:
+		for side: float in [-1.0, 1.0]:
+			var c: float = float(t.x) + side * Sim.TEARS_STEP * 0.5
+			var clear: bool = c > float(g.arena[0]) + 20.0 and c < float(g.arena[1]) - 20.0
+			for o: Dictionary in g.tears:
+				if absf(c - float(o.x)) < Sim.TEARS_HALF + Sim.HALF + 10.0:
+					clear = false
+			if clear and absf(c - p.x) < best:
+				best = absf(c - p.x)
+				goal = c
+	if absf(goal - p.x) > 3.0:
+		out["right" if goal > p.x else "left"] = true
+		tears_dodged += 1
+	return true
+
+
+## The Weeping Keeper: parry its slam (in blue: it freezes), cut and swap to red while it reels, give the wave and the tears
+## their answers (see _weeper_hazard), and keep to a slam's distance without standing in it.
+func _fight_weeper(g: Sim, w: Sim.Foe, out: Dictionary) -> void:
+	var p := g.iris
+	var dist := absf(w.x - p.x)
+	var toward := 1 if w.x >= p.x else -1
+	if w.state == "stagger":
+		if g.owns("red") and p.state == "free":
+			out["color"] = "red"
+		_press(g, w, out, false)
+		return
+	if dist < 56.0 and p.state == "free":
+		_go(g, -toward, out)
+	elif p.state == "free" and p.facing != toward:
+		out["right" if toward > 0 else "left"] = true
+	elif dist < 56.0 and p.state == "free":
+		_go(g, -toward, out)
+	elif dist > 100.0:
+		_go(g, toward, out)
 
 
 ## Whether a lens-eye that can see the spot x is still alive.
