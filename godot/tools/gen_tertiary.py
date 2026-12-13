@@ -53,7 +53,7 @@ lv = base("lime", "THE LIME TERRACES",
           "Lime (yellow leaning green): overgrown terraces. A wall too tall to jump has a ledge before it and a ledge after it, 130 px up; only a spring reaches them.")
 lv["solids"] = [[480, G - 150, 16, "slick"], [1340, G - 150, 16, "slick"], [1940, G - 150, 16, "slick"]]
 lv["platforms"] = [[410, 20, 60], [510, 20, 60], [1270, 20, 60], [1370, 20, 60], [1870, 20, 60], [1970, 20, 60]]
-lv["foes"] = [husk(1100), husk(1200), husk(1700), husk(1800), husk(2080), {"kind": "gardener", "x": 2480, "facing": -1}]
+lv["foes"] = [husk(1100), husk(1200), husk(1700), husk(1800), husk(2080), {"kind": "groundskeeper", "x": 2480, "facing": -1}]
 worlds["lime"] = lv
 
 # ---- teal: the barges
