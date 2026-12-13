@@ -1,0 +1,86 @@
+{
+ "note": "Amber (yellow leaning orange): a reliquary of things kept in resin. A honeycomb wall opens, for good, while two foes beside it are in resin at once.",
+ "name": "THE AMBER RELIQUARY",
+ "width": 2700,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [],
+ "pits": [],
+ "lanterns": [
+  40,
+  820,
+  1620,
+  2260
+ ],
+ "foes": [
+  {
+   "kind": "husk",
+   "x": 450,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 470,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1300,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1330,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1500,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1880,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1900,
+   "facing": -1
+  },
+  {
+   "kind": "curator",
+   "x": 2480,
+   "facing": -1
+  }
+ ],
+ "exit": 2670,
+ "arena": [
+  2300,
+  2640
+ ],
+ "combs": [
+  {
+   "id": "k1",
+   "x": 520,
+   "w": 16,
+   "need": 2,
+   "top": 10
+  },
+  {
+   "id": "k2",
+   "x": 1380,
+   "w": 16,
+   "need": 2,
+   "top": 10
+  },
+  {
+   "id": "k3",
+   "x": 1960,
+   "w": 16,
+   "need": 2,
+   "top": 10
+  }
+ ]
+}

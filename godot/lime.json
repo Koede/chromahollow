@@ -1,0 +1,103 @@
+{
+ "note": "Lime (yellow leaning green): overgrown terraces. A wall too tall to jump has a ledge before it and a ledge after it, 130 px up; only a spring reaches them.",
+ "name": "THE LIME TERRACES",
+ "width": 2700,
+ "ground": 150,
+ "top": -200,
+ "solids": [
+  [
+   480,
+   0,
+   16,
+   "slick"
+  ],
+  [
+   1340,
+   0,
+   16,
+   "slick"
+  ],
+  [
+   1940,
+   0,
+   16,
+   "slick"
+  ]
+ ],
+ "platforms": [
+  [
+   410,
+   20,
+   60
+  ],
+  [
+   510,
+   20,
+   60
+  ],
+  [
+   1270,
+   20,
+   60
+  ],
+  [
+   1370,
+   20,
+   60
+  ],
+  [
+   1870,
+   20,
+   60
+  ],
+  [
+   1970,
+   20,
+   60
+  ]
+ ],
+ "pits": [],
+ "lanterns": [
+  40,
+  820,
+  1620,
+  2260
+ ],
+ "foes": [
+  {
+   "kind": "husk",
+   "x": 1100,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1200,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1700,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1800,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 2080,
+   "facing": -1
+  },
+  {
+   "kind": "groundskeeper",
+   "x": 2480,
+   "facing": -1
+  }
+ ],
+ "exit": 2670,
+ "arena": [
+  2300,
+  2640
+ ]
+}

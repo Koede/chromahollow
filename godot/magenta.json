@@ -1,0 +1,98 @@
+{
+ "note": "Magenta (red leaning purple): a theatre. A curtain stays drawn until an ovation, every fourth landed cut in a row, is given within 90 px of it. Mannequins stand where the practice is.",
+ "name": "THE MAGENTA THEATRE",
+ "width": 2700,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [],
+ "pits": [],
+ "lanterns": [
+  40,
+  820,
+  1620,
+  2260
+ ],
+ "foes": [
+  {
+   "kind": "mannequin",
+   "x": 470,
+   "facing": 1
+  },
+  {
+   "kind": "mannequin",
+   "x": 510,
+   "facing": 1
+  },
+  {
+   "kind": "husk",
+   "x": 1100,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1200,
+   "facing": -1
+  },
+  {
+   "kind": "mannequin",
+   "x": 1310,
+   "facing": 1
+  },
+  {
+   "kind": "mannequin",
+   "x": 1350,
+   "facing": 1
+  },
+  {
+   "kind": "husk",
+   "x": 1700,
+   "facing": -1
+  },
+  {
+   "kind": "husk",
+   "x": 1800,
+   "facing": -1
+  },
+  {
+   "kind": "mannequin",
+   "x": 1900,
+   "facing": 1
+  },
+  {
+   "kind": "mannequin",
+   "x": 1940,
+   "facing": 1
+  },
+  {
+   "kind": "impresario",
+   "x": 2480,
+   "facing": -1
+  }
+ ],
+ "exit": 2670,
+ "arena": [
+  2300,
+  2640
+ ],
+ "curtains": [
+  {
+   "id": "c1",
+   "x": 560,
+   "w": 14,
+   "top": 10
+  },
+  {
+   "id": "c2",
+   "x": 1400,
+   "w": 14,
+   "top": 10
+  },
+  {
+   "id": "c3",
+   "x": 1990,
+   "w": 14,
+   "top": 10
+  }
+ ]
+}

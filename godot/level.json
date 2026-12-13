@@ -37,5 +37,22 @@
   },
   "arena": [3050, 3390],
   "keeper": 3280,
-  "spark": 3462
+  "spark": 3462,
+  "hub": {
+    "note": "Gray Hollow as the hub, after the walk home (hub.gd). Each way out of the village is found by a different method: the ferryman at the jetty (blue, then purple), a shaft of light in the field that lays a stair across the sky (yellow), a way that shows itself ahead of her on the court's far side (orange) and up the last tree (green; it waits for its stage). needs: the colors she must own. The stair, stones and doors are [x, y, w] and [x, y] with y the top of the ledge she stands on.",
+    "departures": [
+      {"id": "jetty", "kind": "ferry", "x0": 46, "x1": 76,
+        "worlds": [{"world": "blue", "needs": ["red"]}, {"world": "purple", "needs": ["red", "blue"]},
+                    {"world": "teal", "needs": ["blue", "green"]}, {"world": "indigo", "needs": ["blue", "purple"]}]},
+      {"id": "field_light", "kind": "shine", "worlds": [{"world": "yellow", "needs": ["red"]}, {"world": "amber", "needs": ["yellow", "orange"]}], "x": 1790, "w": 34,
+        "steps": [[1818, 122, 30], [1860, 94, 30], [1902, 66, 30], [1944, 38, 30], [1986, 10, 30], [2028, -18, 30], [2070, -46, 36]],
+        "door": [2088, -46]},
+      {"id": "court_embers", "kind": "reveal", "style": "ember", "worlds": [{"world": "orange", "needs": ["red", "yellow"]}, {"world": "vermilion", "needs": ["red", "orange"]}], "reach": 64,
+        "stones": [[3196, 124, 30], [3244, 98, 30], [3292, 72, 30], [3340, 46, 30], [3388, 20, 34]],
+        "door": [3405, 20]},
+      {"id": "last_tree", "kind": "reveal", "style": "vine", "worlds": [{"world": "green", "needs": ["red", "yellow", "blue"]}, {"world": "lime", "needs": ["yellow", "green"]}, {"world": "magenta", "needs": ["red", "purple"]}], "reach": 56,
+        "stones": [[3482, 120, 26], [3510, 90, 26], [3482, 60, 26], [3510, 30, 26], [3482, 0, 30]],
+        "door": [3497, 0]}
+    ]
+  }
 }

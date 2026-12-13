@@ -87,7 +87,7 @@ Tests (the rules of all three stages, the bot's full run of each, and random key
 
     godot --headless --path godot -s tests/test_sim.gd
 
-Extras when running the game, after `--`: `--stage=red` starts in the Red Kingdom, `--stage=home` on the walk home, `--at=yard` starts partway (Gray Hollow: `field`, `yard`, `ruins`, `court`, `spark`; the Red Kingdom: `trench`, `siege`, `tower`, `front`, `after`; the walk home: `court`, `yard`; the blue world, with `--stage=blue`: `crossing`, `font`, `twins`, `well`, `culvert`, `step`, `stair`, `weep`, `cistern`, `veil`, `bearers`, `choir`, `belfry`, `undercroft`, `altar`), and `--bot` lets it play itself.
+Extras when running the game, after `--`: `--stage=red` starts in the Red Kingdom, `--stage=home` on the walk home, `--at=yard` starts partway (Gray Hollow: `field`, `yard`, `ruins`, `court`, `spark`; the Red Kingdom: `trench`, `siege`, `tower`, `front`, `after`; the walk home: `court`, `yard`; the blue world, with `--stage=blue`: `crossing`, `font`, `twins`, `well`, `culvert`, `step`, `stair`, `weep`, `cistern`, `veil`, `bearers`, `choir`, `belfry`, `undercroft`, `altar`), `--hub` starts in the hub (Gray Hollow with red taken; add `--colors=yellow,blue` to open more of its ways out), and `--bot` lets it play itself.
 
 The earlier browser version (`index.html`, `src/`, `test/`) is kept for reference and is no longer the one to change.
 
