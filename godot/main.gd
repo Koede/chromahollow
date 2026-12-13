@@ -11,7 +11,7 @@ extends Node2D
 ##                     the blue world: crossing, font, twins, well, culvert, step, stair, weep, cistern,
 ##                     veil, bearers, choir, belfry, undercroft, altar)
 ##   --x=1100          and stand her there; --open=font,twins opens the blue world's sluice gates
-##   --stage=orange    the Amber Hearth (an empty road so far); --at=steps, kilns, market, table, hearth
+##   --stage=orange    the Amber Hearth (the road, then the Hearthwarden's hall); --at=steps, kilns, market, table, hearth
 ##   --orange          wear orange from the start (red and yellow within 6 frames, U and P)
 ##   --bot             let it play itself
 ##
@@ -112,6 +112,7 @@ const FLOOR_ON_SCREEN := 166.0 * 216.0 / 180.0  # thrown up off it, the floor sh
 const FLOOR_HOLD := 100.0      # ... while she is no higher than this above it
 const HOME_QUIET := 420        # frames she stands beside the red cloth before the dark begins
 const GREEN_DROP := Color("5fd36f")   # the green, as drops from the Gardener's hedge and on the last card
+const ORANGE_SPARK := Color("ff8a2b")  # the orange, as sparks from the Hearthwarden's hearth
 const PURPLE_DROP := Color("b46bff")  # the purple, as drops from the Matron's linen and on the last card
 const YELLOW_CARD := 700       # the Golden Sanctum's last card can be answered after this many frames of the end
 const HOME_CARD := 640         # ... and until the last card can be answered
@@ -1297,6 +1298,27 @@ func _react() -> void:
 			"matron_phase":
 				shake = maxi(shake, 12)
 				_play("bell", 0.7, -2.0)
+			"hearthwarden":
+				shake = maxi(shake, 10)
+				_play("thud", 0.6)
+			"warden_phase":
+				shake = maxi(shake, 12)
+				_play("bell", 0.8, -2.0)
+			"pair":
+				_play("tick", 1.5, -2.0)
+			"gutter":
+				_play("glance", 0.7)
+				_burst(e.pos, 10, Color(1.0, 0.55, 0.15, 0.8), 1.8, 0.08, 26)
+			"hearthwarden_down":
+				shake = maxi(shake, 22)
+				_play("crash", 0.8)
+				_burst(e.pos + Vector2(0.0, -40.0), 20, Color(1.0, 0.55, 0.15, 0.9), 2.6, 0.1, 40)
+			"orange_returns":
+				shake = maxi(shake, 6)
+				_play("swell", 1.1)
+				_burst(e.pos, 16, Color(1.0, 0.55, 0.15, 0.9), 2.0, 0.04, 36)
+			"hearth_opens":
+				_play("seal", 0.9, -4.0)
 			"matron_down":
 				shake = maxi(shake, 22)
 				_play("crash", 0.7)
@@ -1464,8 +1486,8 @@ func _react() -> void:
 			"absorb":
 				absorb = 0
 				eye_red = false
-				if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green":
-					absorb_from = e.pos      # the cracked crown lens (the Matron's linen, the Keeper's veil, the Gardener's hedge): the color leaves it as drops
+				if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green" or stage == "orange":
+					absorb_from = e.pos      # the cracked crown lens (the Matron's linen, the Keeper's veil, the Gardener's hedge, the Warden's hearth): the color leaves it as drops
 				else:
 					cloth = _cloth_points()
 				_play("spark", 0.7)
@@ -1879,9 +1901,10 @@ func _follow() -> void:
 	# thrown off it like sparks: each mote starts inside the cloth, sags as it crosses and never
 	# rises, and the last of them arrive as the cloth is left gray.
 	if absorb >= 0 and absorb <= Sim.ABSORB_FRAMES - RED_TRAVEL and absorb % 2 == 0:
-		if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green":
+		if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green" or stage == "orange":
 			var at := absorb_from + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
-			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0, "color": GOLD if stage == "yellow" else (BLUE if stage == "blue" else (GREEN_DROP if stage == "green" else PURPLE_DROP)),
+			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0,
+				"color": GOLD if stage == "yellow" else (BLUE if stage == "blue" else (GREEN_DROP if stage == "green" else (ORANGE_SPARK if stage == "orange" else PURPLE_DROP))),
 				"sag": randf_range(3.0, 9.0)})
 		else:
 			var from := _cloth_point()
@@ -2152,7 +2175,7 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
 	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_",
 	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_",
-	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_"}
+	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_"}
 
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
@@ -2658,6 +2681,39 @@ func _paint_veins(c: CanvasItem) -> void:
 	_paint_matron_room(c)
 
 
+## The Hearthwarden's hall (placeholder): its great hearth at the far end (banked and dull once the Warden is down and she
+## has taken the orange, a roaring bed of coals while it lives), the draught cord that feeds it (a dry wick at the height
+## of her shield, with a gap where a slash has cut it), and the door of heat that shuts behind her while the fight lasts.
+func _paint_hearth_hall(c: CanvasItem) -> void:
+	if game.arena.is_empty():
+		return
+	var fy: float = game.ground
+	var lv := Sim.level("orange")
+	var hx := float(lv.get("hearth", game.arena[1] - 60.0))
+	var out: bool = game.warden_taken
+	var o := _screen(hx - 34.0, fy - 44.0)
+	c.draw_rect(Rect2(o.x, o.y, 68, 44), Color(0.14, 0.07, 0.04))
+	c.draw_rect(Rect2(o.x + 6, o.y + 18, 56, 26), Color(1.0, 0.45, 0.1, 0.25 if out else 0.8))
+	c.draw_rect(Rect2(o.x + 14, o.y + 26, 40, 18), Color(1.0, 0.8, 0.3, 0.1 if out else 0.7))
+	c.draw_rect(Rect2(o.x, o.y, 68, 44), Color(0.55, 0.3, 0.14), false, 1.0)
+	if game.flame != null and game.flame.edges.has("hw_feed"):
+		var ed = game.flame.edges["hw_feed"]
+		var gaps: Array = ed.gaps
+		var marks := [0]
+		for g: Array in gaps:
+			marks.append(int(g[0]))
+			marks.append(int(g[1]))
+		marks.append(int(ed.len))
+		for i in range(0, marks.size(), 2):
+			if marks[i + 1] > marks[i]:
+				var a: Vector2 = ed.pos_at(int(marks[i]))
+				var b: Vector2 = ed.pos_at(int(marks[i + 1]))
+				c.draw_line(_screen(a.x, a.y), _screen(b.x, b.y), Color(0.75, 0.5, 0.25, 0.9), 1.0)
+	if game.locked.x >= 0.0:
+		var d := _screen(float(game.arena[0]) - 6.0, fy - 120.0)
+		c.draw_rect(Rect2(d.x, d.y, 6, 120), Color(1.0, 0.5, 0.15, 0.45 + 0.2 * sin(float(tick) * 0.2)))
+
+
 ## The Long Ward's placeholders: a trough of red light and a trough of blue at the ends of her arena, the linen
 ## columns that fall in the second and third phase (a pale line shows where, then a column drops), and the dark that
 ## comes when the third phase starts. (Placeholder.)
@@ -2853,6 +2909,8 @@ func _paint_back(c: CanvasItem) -> void:
 		c.draw_texture(_texture(d.open if s.open else d.file), at)
 	if game.veins != null:
 		_paint_veins(c)
+	if stage == "orange":
+		_paint_hearth_hall(c)
 	# lanterns she has lit
 	for i in game.lit + 1:
 		c.draw_texture(_texture(atlas.lantern.file),
