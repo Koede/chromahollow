@@ -75,7 +75,7 @@ const GRAY_W=[74,74,74],GRAY_S=[52,52,52],GRAY_L=[104,104,104],GRAY_J=[60,60,60]
 function fillPoly(pts,col){const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]),f=inPoly(pts);for(let y=Math.floor(Math.min(...ys));y<=Math.ceil(Math.max(...ys));y++)for(let x=Math.floor(Math.min(...xs));x<=Math.ceil(Math.max(...xs));x++)if(f(x,y))put(x,y,typeof col==="function"?col(x,y):col)}
 function fillRect(x,y,w,h,col){for(let j=0;j<h;j++)for(let i=0;i<w;i++)put(x+i,y+j,typeof col==="function"?col(x+i,y+j):col)}
 const cottages=[];
-for(const [x,w,wallH,n] of [[2250,44,20,1],[2334,48,24,2],[2420,40,20,3]]){
+for(const [x,w,wallH,n] of [[2750,44,20,1],[2834,48,24,2],[2920,40,20,3]]){
   const top=G-wallH,peak=top-11;
   /* the wall: dressed stone, lit on its left, a few courses showing */
   fillRect(x,top,w,wallH,(px,py)=>(py-top)%5===0?GRAY_J:px<x+3?GRAY_L:px>x+w-5?GRAY_S:GRAY_W);

@@ -117,7 +117,7 @@ func guard_tests() -> void:
 
 	# the bar mends only with the guard down, after a delay
 	g = Sim.new()
-	g.iris.x = 1520.0
+	g.iris.x = 2020.0
 	g.iris.guard_bar = 30.0
 	run(g, int(Sim.GUARD_BAR.delay) - 2)
 	check("the bar waits before it mends", g.iris.guard_bar == 30.0)
@@ -285,7 +285,7 @@ func rhythm_tests() -> void:
 
 func exit_tests() -> void:
 	var g := Sim.new()
-	g.iris.x = 1520.0
+	g.iris.x = 2020.0
 	g.lit = 1
 	for c in ["red", "yellow", "blue", "orange", "green"]:
 		g.grant(c)
@@ -301,7 +301,7 @@ func exit_tests() -> void:
 	g.step({"parry": true})
 	check("... and rises once it is over (%d frames)" % Sim.MIXED_EXIT, g.iris.state == "parry")
 	g = Sim.new()
-	g.iris.x = 1520.0
+	g.iris.x = 2020.0
 	g.lit = 1
 	g.grant("red")
 	g.grant("yellow")
@@ -310,7 +310,7 @@ func exit_tests() -> void:
 	g.step({"gray": true})
 	check("gray out of a mixed color is slow too", g.iris.stance == "" and g.iris.exit_lock > 0)
 	g = Sim.new()
-	g.iris.x = 1520.0
+	g.iris.x = 2020.0
 	g.lit = 1
 	g.grant("red")
 	g.step({"color": "red"})
