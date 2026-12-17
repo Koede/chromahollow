@@ -2764,7 +2764,7 @@ func _paint_tertiary(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(o, b.size), Color(am.darkened(0.4), 0.9))
 			for k in range(0, int(b.size.y), 8):
 				c.draw_rect(Rect2(o.x + 1, o.y + k, b.size.x - 2, 1), Color(am, 0.8))
-		for cu: Dictionary in t.curtains:
+	for cu: Dictionary in t.curtains:
 		var b: Rect2 = game.blocks[int(cu.block)].rect
 		var o := _screen(b.position.x, b.position.y)
 		var m := Colors.rgb("magenta")
