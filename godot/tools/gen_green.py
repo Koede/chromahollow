@@ -35,6 +35,15 @@ cliff("g3", 3500, 110)
 cliff("g4", 4500, 110)
 cliff("g5", 5900, 140)       # the way out lies over it: the first thing green grows in one cut
 
+# A rope over the gap (swing.gd): its seed stands at the pit's near lip, nothing to climb (top is the ground), and
+# the rope hangs from a branch at the middle of the gap for as long as the vine it grows holds.
+seeds.append({"id": "s1", "x": 2420, "base": G, "top": G})
+swings = [{"id": "s1", "x": 2510, "y": G - 120, "len": 110}]
+
+# The Overgrowth's survivor: the seedkeeper, last of the green people, past the fourth wall and before the garden.
+survivors = [{"id": "seedkeeper", "x": 5020,
+              "line": "THEY CUT US BACK TO THE ROOT. THE ROOT REMEMBERS. GO ON AND LET IT GROW."}]
+
 foes = [
     # the road: a thorn and a creeper, before the first wall
     {"kind": "thorn", "x": 480, "facing": -1},
@@ -68,7 +77,7 @@ lv = {
     "solids": solids, "platforms": [],
     "pits": [[2420, 2600]],
     "lanterns": [40, 900, 1900, 2380, 3400, 4400, 5100, 5800],
-    "seeds": seeds,
+    "seeds": seeds, "swings": swings, "survivors": survivors,
     "arena": list(ARENA), "bed": BED, "exit": EXIT,
     "foes": foes,
 }
