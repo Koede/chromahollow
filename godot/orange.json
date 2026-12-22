@@ -1524,5 +1524,6 @@
     }
    ]
   }
- ]
+ ],
+  "survivors": [{"id": "baker", "x": 4100, "line": "THE OVENS NEVER WENT COLD. WE JUST HAD NO ONE LEFT TO FEED."}]
 }
