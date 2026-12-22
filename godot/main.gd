@@ -91,7 +91,8 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance",
 	"chime", "chime_dull", "clink", "hiss", "rise", "flutter",
-	"fuse", "whump", "snip", "crackle", "kindle", "rustle", "lash", "whoosh", "grab"]   # made by tools/make_sounds.py
+	"fuse", "whump", "snip", "crackle", "kindle", "rustle", "lash", "whoosh", "grab",   # made by tools/make_sounds.py
+	"coil", "boing", "drip", "chain", "lullaby", "crunch", "applause", "reed", "drape", "gush", "clunk", "drain"]   # tools/make_sounds_mixed.py
 const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
 const Swinger := preload("res://swing.gd")
@@ -1637,24 +1638,24 @@ func _react() -> void:
 				wind_want = 0.0
 			# ---- the leaning mixed colors (tertiary.gd)
 			"spring_plant":
-				_play("tick", 1.6, -4.0)
+				_play("coil", 1.0, -2.0)
 			"spring":
-				_play("rise", 1.5, -2.0)
+				_play("boing", 1.0, -2.0)
 			"resin":
-				_play("glance", 0.6, -8.0)
+				_play("drip", 1.0, -6.0)
 			"pull", "barge_pull":
-				_play("creak", 1.2, -6.0)
+				_play("chain", 1.0, -4.0)
 			"lull":
-				_play("tick", 0.6, -8.0)
+				_play("lullaby", 1.0, -6.0)
 			"rust_break":
-				_play("seal", 1.2, -2.0)
+				_play("crunch", 1.0, -2.0)
 				_burst(e.pos, 10, Colors.rgb("vermilion").darkened(0.4), 2.0, 0.1, 22)
 			"ovation":
-				_play("swell", 1.6, -4.0)
+				_play("applause", 1.0, -4.0)
 			"comb_open":
-				_play("creak", 0.9, -2.0)
+				_play("reed", 1.0, -2.0)
 			"curtain_open":
-				_play("swell", 1.1, -2.0)
+				_play("drape", 1.0, -2.0)
 			# ---- the hub: the ways out of Gray Hollow
 			"ferry_come":
 				_play("creak", 0.8, -4.0)
@@ -1742,17 +1743,17 @@ func _react() -> void:
 				_play("seal", 0.5, -4.0)
 			# ---- the Violet Hospice (placeholders until its own sounds are made)
 			"sluice_open":
-				_play("thud", 1.0, -2.0)
+				_play("gush", 1.0, -2.0)
 			"valve":
-				_play("tick", 1.2)
+				_play("clunk", 1.0, -2.0)
 			"flow":
 				_play("tick", 0.5, -8.0)
 			"gate_open":
 				_play("swell", 1.1, -2.0)
 			"dam":
-				_play("tick", 1.5)
+				_play("drain", 1.0, -2.0)
 			"thaw":
-				_play("land", 1.2, -8.0)
+				_play("drip", 1.3, -6.0)
 			"room_reset":
 				_play("creak", 0.8, -8.0)
 			"seam":
@@ -2302,7 +2303,7 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
-	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind):
+	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind) or FoeArt.handles(f.kind):
 		return []      # the tower's foes are drawn by _paint_yellow_foe, the sea things by blue_extras.gd, until their pictures are baked
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
 	if kept.has(f):
@@ -2813,64 +2814,7 @@ func _paint_plain_ground(c: CanvasItem, col: Color) -> void:
 ## pictures: a lime spring, a teal barge and its ring, indigo's stars, a vermilion rust wall and a
 ## magenta curtain.
 func _paint_tertiary(c: CanvasItem) -> void:
-	var t: Tertiary = game.tert
-	for r: Dictionary in t.rusts:
-		var b: Rect2 = game.blocks[int(r.block)].rect
-		var o := _screen(b.position.x, b.position.y)
-		var rust := Colors.rgb("vermilion").darkened(0.45)
-		if r.open:
-			c.draw_rect(Rect2(o.x, o.y + b.size.y - 5, b.size.x, 5), Color(rust, 0.8))
-		else:
-			c.draw_rect(Rect2(o, b.size), rust)
-			for k in range(0, int(b.size.y), 9):
-				c.draw_rect(Rect2(o.x, o.y + k, b.size.x, 1), Color(0.0, 0.0, 0.0, 0.35))
-	for cb: Dictionary in t.combs:
-		var b: Rect2 = game.blocks[int(cb.block)].rect
-		var o := _screen(b.position.x, b.position.y)
-		var am := Colors.rgb("amber")
-		if cb.open:
-			c.draw_rect(Rect2(o.x, o.y + b.size.y - 4, b.size.x, 4), Color(am, 0.6))
-		else:
-			c.draw_rect(Rect2(o, b.size), Color(am.darkened(0.4), 0.9))
-			for k in range(0, int(b.size.y), 8):
-				c.draw_rect(Rect2(o.x + 1, o.y + k, b.size.x - 2, 1), Color(am, 0.8))
-	for cu: Dictionary in t.curtains:
-		var b: Rect2 = game.blocks[int(cu.block)].rect
-		var o := _screen(b.position.x, b.position.y)
-		var m := Colors.rgb("magenta")
-		if cu.open:
-			c.draw_rect(Rect2(o.x - 2, o.y, 3, b.size.y), Color(m, 0.8))
-			c.draw_rect(Rect2(o.x + b.size.x - 1, o.y, 3, b.size.y), Color(m, 0.8))
-		else:
-			c.draw_rect(Rect2(o, b.size), m.darkened(0.3))
-			for k in range(0, int(b.size.x), 3):
-				c.draw_rect(Rect2(o.x + k, o.y, 1, b.size.y), Color(0.0, 0.0, 0.0, 0.3))
-	for sp: Dictionary in t.springs:
-		var o := _screen(float(sp.x), float(sp.y))
-		var lime := Colors.rgb("lime")
-		var fade := clampf(float(Tertiary.SPRING_LIFE - int(sp.t)) / 60.0, 0.2, 1.0)
-		c.draw_rect(Rect2(o.x - 7, o.y - 2, 14, 2), Color(lime, fade))
-		for k in 3:
-			c.draw_rect(Rect2(o.x - 5 + k * 4, o.y - 6 + (k % 2) * 2, 2, 4), Color(lime, fade))
-	for ring: Dictionary in t.rings:
-		var o := _screen(float(ring.x), game.ground - 30.0)
-		var teal := Colors.rgb("teal")
-		c.draw_rect(Rect2(o.x - 3, o.y, 7, 1), teal)
-		c.draw_rect(Rect2(o.x - 3, o.y + 6, 7, 1), teal)
-		c.draw_rect(Rect2(o.x - 3, o.y, 1, 7), teal)
-		c.draw_rect(Rect2(o.x + 3, o.y, 1, 7), teal)
-	for b: Dictionary in t.barges:
-		var o := _screen(float(b.x), float(b.y))
-		c.draw_rect(Rect2(o.x, o.y, float(b.w), 4), Colors.rgb("teal").darkened(0.35))
-		c.draw_rect(Rect2(o.x, o.y + 4, float(b.w), 2), Color(Colors.rgb("teal"), 0.3))
-	for st: Rect2 in t.stars:
-		var o := _screen(st.position.x, st.position.y)
-		var ind := Colors.rgb("indigo")
-		if t.stars_solid():
-			c.draw_rect(Rect2(o.x, o.y, st.size.x, 4), Color(ind.lightened(0.3), 0.95))
-			c.draw_rect(Rect2(o.x + st.size.x * 0.5 - 1, o.y - 3, 2, 3), Color(1, 1, 1, 0.9))
-		else:
-			c.draw_rect(Rect2(o.x + st.size.x * 0.5, o.y, 1, 1), Color(ind.lightened(0.5), 0.6 + 0.3 * sin(float(tick) / 20.0 + st.position.x)))
+	MovingArt.paint_tertiary(self, c)
 
 
 func _paint_veins(c: CanvasItem) -> void:
@@ -3191,6 +3135,7 @@ func _paint_back(c: CanvasItem) -> void:
 		_paint_veins(c)
 	_paint_tertiary(c)
 	if stage == "orange":
+		MovingArt.paint_hearth(self, c)
 		_paint_hearth_hall(c)
 		WickPaint.paint(self, c, game)
 	# lanterns she has lit
@@ -3819,6 +3764,10 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		return
 	if BlueExtras.is_sea(f.kind):
 		return      # drawn with the stage in _paint_blue_story: the actors' layer lifts flat shapes pale (the sheen shader)
+	if FoeArt.handles(f.kind):
+		if true:
+			FoeArt.paint(self, c, f)
+		return
 	var pose := _foe_pose(f)
 	if pose.is_empty():
 		return
@@ -4521,14 +4470,15 @@ func _paint_shapes(c: CanvasItem) -> void:
 		if f.color == "" or f.state == "dead" or f.state == "gone" or not _threatens(f):
 			continue
 		var pose := _foe_pose(f)
-		if pose.is_empty():
+		if pose.is_empty() and not FoeArt.handles(f.kind):
 			continue
-		# its head is where its eye is, in the picture it has now
-		var d: Dictionary = atlas.clips[pose[0]]
+		# its head is where its eye is, in the picture it has now (a drawn foe's is its full height)
 		var head := Vector2(0.0, -float(f.spec.tall))
-		if d.has("eye"):
-			var e: Array = d.eye[clampi(pose[1], 0, int(d.n) - 1)]
-			head = Vector2(float(e[0]), float(e[1]))
+		if not pose.is_empty():
+			var d: Dictionary = atlas.clips[pose[0]]
+			if d.has("eye"):
+				var e: Array = d.eye[clampi(pose[1], 0, int(d.n) - 1)]
+				head = Vector2(float(e[0]), float(e[1]))
 		var top := _screen(f.x + f.facing * head.x, f.y + minf(head.y - 17.0, -float(f.spec.tall) - 11.0))
 		_shape(c, top.clamp(Vector2(6, 3), VIEW - Vector2(7, 9)), f.color)
 
@@ -4780,21 +4730,12 @@ func _paint_green(c: CanvasItem) -> void:
 		var a := _screen(float(p[0]), game.ground)
 		c.draw_rect(Rect2(a.x, a.y, float(p[1]) - float(p[0]), 400), Color("020702"))
 	for v: Dictionary in game.vines:
-		var o := _screen(float(v.x) - 3.0, float(v.top))
-		var fade := 1.0 if int(v.t) < Sim.VINE_LIFE - Sim.VINE_WITHER else 0.45 + 0.4 * sin(int(v.t) * 0.5)
-		c.draw_rect(Rect2(o.x, o.y, 3, float(v.base) - float(v.top)), Color(GREEN_DROP, 0.9 * fade))
-		for k in range(0, int(float(v.base) - float(v.top)), 14):
-			c.draw_rect(Rect2(o.x - 3.0 + (k / 14 % 2) * 4.0, o.y + k, 3, 2), Color(moss, fade))
+		MovingArt.paint_vine(self, c, v, moss, GREEN_DROP)
 	_paint_swings(c, moss)
 	for s: Dictionary in game.survivors.here:
 		_paint_survivor(c, float(s.x), GREEN_DROP)
 	for sd: Dictionary in game.seeds:
-		var o := _screen(float(sd.x) - 10.0, float(sd.base))
-		c.draw_rect(Rect2(o.x, o.y - 3.0, 4, 3), Color("5a3b1e"))
-		if int(sd.wet) > 0:
-			c.draw_rect(Rect2(o.x - 3.0, o.y - 8.0, 3, 3), BLUE)
-		if int(sd.lit) > 0:
-			c.draw_rect(Rect2(o.x + 5.0, o.y - 8.0, 3, 3), GOLD)
+		MovingArt.paint_seed(self, c, sd, Color("2a1a0c"), BLUE, GOLD)
 	var bed := _screen(game.bed_x - 18.0, game.ground)
 	c.draw_rect(Rect2(bed.x, bed.y - 6.0, 36, 6), Color("1d4a27"))
 	c.draw_rect(Rect2(bed.x, bed.y - 6.0, 36, 1), Color(GREEN_DROP, 0.6 if game.gardener_done else 0.25))
