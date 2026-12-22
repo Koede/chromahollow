@@ -94,6 +94,7 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
 const Light := preload("res://light.gd")
+const BlueExtras := preload("res://blue_extras.gd")
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
 const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
@@ -1690,6 +1691,13 @@ func _react() -> void:
 				_play("thud", 0.7, -4.0)
 			"ringer_toll":
 				_play("bell", 0.5, -6.0)
+			"lesson_ring":
+				_play("bell", 0.7, -2.0)
+			"lesson_freeze":
+				_play("seal", 0.5, -4.0)
+				_burst(e.pos + Vector2(0.0, -4.0), 8, Color(0.85, 0.94, 1.0, 0.9), 1.2, 0.03, 24)
+			"row_begin":
+				_play("thud", 0.5, -4.0)
 			"blue_returns":
 				shake = maxi(shake, 6)
 				_play("swell", 0.8)
@@ -2256,8 +2264,8 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
-	if YELLOW_FOES.has(f.kind):
-		return []      # the tower's foes are drawn by _paint_yellow_foe until their pictures are baked
+	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind):
+		return []      # the tower's foes are drawn by _paint_yellow_foe, the sea things by blue_extras.gd, until their pictures are baked
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
 	if kept.has(f):
 		return kept[f]
@@ -2504,6 +2512,16 @@ func _layer_at(c: CanvasItem, d: Dictionary, tint := Color.WHITE) -> void:
 	c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)), tint)
 
 
+## Moving light on the walls: slow pale flecks that drift and wink, drawn as dither (single pixels), not as glow.
+func _paint_blue_caustics(c: CanvasItem) -> void:
+	for i in 70:
+		var px := fposmod(float(i) * 61.0 + float(tick) * (0.12 + float(i % 5) * 0.03) - eye_cam.x * 0.5, VIEW.x + 40.0) - 20.0
+		var py := 14.0 + fposmod(float(i) * 37.0 + sin(float(tick) / 40.0 + float(i)) * 9.0, 128.0)
+		if (tick / 9 + i) % 4 != 0:
+			c.draw_rect(Rect2(roundf(px), roundf(py), 2, 1), Color(0.6, 0.8, 1.0, 0.16))
+			c.draw_rect(Rect2(roundf(px) + 1, roundf(py) + 1, 1, 1), Color(0.8, 0.92, 1.0, 0.12))
+
+
 ## The blue world, drawn from its level file until its pictures are baked: stone, the deep water in
 ## every pit, the shallows over the floor, the ferryman's boat and the one slab of ice.
 ## Placeholder shapes: the bake (slice 10) replaces all of this.
@@ -2629,6 +2647,10 @@ func _paint_blue_stage(c: CanvasItem) -> void:
 func _paint_blue_story(c: CanvasItem) -> void:
 	var g := game.ground
 	var foam := Color(0.85, 0.94, 1.0)
+	BlueExtras.paint_lesson(self, c)
+	for f: Sim.Foe in game.foes:
+		if BlueExtras.is_sea(f.kind):
+			BlueExtras.paint_sea(self, c, f)
 	for d: Dictionary in game.drips:
 		var o := _screen(float(d.x), g)
 		var ph: int = game.drip_phase(d)
@@ -2678,7 +2700,8 @@ func _paint_blue_story(c: CanvasItem) -> void:
 		c.draw_rect(Rect2(o.x - 3, o.y - 24, 7, 24), Color("0d1424"))
 		c.draw_circle(Vector2(o.x + 0.5, o.y - 27), 3.5, Color("0d1424"))
 		c.draw_rect(Rect2(o.x - 3, o.y - 30, 1, 30), Color(0.55, 0.7, 1.0))
-		c.draw_line(Vector2(o.x + 2, o.y - 18), Vector2(o.x - 8, o.y + 9), Color("4a3a2c"), 1.0)
+		var row := sin(float(game.row_t) / 12.0) * 4.0 if game.rowing else 0.0
+		c.draw_line(Vector2(o.x + 2, o.y - 18), Vector2(o.x - 8 + row, o.y + 9), Color("4a3a2c"), 1.0)
 
 
 ## The Hospice's veins, drawn plainly until the art is baked: a pipe for each (dim where nothing runs, bright
@@ -3056,7 +3079,13 @@ func _paint_back(c: CanvasItem) -> void:
 	else:
 		var sky: Dictionary = art.sky
 		var tint := BLUE_MOD if world == "blue" else Color.WHITE
-		if world == "blue":
+		if world == "blue" and art.has("mid") and String(art.mid.file).begins_with("blue_"):
+			# the cathedral's own baked backdrop (bake-blue-stage.js): sky, far arcade and nave, the whole length of the level
+			c.draw_texture(_texture(art.sky.file), Vector2(-roundf(eye_cam.x * float(art.sky.slide)), -float(art.sky.rise) - roundf(eye_cam.y * 0.1)))
+			_layer_at(c, art.far)
+			_layer_at(c, art.mid)
+			_paint_blue_caustics(c)
+		elif world == "blue":
 			# the cathedral is three times as long as the pictures were painted for: until its own are baked they repeat
 			var sy := -float(sky.rise) - roundf(eye_cam.y * 0.1)
 			_tiled(c, sky.file, int(sky.w), float(sky.slide), sy, tint)
@@ -3348,6 +3377,10 @@ func _paint_hub_door(c: CanvasItem, d: Dictionary, tint: Color) -> void:
 func _paint_home(c: CanvasItem) -> void:
 	var h: Dictionary = atlas.home
 	c.draw_texture(_texture(h.accents.file), _screen(0.0, float(h.accents.top)))
+	if game.owns("blue") and atlas.has("home_blue"):
+		# the blue is hers: panes of blue glass, puddles in the lanes, a thread of water down the bell tower, blue flowers
+		var hb: Dictionary = atlas.home_blue
+		c.draw_texture(_texture(hb.accents.file), _screen(0.0, float(hb.accents.top)))
 	var gust := 0.7 + 0.3 * sin(tick / 61.0) + 0.15 * sin(tick / 19.0)
 	var line_col := Color("2a2626")
 	for d: Dictionary in h.cloths:
@@ -3742,6 +3775,8 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 	if YELLOW_FOES.has(f.kind):
 		_paint_yellow_foe(c, f)
 		return
+	if BlueExtras.is_sea(f.kind):
+		return      # drawn with the stage in _paint_blue_story: the actors' layer lifts flat shapes pale (the sheen shader)
 	var pose := _foe_pose(f)
 	if pose.is_empty():
 		return
