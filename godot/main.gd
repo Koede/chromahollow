@@ -3134,6 +3134,10 @@ func _paint_back(c: CanvasItem) -> void:
 	if game.veins != null:
 		_paint_veins(c)
 	_paint_tertiary(c)
+	if stage != "green" and stage != "home" and game.survivors != null:
+		var tint: Color = {"blue": BLUE, "yellow": GOLD, "orange": ORANGE_SPARK, "purple": PURPLE_DROP}.get(stage, bone)
+		for s: Dictionary in game.survivors.here:
+			_paint_survivor(c, float(s.x), tint)  # the world's lingering survivor (green's is drawn with its stage)
 	if stage == "orange":
 		MovingArt.paint_hearth(self, c)
 		_paint_hearth_hall(c)
@@ -3295,7 +3299,7 @@ func _paint_hub(c: CanvasItem) -> void:
 	var ground := game.ground
 	var pale := Color(bone, 0.9)
 	for s: Dictionary in game.survivors.in_hub():
-		_paint_survivor(c, float(s.x), {"green": GREEN_DROP, "orange": ORANGE_SPARK}.get(String(s.world), pale))
+		_paint_survivor(c, float(s.x), {"green": GREEN_DROP, "orange": ORANGE_SPARK, "blue": BLUE, "yellow": GOLD, "purple": PURPLE_DROP}.get(String(s.world), pale))
 	for d: Dictionary in hub.deps:
 		if hub.world_of(game, d) == "" and String(d.phase) != "gone":
 			continue
@@ -4672,7 +4676,7 @@ func _paint_end_home(c: CanvasItem) -> void:
 ## A survivor, as a placeholder: a hooded figure with a pale eye and a small lamp in their hand, in the color of their
 ## people. Stooped and still, turned toward her; it breathes.
 func _paint_survivor(c: CanvasItem, x: float, tint: Color) -> void:
-	var o := _screen(x, game.ground)
+	var o := _screen(x, game.stand_y(x))
 	var turn := 1 if game.iris.x > x else -1
 	var breathe := roundf(sin(float(tick) / 40.0))
 	c.draw_rect(Rect2(o.x - 3, o.y - 19 + breathe, 7, 19 - breathe), ink)
