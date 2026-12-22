@@ -92,13 +92,17 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"cloth", "thud", "swell", "seal", "glance",
 	"chime", "chime_dull", "clink", "hiss", "rise", "flutter",
 	"fuse", "whump", "snip", "crackle", "kindle", "rustle", "lash", "whoosh", "grab",   # made by tools/make_sounds.py
-	"coil", "boing", "drip", "chain", "lullaby", "crunch", "applause", "reed", "drape", "gush", "clunk", "drain"]   # tools/make_sounds_mixed.py
+	"coil", "boing", "drip", "chain", "lullaby", "crunch", "applause", "reed", "drape", "gush", "clunk", "drain",   # tools/make_sounds_mixed.py
+	"wing", "croak"]   # the raven: tools/make_sounds_raven.py
 const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
 const Swinger := preload("res://swing.gd")
 const WickPaint := preload("res://wick_paint.gd")
 const HomeAccents := preload("res://home_accents.gd")
 const FinaleView := preload("res://finale_view.gd")   # the last keeper's hall, the choice and the endings (finale.gd)
+const Bloom := preload("res://bloom.gd")             # color coming back: how far (view state)
+const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
+const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
@@ -308,6 +312,7 @@ var start_at := ""
 var start_x := 0.0
 var start_open: PackedStringArray = []
 var depart_id := ""           # the hub's way out she last took: the way back from a world is to it
+var start_bloom := -1.0       # `--bloom=0.5`
 var start_colors: Array = []  # `--blue`, `--colors=red,blue,yellow,orange`: own these from the start (no stage grants them yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
@@ -366,6 +371,7 @@ var drawn := {}               # the picture each foe had when the last step ende
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
 var met := {}                # the survivors she has met (survivors.gd): kept from stage to stage like `taken`
+var bloom := {}               # how far each color she has taken has come back, 0 to 1 (bloom.gd): kept from stage to stage
 var taken := {}               # every color she has taken so far this game: kept from stage to stage
 var last_carry := {}          # what the stage now in play was begun with (a restart begins it the same way)
 var title_t := 0
@@ -494,6 +500,8 @@ func _ready() -> void:
 		elif a.begins_with("--colors="):
 			for c: String in a.substr(9).split(",", false):
 				start_colors.append(c)
+		elif a.begins_with("--bloom="):
+			start_bloom = float(a.substr(8))   # every color she starts with is this far back (0 to 1; for looking at it)
 		elif a.begins_with("--at="):
 			start_at = a.substr(5)
 		elif a.begins_with("--stage="):
@@ -505,6 +513,9 @@ func _ready() -> void:
 		elif a.begins_with("--open="):
 			start_open = a.substr(7).split(",")
 	_begin(start_stage, start_at, start_carry)
+	if start_bloom >= 0.0:
+		for c: String in game.owned.keys():
+			bloom[c] = start_bloom
 
 
 ## Whole-number scaling keeps the pixels square, but on a phone held sideways (about 390 px tall)
@@ -967,6 +978,7 @@ func _physics_process(_delta: float) -> void:
 	_note_use(input, was_led)
 	pressed.clear()
 	tick += 1
+	Bloom.step(bloom, game.owned.keys().filter(func(k: String) -> bool: return game.owned[k] and not game.lent.has(k)), stage)
 	_later()
 	_react()
 	_scarf_step()
@@ -1560,6 +1572,12 @@ func _react() -> void:
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)
 				said = {"text": String(e.line), "x": e.pos.x, "y": e.pos.y, "t": 0}
+			"raven_flap":
+				_play("wing", 1.0 + 0.05 * float(tick % 3), -9.0)
+			"raven_land":
+				_play("wing", 0.8, -11.0)
+			"raven_croak":
+				_play("croak", 1.0, -8.0)
 			"vine":
 				_play("rustle", 1.0 if not e.renew else 1.2, 0.0)
 				_burst(e.pos, 8, Color(GREEN_DROP, 0.8), 1.4, 0.06, 20)
@@ -3126,6 +3144,7 @@ func _paint_back(c: CanvasItem) -> void:
 		WorldArt.paint_level(self, c)
 	else:
 		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
+	BloomPaint.paint(self, c, game, bloom)
 	if stage == "home":
 		_paint_home(c)
 		if game.hub != null:
@@ -3146,6 +3165,7 @@ func _paint_back(c: CanvasItem) -> void:
 		var tint: Color = {"blue": BLUE, "yellow": GOLD, "orange": ORANGE_SPARK, "purple": PURPLE_DROP}.get(stage, bone)
 		for s: Dictionary in game.survivors.here:
 			_paint_survivor(c, float(s.x), tint)  # the world's lingering survivor (green's is drawn with its stage)
+	RavenPaint.paint(self, c, game, bloom)
 	if stage == "orange":
 		MovingArt.paint_hearth(self, c)
 		_paint_hearth_hall(c)
