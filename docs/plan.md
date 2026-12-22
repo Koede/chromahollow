@@ -472,3 +472,21 @@ Built from the "not built" lists of the green and orange sections. All numbers a
 - **Orange's wicks are drawn** (`godot/wick_paint.gd`): every cord, its cut gaps, ash, soot, fronts and runners, the warning glow before a junction, and braziers that blaze when lit.
 - **Real sounds** (`godot/tools/make_sounds.py` writes them): fuse, whump, snip, crackle, kindle (orange and its wicks), rustle, lash, whoosh and grab (green's vines and swing). They replace the borrowed bell, tick and swell for those events. Synthesised from noise and tones and still unlistened to by a person.
 - **Way out of orange.** The Amber Hearth had no end card (it fell through to the walk home's "RED HAS COME BACK"); it now has its own, and every world's end puts her back at the door she left by (`depart_id` in `main.gd`), not at the tower seat. There is still no world map screen: the hub's four ways out are the map.
+
+## Audit against the design doc, and a survivor in every world (2026-12-22)
+
+Audit of `GAME_DESIGN.md` against main (PRs 31 to 38). Built: the grayscale kit, stances and the colored parry, mixed colors as offensive stances, Gray Hollow and Sable, the axe, red, blue, yellow, green, orange, purple and the six leaning worlds, the scarf, the eye, the hub as Gray Hollow. Not built, in the order I would take them:
+
+1. **The last keeper and the endings** (the biggest hole). Nothing past the hub: no final stretch stripped back to black and white, no keeper fight through every color's phases, no standing-still last phase, no release or keep choice, no bloom, no Sable as the black, no first sight of Iris's own color. The release mechanic (colors leaving the kit one by one) is still open.
+2. **The companion** (small gray creature or humming cracked paintbrush). Not in any stage.
+3. **The hidden eye.** Only the stance eye exists; the fringe-hidden eye never opens.
+4. **The hub gaining color and the Metroidvania layer.** Survivors settle, but the hub does not otherwise bloom as worlds are taken, and restored color does not reopen earlier levels or show secrets.
+5. **Survivors for red and the six leaning worlds.** The red beast keeper is the herd scene, not a hub survivor.
+6. **Art and sound** for most worlds are still placeholders (see the older sections).
+7. Fire dash for red, as in the doc, was replaced by decision (red is blood, not fire).
+
+Done in this round:
+
+- **test_parkour fixed.** The finale's beam at 2230 sat where the air dash lands her (she touched down at 2221 and the slide became a hop against the beam). The beam moved to 2270, the capstone wall to 2370, the rising-cut husk to 2500 and the course to 2640 wide; the test's x targets moved with them.
+- **A survivor in every colored world** (`survivors` in blue, yellow, orange and purple json; `hub.survivors` in `level.json`): the chorister (blue, hub x 260), the lamplighter (yellow, 1400), the baker (orange, 2900) and the nurse (purple, 700), beside the seedkeeper. Met by standing beside them 40 frames, settled in the hub once that world's color is hers. Lines are guessed. Survivors now stand at `stand_y` (yellow is a tower). Placeholder art, tinted by world. Test `tests/test_survivors_all.gd`.
+- Running `main.tscn` from a fresh clone needs `godot --headless --import` once (the `WorldArt` class name is only known after the import cache exists).

@@ -872,5 +872,6 @@
     }
    ]
   }
- ]
+ ],
+  "survivors": [{"id": "lamplighter", "x": 4000, "line": "I TRIMMED EVERY LAMP, EVERY NIGHT. NOBODY WAS LEFT TO WALK BY THEM."}]
 }
