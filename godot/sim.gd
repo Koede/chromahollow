@@ -10,6 +10,8 @@ const Flame := preload("res://flame.gd")                      # the Amber Hearth
 const HearthMachines := preload("res://hearth_machines.gd")  # ... and what the flame works: gates, heat grates, tinder
 const Veins := preload("res://veins.gd")       # the Violet Hospice: red and blue flows, sluices, valves, throats and gates
 const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: what each does, and the level objects they work on
+const Swinger := preload("res://swing.gd")      # ropes grown from vines to swing over a gap (green)
+const Survivors := preload("res://survivors.gd")   # the lingering survivor of each color, met in the world and settled in the hub
 const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
@@ -1013,6 +1015,8 @@ var answered := {}                 # owner of a hostile beam she has parried -> 
 # the walk home
 var home_x := 0.0                  # where the red cloth is tied
 var home_t := 0                    # frames since she stopped there, or 0
+var survivors: Survivors = null     # who she has met, and who has settled in the hub (survivors.gd)
+var swinger: Swinger = null       # the ropes she swings from over the Overgrowth's gaps (swing.gd)
 var tert: Tertiary = null          # what the leaning mixed colors do and the level objects they work on (tertiary.gd)
 var lent := {}                     # colors she wears here but has not taken: they do not leave the stage with her
 var tert_boss: Foe = null          # the keeper of a leaning mixed color's world
@@ -1074,6 +1078,10 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		has_yellow = carry.has_yellow
 	tert = Tertiary.new(self)
 	tert.load_level(lv)
+	swinger = Swinger.new(self)
+	swinger.load_level(lv)
+	survivors = Survivors.new(self)
+	survivors.load_level(lv, carry)
 	if tert.active and base_platforms.is_empty():
 		base_platforms = platforms.duplicate()
 	# the hub: the village after the walk home, with what she has taken (see hub.gd)
@@ -3546,6 +3554,9 @@ func _physics() -> void:
 		p.kick -= 1
 	if p.state == "vault":
 		_vault_step()
+		return
+	if p.state == "swing":
+		swinger.step()
 		return
 	if p.state != "light":
 		p.hang = 0
@@ -7679,6 +7690,8 @@ func step(input: Dictionary = {}) -> void:
 	tert.step()
 	_control(input)
 	_physics()
+	swinger.grab()
+	survivors.step()
 	_iris_hits()
 	for f: Foe in foes:
 		_foe_think(f)

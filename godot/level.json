@@ -40,6 +40,9 @@
   "spark": 3462,
   "hub": {
     "note": "Gray Hollow as the hub, after the walk home (hub.gd). Each way out of the village is found by a different method: the ferryman at the jetty (blue, then purple), a shaft of light in the field that lays a stair across the sky (yellow), a way that shows itself ahead of her on the court's far side (orange) and up the last tree (green; it waits for its stage). needs: the colors she must own. The stair, stones and doors are [x, y, w] and [x, y] with y the top of the ledge she stands on.",
+    "survivors": [
+      {"id": "seedkeeper", "world": "green", "x": 3120, "line": "I KEPT THE LAST SEED IN MY MOUTH. IT KNEW THE WAY HERE."}
+    ],
     "departures": [
       {"id": "jetty", "kind": "ferry", "x0": 46, "x1": 76,
         "worlds": [{"world": "blue", "needs": ["red"]}, {"world": "purple", "needs": ["red", "blue"]},

@@ -90,9 +90,13 @@ const AXE_STATES := ["heavy", "crush", "chop", "chop_fall", "chop_land", "slide_
 const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jump", "land", "step",
 	"lantern", "heal", "axe", "slash", "spark", "snort", "hoof", "crash", "creak", "twang", "tick",
 	"cloth", "thud", "swell", "seal", "glance",
-	"chime", "chime_dull", "clink", "hiss", "rise", "flutter"]
+	"chime", "chime_dull", "clink", "hiss", "rise", "flutter",
+	"fuse", "whump", "snip", "crackle", "kindle", "rustle", "lash", "whoosh", "grab"]   # made by tools/make_sounds.py
 const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
+const Swinger := preload("res://swing.gd")
+const WickPaint := preload("res://wick_paint.gd")
+const HomeAccents := preload("res://home_accents.gd")
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
@@ -301,6 +305,7 @@ var start_carry := {}         # `--hub`: what the first stage is begun with
 var start_at := ""
 var start_x := 0.0
 var start_open: PackedStringArray = []
+var depart_id := ""           # the hub's way out she last took: the way back from a world is to it
 var start_colors: Array = []  # `--blue`, `--colors=red,blue,yellow,orange`: own these from the start (no stage grants them yet)
 var atlas: Dictionary = {}
 var art: Dictionary = {}      # this stage's layers
@@ -358,6 +363,7 @@ var sable_drawn := {}
 var drawn := {}               # the picture each foe had when the last step ended: foe -> [clip, frame]
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
+var met := {}                # the survivors she has met (survivors.gd): kept from stage to stage like `taken`
 var taken := {}               # every color she has taken so far this game: kept from stage to stage
 var last_carry := {}          # what the stage now in play was begun with (a restart begins it the same way)
 var title_t := 0
@@ -578,6 +584,8 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 		for c: String in game.owned.keys():
 			if game.owned[c] and not game.lent.has(c):
 				taken[c] = true   # what she has taken travels on to the next stage (see _hub_carry)
+		for id: String in game.survivors.met.keys():
+			met[id] = true    # ... and so do the survivors she has met
 	stage = stage_name
 	last_carry = carry
 	world = stage if stage == "red" or stage == "blue" or stage == "yellow" else "gray"
@@ -760,7 +768,9 @@ func _begin_again() -> void:
 ## What a stage is begun with from the hub: the colors she has taken, and (for the hub itself) the
 ## departure she comes back by.
 func _hub_carry(from: String) -> Dictionary:
-	return {"hub": true, "from": from, "owned": taken.keys(), "has_axe": true}
+	if from == "":
+		from = depart_id   # a world ends where its way in began: she comes back at that door
+	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true}
 
 
 ## The stage that follows this one when it ends of itself (not at a card): Gray Hollow into the Red
@@ -923,6 +933,7 @@ func _physics_process(_delta: float) -> void:
 	kept.clear()
 	if game.done and game.depart != "" and end_t > DEPART_T:
 		# she has chosen a way out of the hub, and the ferryman, the light or the path has taken her
+		depart_id = game.depart_from
 		_begin(game.depart, "", _hub_carry(game.depart_from))
 		return
 	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and stage != "green" and (end_t > 620 or not pressed.is_empty()):
@@ -1080,6 +1091,8 @@ func _run_clocks() -> void:
 		blood_reach += 5.0
 	if game.done:
 		end_t += 1
+	if stage == "orange" and game.flame != null and tick % 22 == 0 and not game.flame.heads().is_empty():
+		_play("fuse", 1.0, -12.0)   # a front is burning along a wick somewhere
 	wind.volume_db = lerpf(wind.volume_db, -16.0 if wind_want > 0.0 and world != "red" else -60.0, 0.04)
 	field.volume_db = lerpf(field.volume_db, -15.0 if wind_want > 0.0 and world == "red" else -60.0, 0.04)
 
@@ -1535,11 +1548,34 @@ func _react() -> void:
 				shake = maxi(shake, 6)
 				_play("swell", 0.9)
 				_burst(e.pos, 16, Color(GREEN_DROP, 0.9), 2.0, 0.04, 36)
+			"survivor_met", "survivor_talk":
+				_play("chime_dull", 1.2, -4.0)
+				said = {"text": String(e.line), "x": e.pos.x, "y": e.pos.y, "t": 0}
 			"vine":
-				_play("rise", 0.7, 2.0)
+				_play("rustle", 1.0 if not e.renew else 1.2, 0.0)
 				_burst(e.pos, 8, Color(GREEN_DROP, 0.8), 1.4, 0.06, 20)
 			"wither":
-				_play("tick", 0.5, -6.0)
+				_play("lash", 0.7, -6.0)
+			"swing_grab":
+				_play("grab", 1.0)
+				_burst(e.pos, 4, Color(GREEN_DROP, 0.8), 1.0, 0.05, 14)
+			"swing_throw":
+				_play("whoosh", 1.0 + 0.1 * float(e.dir), -2.0)
+			"swing_drop":
+				_play("lash", 0.8, -4.0)
+			# ---- the Amber Hearth's wicks and fires
+			"flame_lit":
+				_play("whump", 1.0)
+			"flame_light", "flame_soot_lit":
+				_play("kindle", 1.0, -2.0)
+			"flame_cut":
+				_play("snip", 1.0)
+			"flame_out":
+				_play("hiss", 1.2, -6.0)
+			"flame_runner_down":
+				_play("crackle", 1.3, -4.0)
+			"echo", "ember":
+				_play("crackle", 1.0 + 0.1 * float(absi(String(e.foe).hash()) % 4), -3.0)
 			"seed":
 				_play("tick", 0.8, 4.0 if e.what == "lit" else -2.0)
 			"bramble":
@@ -2120,6 +2156,8 @@ func _iris_pose() -> Array:
 			return _pick(pre + "dash_spin", p.t, pre + "heavy_link", 36 + p.t)
 		"vault":
 			return _pick(pre + "vault", p.t, pre + "cling", 0)
+		"swing":
+			return _pick(pre + "swing", p.t, pre + "cling", 0)
 		"rising":
 			return _pick(pre + "rising", p.t, pre + "light2", p.t)
 		"plunge", "plunge_end":
@@ -3154,6 +3192,7 @@ func _paint_back(c: CanvasItem) -> void:
 	_paint_tertiary(c)
 	if stage == "orange":
 		_paint_hearth_hall(c)
+		WickPaint.paint(self, c, game)
 	# lanterns she has lit
 	for i in game.lit + 1:
 		c.draw_texture(_texture(atlas.lantern.file),
@@ -3310,6 +3349,8 @@ func _paint_hub(c: CanvasItem) -> void:
 	var hub: Hub = game.hub
 	var ground := game.ground
 	var pale := Color(bone, 0.9)
+	for s: Dictionary in game.survivors.in_hub():
+		_paint_survivor(c, float(s.x), {"green": GREEN_DROP, "orange": ORANGE_SPARK}.get(String(s.world), pale))
 	for d: Dictionary in hub.deps:
 		if hub.world_of(game, d) == "" and String(d.phase) != "gone":
 			continue
@@ -3377,6 +3418,7 @@ func _paint_hub_door(c: CanvasItem, d: Dictionary, tint: Color) -> void:
 func _paint_home(c: CanvasItem) -> void:
 	var h: Dictionary = atlas.home
 	c.draw_texture(_texture(h.accents.file), _screen(0.0, float(h.accents.top)))
+	HomeAccents.paint(self, c, game)   # the green and the orange, once they are hers
 	if game.owns("blue") and atlas.has("home_blue"):
 		# the blue is hers: panes of blue glass, puddles in the lanes, a thread of water down the bell tower, blue flowers
 		var hb: Dictionary = atlas.home_blue
@@ -4204,6 +4246,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_end_purple(c)
 	elif stage == "green":
 		_paint_end_green(c)
+	elif stage == "orange":
+		_paint_end_orange(c)
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
@@ -4635,6 +4679,17 @@ func _paint_end_green(c: CanvasItem) -> void:
 		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0))
 
 
+## She has walked out of the Hearthwarden's hall: the dark, her eye alone in it, and the Hearth's name in its own orange.
+func _paint_end_orange(c: CanvasItem) -> void:
+	if end_t > 60:
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.04, 0.015, 0.0, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
+	_paint_eye(c)
+	if end_t > 250:
+		var a := clampf((end_t - 250) / 60.0, 0.0, 1.0)
+		_words(c, "THE AMBER HEARTH", 58, ORANGE_SPARK, 2, a)
+		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0))
+
+
 func _paint_end_blue(c: CanvasItem) -> void:
 	if end_t > 60:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.0, 0.01, 0.03, clampf((end_t - 60) / 180.0, 0.0, 1.0)))
@@ -4662,6 +4717,41 @@ func _paint_end_home(c: CanvasItem) -> void:
 ## The Verdant Overgrowth, as flat placeholders until its pictures are baked: dark soil and moss-dark cliffs with a
 ## pale slick face, seeds at their feet (a drop of blue for the water, a drop of gold for the light, a shoot once
 ## both have come), the vines up the faces, the Gardener's brambles and her last bed.
+## The ropes over the Overgrowth's gaps: a branch always, and the rope while its vine holds (swing.gd). Whoever
+## is swinging hangs on it, so it is drawn to her hands.
+## A survivor, as a placeholder: a hooded figure with a pale eye and a small lamp in their hand, in the color of their
+## people. Stooped and still, turned toward her; it breathes.
+func _paint_survivor(c: CanvasItem, x: float, tint: Color) -> void:
+	var o := _screen(x, game.ground)
+	var turn := 1 if game.iris.x > x else -1
+	var breathe := roundf(sin(float(tick) / 40.0))
+	c.draw_rect(Rect2(o.x - 3, o.y - 19 + breathe, 7, 19 - breathe), ink)
+	c.draw_rect(Rect2(o.x - 2, o.y - 20 + breathe, 5, 5), ink.lightened(0.12))
+	c.draw_rect(Rect2(o.x + turn, o.y - 17 + breathe, 1, 1), Color(bone, 0.9))
+	var lamp := Vector2(o.x + turn * 5.0, o.y - 7.0)
+	c.draw_rect(Rect2(lamp.x - 3, lamp.y - 3, 7, 7), Color(tint, 0.14 + 0.06 * sin(float(tick) / 15.0)))
+	c.draw_rect(Rect2(lamp.x, lamp.y, 2, 2), Color(tint, 0.95))
+
+
+func _paint_swings(c: CanvasItem, moss: Color) -> void:
+	var sw: Swinger = game.swinger
+	for i in sw.ropes.size():
+		var r: Dictionary = sw.ropes[i]
+		var a := _screen(float(r.x), float(r.y))
+		c.draw_rect(Rect2(a.x - 14.0, a.y - 3.0, 28, 3), Color("0a1c0e"))
+		c.draw_rect(Rect2(a.x - 14.0, a.y - 3.0, 28, 1), moss)
+		if not sw.hangs(r):
+			continue
+		var v: Dictionary = game.vine_of(String(r.id))
+		var fade := 1.0 if int(v.t) < Sim.VINE_LIFE - Sim.VINE_WITHER else 0.45 + 0.4 * sin(int(v.t) * 0.5)
+		var end := a + Vector2(0.0, float(r.len))
+		if sw.rope_i == i:
+			end = _screen(sw.hands(r).x, sw.hands(r).y)
+		for k in 16:
+			var f := float(k) / 15.0
+			c.draw_rect(Rect2(a.lerp(end, f), Vector2(2, 3)), Color(GREEN_DROP if k % 3 else moss, 0.9 * fade))
+
+
 func _paint_green(c: CanvasItem) -> void:
 	var soil := Color("0d2412")
 	var moss := Color("2f6b3a")
@@ -4695,6 +4785,9 @@ func _paint_green(c: CanvasItem) -> void:
 		c.draw_rect(Rect2(o.x, o.y, 3, float(v.base) - float(v.top)), Color(GREEN_DROP, 0.9 * fade))
 		for k in range(0, int(float(v.base) - float(v.top)), 14):
 			c.draw_rect(Rect2(o.x - 3.0 + (k / 14 % 2) * 4.0, o.y + k, 3, 2), Color(moss, fade))
+	_paint_swings(c, moss)
+	for s: Dictionary in game.survivors.here:
+		_paint_survivor(c, float(s.x), GREEN_DROP)
 	for sd: Dictionary in game.seeds:
 		var o := _screen(float(sd.x) - 10.0, float(sd.base))
 		c.draw_rect(Rect2(o.x, o.y - 3.0, 4, 3), Color("5a3b1e"))
