@@ -77,5 +77,6 @@
   "arena": [9640, 10280],
   "altar": 10330,
   "ferryman": 10560,
-  "note_exit": "the dock: the stage ends there once the blue is hers"
+  "note_exit": "the dock: the stage ends there once the blue is hers",
+  "survivors": [{"id": "chorister", "x": 9500, "line": "THE BELLS WERE NEVER FOR PRAYER. THEY KEPT THE WATER ASLEEP."}]
 }
