@@ -2692,6 +2692,23 @@ func _plain_stage() -> bool:
 
 func _paint_back_plain(c: CanvasItem) -> void:
 	var col := Colors.rgb(stage) if Tertiary.OWNERS.has(stage) else Colors.rgb("magenta")
+	if WorldArt.has_art(stage, atlas):
+		WorldArt.paint_back(self, c)
+		WorldArt.paint_level(self, c)
+	else:
+		_paint_plain_ground(c, col)
+	for i in game.lit + 1:
+		var at := _screen(float(game.lanterns[i]) + 5.0, float(game.lantern_y[i]))
+		c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), col.darkened(0.7))
+		c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color(col.lightened(0.3), 0.9))
+	if game.exit_x > 0.0:
+		var e := _screen(game.exit_x, game.ground)
+		c.draw_rect(Rect2(e.x - 6, e.y - 30, 12, 30), Color(col, 0.35))
+	_paint_tertiary(c)
+
+
+## The flat placeholder ground, for a stage without baked pictures (the debug room).
+func _paint_plain_ground(c: CanvasItem, col: Color) -> void:
 	var ground_y := _screen(0.0, game.ground).y
 	var bands := 10
 	for i in bands:
@@ -2729,14 +2746,6 @@ func _paint_back_plain(c: CanvasItem) -> void:
 	for pl: Rect2 in plats:
 		var o := _screen(pl.position.x, pl.position.y)
 		c.draw_rect(Rect2(o.x, o.y, pl.size.x, 4), col.darkened(0.25))
-	for i in game.lit + 1:
-		var at := _screen(float(game.lanterns[i]) + 5.0, float(game.lantern_y[i]))
-		c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), col.darkened(0.7))
-		c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color(col.lightened(0.3), 0.9))
-	if game.exit_x > 0.0:
-		var e := _screen(game.exit_x, game.ground)
-		c.draw_rect(Rect2(e.x - 6, e.y - 30, 12, 30), Color(col, 0.35))
-	_paint_tertiary(c)
 
 
 ## What the leaning mixed colors work on (tertiary.gd), as placeholders until each world has its own
@@ -3042,6 +3051,8 @@ func _paint_back(c: CanvasItem) -> void:
 		_paint_back_tall(c)
 	elif stage == "yellow":
 		_paint_back_yellow(c)
+	elif WorldArt.has_art(stage, atlas):
+		WorldArt.paint_back(self, c)   # the green and orange worlds' own pictures
 	else:
 		var sky: Dictionary = art.sky
 		var tint := BLUE_MOD if world == "blue" else Color.WHITE
@@ -3092,6 +3103,8 @@ func _paint_back(c: CanvasItem) -> void:
 		_paint_level_tall(c)
 	elif stage == "green":
 		_paint_green(c)
+	elif WorldArt.has_art(stage, atlas):
+		WorldArt.paint_level(self, c)
 	else:
 		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
 	if stage == "home":
@@ -4617,7 +4630,12 @@ func _paint_end_home(c: CanvasItem) -> void:
 func _paint_green(c: CanvasItem) -> void:
 	var soil := Color("0d2412")
 	var moss := Color("2f6b3a")
+	var baked := WorldArt.has_art("green", atlas)   # the blocks, ground and pits are in the baked level
+	if baked:
+		WorldArt.paint_level(self, c)
 	for b: Dictionary in game.blocks:
+		if baked:
+			break
 		var r: Rect2 = b.rect
 		var tl := _screen(r.position.x, r.position.y)
 		if tl.x > 330.0 or tl.x + r.size.x < -10.0:
@@ -4628,9 +4646,12 @@ func _paint_green(c: CanvasItem) -> void:
 		else:
 			c.draw_rect(Rect2(tl.x + r.size.x - 1.0, tl.y, 1, r.size.y), Color(bone, 0.35))   # the slick face
 	var g0 := _screen(0.0, game.ground)
-	c.draw_rect(Rect2(0, g0.y, 330, 400), soil)
-	c.draw_rect(Rect2(0, g0.y, 330, 2), moss)
+	if not baked:
+		c.draw_rect(Rect2(0, g0.y, 330, 400), soil)
+		c.draw_rect(Rect2(0, g0.y, 330, 2), moss)
 	for p: Array in game.pits:
+		if baked:
+			break
 		var a := _screen(float(p[0]), game.ground)
 		c.draw_rect(Rect2(a.x, a.y, float(p[1]) - float(p[0]), 400), Color("020702"))
 	for v: Dictionary in game.vines:
