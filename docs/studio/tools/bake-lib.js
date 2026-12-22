@@ -245,5 +245,26 @@ module.exports=function(){
     }
   }
 
-  return {S,root,outDir,setRed:v=>{tintRed=v},redden,rampColor,rampHex,red,yellowen,yellowColor,yellowHex,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
+  /* ---------- the Drowned Cathedral's one ramp: blue from near-black deep water to pale foam. The hue stays in the
+     cold blue the whole way up (no teal, no violet); only the value climbs, and the dark end is pushed down so
+     that ink silhouettes read against the lit water. ---------- */
+  const BLUE=[[0,[2,5,14]],[.1,[6,14,34]],[.22,[12,28,64]],[.34,[20,46,100]],[.46,[30,68,140]],[.58,[46,98,176]],[.7,[96,150,214]],[.82,[156,196,236]],[.92,[206,226,248]],[1,[240,248,255]]];
+  function blueColor(v){
+    v=Math.max(0,Math.min(1,v));
+    for(let i=1;i<BLUE.length;i++)if(v<=BLUE[i][0]){const [v0,c0]=BLUE[i-1],[v1,c1]=BLUE[i],u=(v-v0)/(v1-v0);return c0.map((c,k)=>Math.round(c+(c1[k]-c)*u))}
+    return BLUE[BLUE.length-1][1];
+  }
+  const blueHex=v=>"#"+blueColor(v).map(c=>c.toString(16).padStart(2,"0")).join("");
+  function bluen(d){
+    const bytes=new Uint8Array(d.buffer,d.byteOffset,d.length*4),cache=new Map();
+    for(let i=0;i<d.length;i++){
+      if(!bytes[i*4+3])continue;
+      const r=bytes[i*4],g=bytes[i*4+1],b=bytes[i*4+2],key=r<<16|g<<8|b;
+      let c=cache.get(key);
+      if(!c){c=blueColor((r*.299+g*.587+b*.114)/255);cache.set(key,c)}
+      bytes[i*4]=c[0];bytes[i*4+1]=c[1];bytes[i*4+2]=c[2];
+    }
+  }
+
+  return {S,root,outDir,setRed:v=>{tintRed=v},redden,rampColor,rampHex,red,blueColor,blueHex,bluen,yellowen,yellowColor,yellowHex,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
 };
