@@ -114,6 +114,27 @@
    "x": 5900,
    "base": 150,
    "top": -20
+  },
+  {
+   "id": "s1",
+   "x": 2420,
+   "base": 150,
+   "top": 150
+  }
+ ],
+ "swings": [
+  {
+   "id": "s1",
+   "x": 2510,
+   "y": 30,
+   "len": 110
+  }
+ ],
+ "survivors": [
+  {
+   "id": "seedkeeper",
+   "x": 5020,
+   "line": "THEY CUT US BACK TO THE ROOT. THE ROOT REMEMBERS. GO ON AND LET IT GROW."
   }
  ],
  "arena": [

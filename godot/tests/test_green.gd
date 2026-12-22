@@ -88,9 +88,11 @@ func level_tests() -> void:
 	for f: Sim.Foe in g.foes:
 		asleep = asleep and not f.awake
 	check("... and all asleep", asleep)
-	check("the seeds are the level's, one at the foot of each cliff face, none sprouted", g.seeds.size() == 5 and g.vines.is_empty())
+	check("the seeds are the level's, one at the foot of each cliff face, none sprouted", g.seeds.size() == 6 and g.vines.is_empty())   # five cliffs and the rope's seed
 	var faces_ok := true
 	for sd: Dictionary in g.seeds:
+		if float(sd.top) >= float(sd.base):
+			continue   # the rope's seed (swing.gd) has no face
 		var found := false
 		for b: Dictionary in g.blocks:
 			var r: Rect2 = b.rect
@@ -665,7 +667,10 @@ func ending_tests() -> void:
 
 	# the way out lies over a cliff, which green grows in one cut
 	var lv := Sim.level("green")
-	var last: Dictionary = w.seeds[w.seeds.size() - 1]
+	var last: Dictionary = {}
+	for sd2: Dictionary in w.seeds:
+		if float(sd2.top) < float(sd2.base):
+			last = sd2
 	check("the last cliff stands between the garden and the way out", float(last.x) > float(lv.arena[1]) and float(last.x) < float(lv.exit))
 
 
