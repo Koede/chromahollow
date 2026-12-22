@@ -7,6 +7,8 @@ extends RefCounted
 ##           the first world she can reach (blue; the second ride, purple).
 ##   shine   light that falls on her oddly in the field and, if she stays in it, lays a stair of
 ##           light across the sky to a door (the Golden Sanctum, yellow).
+##   gate    the last keeper's hall (finale.gd): the yard where Sable fell. She stands still there, for a long while, once the
+##           primaries are hers, and the yard goes quiet and then the gray opens. Nothing is shown until she has stood a while.
 ##   reveal  a way that shows itself as she walks toward it, one step ahead of her feet: embers
 ##           on the court's far side, a vine up the last tree.
 ##
@@ -31,6 +33,7 @@ const SHINE := 40         # frames she stands in the shaft before the stair begi
 const SHINE_GAP := 7      # frames between one step of the stair and the next
 const SHINE_SEE := 140.0  # how far off the shaft shows itself
 const REVEAL_SEE := 260.0 # how far off the first stone's glow shows
+const GATE_STAY := 300         # frames she stands in the yard before the gray opens (the hint comes at a third, the opening at two thirds)
 const DOOR_STAY := 30     # frames she stands in a door before it takes her
 const DOOR_X := 12.0      # ... within this far of its middle
 const DOOR_Y := 8.0       # ... and this far of its height
@@ -81,6 +84,8 @@ func spawn_x(id: String) -> float:
 			return float(d.x0) + 6.0
 		"shine":
 			return float(d.x) - 40.0
+		"gate":
+			return float(d.x) - 60.0
 		_:
 			var s: Array = d.stones[0]
 			return float(s[0]) - 50.0
@@ -107,6 +112,8 @@ func step(g: Variant) -> void:
 				_shine(g, d, w)
 			"reveal":
 				_reveal(g, d, w)
+			"gate":
+				_gate(g, d, w)
 
 
 func _calm(g: Variant) -> bool:
@@ -126,6 +133,23 @@ func _ferry(g: Variant, d: Dictionary, w: String) -> void:
 		d.t = 0
 		g.events.append({"type": "ferry_come", "world": w, "pos": Vector2(float(d.x0) - 18.0, g.ground)})
 	elif String(d.phase) == "here" and d.t >= BOARD:
+		_leave(g, d, w)
+
+
+## The yard: standing still in it, long enough, opens the way. Moving off, or any blow, starts the count again.
+func _gate(g: Variant, d: Dictionary, w: String) -> void:
+	if String(d.phase) == "idle":
+		d.phase = "dim"
+	var at: bool = _calm(g) and absf(g.iris.x - float(d.x)) <= float(d.w) * 0.5 and absf(g.iris.vx) < 0.1
+	if not at:
+		d.t = 0
+		return
+	d.t += 1
+	if d.t == GATE_STAY / 3:
+		g.events.append({"type": "gate_hush", "pos": Vector2(float(d.x), g.ground)})
+	elif d.t == GATE_STAY * 2 / 3:
+		g.events.append({"type": "gate_open", "pos": Vector2(float(d.x), g.ground)})
+	elif d.t >= GATE_STAY:
 		_leave(g, d, w)
 
 

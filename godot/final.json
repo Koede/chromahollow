@@ -1,0 +1,31 @@
+{
+ "note": "The last keeper's hall (finale.gd). Gray, stripped back to black and white: a road in from the ruin, then the hall where the keeper sits on the hoard. arena is the hall; keeper is where it stands. Edited by hand.",
+ "name": "THE LAST KEEPER",
+ "width": 1800,
+ "ground": 150,
+ "top": -200,
+ "solids": [],
+ "platforms": [
+  [
+   760,
+   118,
+   64
+  ],
+  [
+   1180,
+   118,
+   64
+  ]
+ ],
+ "pits": [],
+ "lanterns": [
+  0,
+  420
+ ],
+ "arena": [
+  620,
+  1700
+ ],
+ "keeper": 1260,
+ "foes": []
+}

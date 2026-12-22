@@ -42,7 +42,7 @@ func saw(g: Sim, type: String) -> bool:
 
 func _init() -> void:
 	var lv := Sim.level("home")
-	check("the level has a hub list with the ferry, the light and two paths", lv.has("hub") and lv.hub.departures.size() == 4)
+	check("the level has a hub list with the ferry, the light, two paths and the Sable yard gate", lv.has("hub") and lv.hub.departures.size() == 5)
 	var g := hub(["red"])
 	check("the hub is Gray Hollow with red hers and nobody to fight", g.hub != null and g.has_red and g.has_axe and g.stage == "home"
 		and g.sable.state == "gone" and g.keeper.state == "gone")
