@@ -1092,6 +1092,8 @@ func _green_plan(g: Sim, out: Dictionary) -> bool:
 		return false
 	var p := g.iris
 	for sd: Dictionary in g.seeds:
+		if float(sd.top) >= float(sd.base):
+			continue   # a rope's seed: nothing to climb, and the bot crosses the gap its own way
 		var fx := float(sd.x)
 		if p.x > fx + 4.0:
 			continue
