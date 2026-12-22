@@ -59,7 +59,8 @@
         "door": [3405, 20]},
       {"id": "last_tree", "kind": "reveal", "style": "vine", "worlds": [{"world": "green", "needs": ["red", "yellow", "blue"]}, {"world": "lime", "needs": ["yellow", "green"]}, {"world": "magenta", "needs": ["red", "purple"]}], "reach": 56,
         "stones": [[3482, 120, 26], [3510, 90, 26], [3482, 60, 26], [3510, 30, 26], [3482, 0, 30]],
-        "door": [3497, 0]}
+        "door": [3497, 0]},
+      {"id": "sable_yard", "kind": "gate", "x": 2300, "w": 44, "worlds": [{"world": "final", "needs": ["red", "blue", "yellow"]}]}
     ]
   }
 }

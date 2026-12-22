@@ -99,6 +99,7 @@ const Hub := preload("res://hub.gd")
 const Swinger := preload("res://swing.gd")
 const WickPaint := preload("res://wick_paint.gd")
 const HomeAccents := preload("res://home_accents.gd")
+const FinaleView := preload("res://finale_view.gd")   # the last keeper's hall, the choice and the endings (finale.gd)
 const Bloom := preload("res://bloom.gd")             # color coming back: how far (view state)
 const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
 const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
@@ -118,7 +119,7 @@ const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""
 	"blue": ["THE DROWNED CATHEDRAL", ""],
 	"orange": ["THE AMBER HEARTH", ""],
 	"purple": ["THE VIOLET HOSPICE", ""],
-	"green": ["THE VERDANT OVERGROWTH", ""]}
+	"green": ["THE VERDANT OVERGROWTH", ""], "final": ["THE LAST KEEPER", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -948,7 +949,11 @@ func _physics_process(_delta: float) -> void:
 		depart_id = game.depart_from
 		_begin(game.depart, "", _hub_carry(game.depart_from))
 		return
-	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and stage != "green" and (end_t > 620 or not pressed.is_empty()):
+	if game.done and stage == "final" and end_t > FinaleView.CARD and (end_t > FinaleView.CARD + 900 or not pressed.is_empty()):
+		# the last card has been read: back to Gray Hollow, as it is now
+		_begin("home", "", _hub_carry("sable_yard"))
+		return
+	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and stage != "green" and stage != "final" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home; out of any
 		# other world, the hub
 		var next := _stage_after(stage)
@@ -1561,6 +1566,9 @@ func _react() -> void:
 				shake = maxi(shake, 6)
 				_play("swell", 0.9)
 				_burst(e.pos, 16, Color(GREEN_DROP, 0.9), 2.0, 0.04, 36)
+			"finale_begin", "finale_phase", "keeper_stands", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "bloom", \
+			"keep", "keeper_falls", "keeper_ending", "gate_hush", "gate_open":
+				FinaleView.event(self, e)
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)
 				said = {"text": String(e.line), "x": e.pos.x, "y": e.pos.y, "t": 0}
@@ -2316,7 +2324,7 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
 	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_",
 	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_",
-	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_"}
+	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_", "chromarch": "keeper_"}
 
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
@@ -4192,6 +4200,7 @@ func _paint_over(c: CanvasItem) -> void:
 	for f: Dictionary in fx:
 		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else (BLUE_MOD if world == "blue" else Color.WHITE))
 	_paint_motes(c)
+	FinaleView.paint(self, c, game)
 	_paint_lash(c)
 	_paint_glints(c)
 	_paint_shapes(c)
@@ -4221,6 +4230,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_end_green(c)
 	elif stage == "orange":
 		_paint_end_orange(c)
+	elif stage == "final":
+		FinaleView.paint_end(self, c, game)
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
