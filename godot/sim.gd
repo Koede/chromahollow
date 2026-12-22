@@ -13,7 +13,6 @@ const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: w
 const Swinger := preload("res://swing.gd")      # ropes grown from vines to swing over a gap (green)
 const Survivors := preload("res://survivors.gd")   # the lingering survivor of each color, met in the world and settled in the hub
 const Finale := preload("res://finale.gd")       # the last keeper and the endings
-const Companion := preload("res://companion.gd")   # the small gray creature found in Gray Hollow
 const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
@@ -1026,7 +1025,6 @@ var tert: Tertiary = null          # what the leaning mixed colors do and the le
 var lent := {}                     # colors she wears here but has not taken: they do not leave the stage with her
 var tert_boss: Foe = null          # the keeper of a leaning mixed color's world
 var finale: Finale = null          # the last keeper and the endings (finale.gd); only in the final stage does it do anything
-var companion: Companion = null    # the small gray creature (companion.gd)
 var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
 var depart := ""                   # the world she is leaving the hub for, once she has chosen
 var depart_from := ""              # ... and the hub's departure that took her
@@ -1094,8 +1092,6 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	finale = Finale.new(self)
 	finale.load_level(lv, carry)
 	finale.keeper = _find_kind("chromarch")
-	companion = Companion.new(self)
-	companion.load_level(lv, carry)
 	if tert.active and base_platforms.is_empty():
 		base_platforms = platforms.duplicate()
 	# the hub: the village after the walk home, with what she has taken (see hub.gd)
@@ -7746,7 +7742,6 @@ func step(input: Dictionary = {}) -> void:
 	_physics()
 	swinger.grab()
 	survivors.step()
-	companion.step()
 	_iris_hits()
 	for f: Foe in foes:
 		_foe_think(f)
@@ -7782,7 +7777,7 @@ func step(input: Dictionary = {}) -> void:
 	elif stage == "orange":
 		_story_orange()
 	elif stage == "final":
-		finale.story(companion.found)
+		finale.story()
 	elif stage == "yellow" or stage == "yellow_room":
 		_story_yellow()
 	elif stage == "blue":

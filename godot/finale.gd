@@ -17,10 +17,8 @@ extends RefCounted
 ##            eyes and smiles, the bloom comes. Once the first has gone she cannot take it back.
 ##
 ## The endings (`ending_for`): by how many of the twelve colors were hers when the fight began (`colors`) -
-##   bloom (all twelve), dawn (SOME or more), ash (fewer); keep is "keeper"; and the secret "true" ending, which is the
-##   bloom plus Iris's own color seen for the first time, when she released it all and either the hidden eye is open
-##   (it opens if she reaches the keeper's last phase on her last health: "at her limit") or the companion is hers
-##   (companion.gd). All of these numbers are first guesses.
+##   bloom (all twelve: the true ending, the doc's release route where the world fully blooms), dawn (SOME or more), ash
+##   (fewer); keep is "keeper". All of these numbers are first guesses.
 ##
 ## Rules only: the Sim calls `load_level`, `story` (a frame at a time, once the stage's story runs) and the hooks below
 ## (`pick`, `reel`, `guard_kill`, `damaged`, `reset`, `awake`); events go out for the view (finale_view.gd).
@@ -71,7 +69,6 @@ var queue: Array = []            # the colors still to leave
 var leave_t := 0
 var released: Array = []         # the colors that have left
 var choice := ""                 # "" until she has chosen, then "release" or "keep"
-var eye := false                 # the hidden eye has opened
 var ending := ""                 # the ending, once it is known
 var t := 0                       # frames since the choice
 var taken_here := 0              # hits she took in the fight (for the view's sake)
@@ -123,12 +120,12 @@ static func phase_at(hp: int, n_phases: int) -> int:
 	return clampi(n_phases - 1 - int(floor(float(hp - FLOOR_HP - 1) / float(HP_PER_PHASE))), 0, n_phases - 1)
 
 
-## The ending for a choice, how many colors were hers, the hidden eye and the companion. Pure: the tests use it.
-static func ending_for(chose: String, n_colors: int, eye_open: bool, companion: bool) -> String:
+## The ending for a choice, how many colors were hers. Pure: the tests use it.
+static func ending_for(chose: String, n_colors: int) -> String:
 	if chose == "keep":
 		return "keeper"
 	if n_colors >= FULL:
-		return "true" if (eye_open or companion) else "bloom"
+		return "bloom"
 	if n_colors >= SOME:
 		return "dawn"
 	return "ash"
@@ -241,7 +238,7 @@ func _choose(what: String) -> void:
 
 
 ## A frame of the whole thing (the Sim's story for the stage).
-func story(companion_found: bool) -> void:
+func story() -> void:
 	var p = sim.iris
 	if not active() or sim.done:
 		return
@@ -260,7 +257,7 @@ func story(companion_found: bool) -> void:
 		"ended":
 			t += 1
 			if t >= END_FRAMES and not sim.done:
-				_finish(companion_found)
+				_finish()
 
 
 func _begin() -> void:
@@ -302,11 +299,7 @@ func _stand_up() -> void:
 	mode = "stand"
 	hold = 0
 	stood_t = 0
-	if p.hp <= 1 and p.state != "dead":
-		eye = true
-	sim.events.append({"type": "keeper_stands", "pos": Vector2(f.x, f.y - 70.0), "eye": eye})
-	if eye:
-		sim.events.append({"type": "hidden_eye", "pos": Vector2(p.x, p.y - 30.0)})
+	sim.events.append({"type": "keeper_stands", "pos": Vector2(f.x, f.y - 70.0), })
 
 
 func _stand() -> void:
@@ -348,7 +341,7 @@ func _release() -> void:
 
 
 func _bloom() -> void:
-	ending = ending_for("release", colors, eye, sim.companion != null and sim.companion.found)
+	ending = ending_for("release", colors)
 	mode = "ended"
 	t = 0
 	sim.locked = Vector2(-1, -1)
@@ -365,13 +358,13 @@ func _keep() -> void:
 		allow_kill = true
 		sim._kill(keeper)
 		allow_kill = false
-		ending = ending_for("keep", colors, eye, false)
+		ending = ending_for("keep", colors)
 		mode = "ended"
 		t = 0
 		sim.events.append({"type": "keeper_ending", "ending": ending, "pos": Vector2(p.x, p.y - 40.0)})
 
 
-func _finish(_companion_found: bool) -> void:
+func _finish() -> void:
 	var p = sim.iris
 	sim.done = true
 	p.vx = 0.0

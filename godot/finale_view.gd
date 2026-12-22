@@ -1,5 +1,5 @@
 extends RefCounted
-## What the last keeper's hall and the endings look and sound like (finale.gd has the rules, companion.gd the creature).
+## What the last keeper's hall and the endings look and sound like (finale.gd has the rules).
 ## Placeholder pixels, like the other worlds': the keeper borrows the Matron's clip, the hoard is a heap of colored shards,
 ## the bloom is bands of color washing out from where the keeper stood. `paint` draws in the plain top layer (main.gd's
 ## `_paint_over`), `paint_end` is the card after the stage, `event` the sounds and bursts. Everything is asked of the Main
@@ -15,7 +15,6 @@ const GOLD := Color("ffe9a8")
 
 const LINES := {
 	"bloom": ["THE COLOR CAME HOME", "EVERY PLACE SHE HAD BEEN"],
-	"true": ["THE COLOR CAME HOME", "ALL OF IT. AND ONE MORE"],
 	"dawn": ["SOME OF IT CAME HOME", "THE REST IS STILL OUT THERE"],
 	"ash": ["A LITTLE CAME HOME", "GRAY HOLLOW WILL HAVE TO LEARN THE REST"],
 	"keeper": ["SHE KEPT IT", "ALONE, AND GLOWING"]}
@@ -33,9 +32,6 @@ static func event(m, e: Dictionary) -> void:
 		"keeper_stands":
 			m._play("swell", 0.5, -2.0)
 			m.shake = maxi(m.shake, 6)
-		"hidden_eye":
-			m._play("chime", 1.6, -2.0)
-			m._burst(e.pos, 12, Color(GOLD, 0.9), 1.4, -0.02, 40)
 		"release_hint":
 			m._play("tick", 0.6, -8.0)
 		"release_begin":
@@ -56,21 +52,14 @@ static func event(m, e: Dictionary) -> void:
 			m._play("crash", 0.6)
 		"keeper_ending":
 			m._play("swell", 0.5)
-		"companion_found":
-			m._play("chime", 1.8, -3.0)
-			m._burst(e.pos, 8, Color(GRAY, 0.9), 1.0, -0.02, 30)
-		"companion_hum":
-			m._play("tick", 1.9, -10.0)
-			m._burst(e.pos, 3, Color(GOLD, 0.7), 0.6, -0.02, 24)
 		"gate_hush":
 			m._play("tick", 0.5, -8.0)
 		"gate_open":
 			m._play("rise", 0.6, -6.0)
 
 
-## The creature, wherever it is, and in the hall everything the fight and the choice put on screen.
+## Everything the fight and the choice put on screen in the hall.
 static func paint(m, c: CanvasItem, g) -> void:
-	_companion(m, c, g)
 	if g.stage != "final" or g.finale == null or g.finale.keeper == null:
 		return
 	var f = g.finale
@@ -82,38 +71,7 @@ static func paint(m, c: CanvasItem, g) -> void:
 		_stand_light(m, c, g, f, k)
 	if f.mode == "ended" and f.ending != "keeper":
 		_bloom(m, c, g, f, k)
-	if f.mode == "ended" and f.ending != "keeper":
 		_ground_black(m, c, g, f)
-
-
-## The creature: a small gray body with two ears and one pale eye, a hop behind her.
-static func _companion(m, c: CanvasItem, g) -> void:
-	var co = g.companion
-	if co == null or co.spot.is_empty() and not co.found:
-		return
-	var waiting: bool = co.waiting()
-	if not waiting and not co.found:
-		return
-	var at: Vector2 = m._screen(co.x, co.y)
-	if at.x < -12.0 or at.x > m.VIEW.x + 12.0:
-		return
-	var bob := 0.0 if waiting else roundf(absf(sin(float(m.tick) / 9.0)) * 1.5)
-	var body := Color("8d8d93") if not waiting else Color("66666c")
-	var dark := Color("3b3b40")
-	var x := roundf(at.x)
-	var y := roundf(at.y - bob)
-	c.draw_rect(Rect2(x - 4, y - 5, 8, 5), body)
-	c.draw_rect(Rect2(x - 3, y - 6, 6, 1), body)
-	c.draw_rect(Rect2(x - 4, y - 8, 2, 2), body)
-	c.draw_rect(Rect2(x + 2, y - 8, 2, 2), body)
-	c.draw_rect(Rect2(x - 4, y - 1, 2, 1), dark)
-	c.draw_rect(Rect2(x + 2, y - 1, 2, 1), dark)
-	var look := 1 if co.facing > 0 else -1
-	var blink: bool = int(m.tick) % 150 < 6
-	if not blink:
-		c.draw_rect(Rect2(x + look * 2 - 1, y - 4, 2, 2), Color("e8e8ee"))
-	if not waiting:
-		c.draw_rect(Rect2(x - look * 5, y - 3, 2, 1), body)   # a tail
 
 
 ## The heap of color she brought, one shard to a color, at the keeper's seat. It thins as the colors leave her.
@@ -184,7 +142,7 @@ static func _bloom(m, c: CanvasItem, g, f, k) -> void:
 	if cols == 0:
 		return
 	var width: float = m.VIEW.x
-	var full: bool = f.ending == "bloom" or f.ending == "true"
+	var full: bool = f.ending == "bloom"
 	for i in cols:
 		var col := Colors.rgb(String(kit[i]))
 		var x0 := width * float(i) / float(cols)
@@ -223,7 +181,7 @@ static func paint_end(m, c: CanvasItem, g) -> void:
 	var t: int = m.end_t
 	var light: bool = id != "keeper" and id != "ash"
 	if t > 20:
-		var wash := Color(0.97, 0.94, 0.85) if id == "true" else (Color(0.9, 0.88, 0.8) if light else Color(0.015, 0.015, 0.02))
+		var wash := Color(0.9, 0.88, 0.8) if light else Color(0.015, 0.015, 0.02)
 		c.draw_rect(Rect2(Vector2.ZERO, m.VIEW), Color(wash, clampf(float(t - 20) / FADE_IN, 0.0, 1.0) * (0.85 if light else 1.0)))
 	var ink: Color = Color(0.08, 0.07, 0.09) if light else m.bone
 	var lines: Array = LINES.get(id, ["", ""])
@@ -231,7 +189,7 @@ static func paint_end(m, c: CanvasItem, g) -> void:
 	_eye(m, c, g, id, t)
 	if t > FADE_IN:
 		var title_col: Color = ink
-		if id == "true":
+		if id == "bloom":
 			title_col = Color.from_hsv(fmod(float(t) / 240.0, 1.0), 0.55, 0.85)
 		elif id == "keeper":
 			title_col = GOLD
@@ -241,21 +199,21 @@ static func paint_end(m, c: CanvasItem, g) -> void:
 		m._words(c, "%s  GO ON" % ("START" if m.on_pad else "R"), 156, ink, 1, 0.8 * clampf(float(t - CARD) / 60.0, 0.0, 1.0))
 
 
-## Her eye in the last frame. The true ending is the only place it shows a color nobody has seen: it turns through all of them.
+## Her eye in the last frame. The full bloom, the true ending, is the only place it shows a color nobody has seen: it turns through all of them.
 static func _eye(m, c: CanvasItem, g, id: String, t: int) -> void:
 	var at := Vector2(m.VIEW.x * 0.5, 126.0)
 	var col: Color = GOLD
 	match id:
-		"true":
+		"bloom":
 			col = Color.from_hsv(fmod(float(t) / 90.0, 1.0), 0.45, 1.0)
 		"keeper":
 			col = Color.from_hsv(fmod(float(t) / 400.0, 1.0), 0.8, 1.0)
 		"ash":
 			col = Color("c4c4c8")
 	var a := clampf(float(t - FADE_IN) / 80.0, 0.0, 1.0)
-	var size := 3 if id == "true" else 2
+	var size := 3 if id == "bloom" else 2
 	c.draw_rect(Rect2(at.x - size * 2, at.y - 1, size * 4, 2), Color(col, a * 0.25))
 	c.draw_rect(Rect2(at.x - size, at.y - size, size * 2, size * 2), Color(col, a))
-	if id == "true":
-		# the hidden eye beside the other, open for once
+	if id == "bloom":
+		# a second eye beside the other, open for once
 		c.draw_rect(Rect2(at.x - size * 5, at.y - size, size * 2, size * 2), Color(col, a * clampf(float(t - FADE_IN - 120) / 80.0, 0.0, 1.0)))
