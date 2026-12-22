@@ -13,6 +13,7 @@ const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: w
 const Swinger := preload("res://swing.gd")      # ropes grown from vines to swing over a gap (green)
 const Raven := preload("res://raven.gd")   # the companion: a raven that mostly guides, and never speaks
 const Survivors := preload("res://survivors.gd")   # the lingering survivor of each color, met in the world and settled in the hub
+const Finale := preload("res://finale.gd")       # the last keeper and the endings
 const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
 
@@ -27,6 +28,7 @@ const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "r
 	"tertiary_room": "res://tertiary_room.json",
 	"vermilion": "res://vermilion.json", "amber": "res://amber.json", "lime": "res://lime.json",
 	"teal": "res://teal.json", "indigo": "res://indigo.json", "magenta": "res://magenta.json",
+	"final": "res://final.json",    # the last keeper's hall, reached from the hub (finale.gd)
 	"green": "res://green.json"}    # the Verdant Overgrowth, opened only once yellow and blue are both taken
 
 # --- how Iris moves ---
@@ -572,6 +574,8 @@ const FOES := {
 			{"name": "ladle", "color": "orange", "windup": 54, "active": 12, "recovery": 60, "reach": 130.0, "low": true},
 			{"name": "breath", "color": "orange", "windup": 56, "active": 26, "recovery": 66, "reach": 150.0, "jet": true,
 				"lands": 0, "fire": "jet", "cue": 22}]},
+	# The last keeper (finale.gd): its spec and its blows are there.
+	"chromarch": Finale.SPEC,
 	# a war beast: it rakes the ground, then runs her down. Parry the horns, leap it, or let it find a wall.
 	# Close up it tosses its head: the horns glint as the head goes down, toss_tell + 1 = CUE frames before.
 	"beast": {"speed": 0.6, "hp": 12, "damage": 1, "sight": 190.0, "rest": 46, "tall": 46.0, "girth": 30.0,
@@ -1022,6 +1026,7 @@ var swinger: Swinger = null       # the ropes she swings from over the Overgrowt
 var tert: Tertiary = null          # what the leaning mixed colors do and the level objects they work on (tertiary.gd)
 var lent := {}                     # colors she wears here but has not taken: they do not leave the stage with her
 var tert_boss: Foe = null          # the keeper of a leaning mixed color's world
+var finale: Finale = null          # the last keeper and the endings (finale.gd); only in the final stage does it do anything
 var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
 var depart := ""                   # the world she is leaving the hub for, once she has chosen
 var depart_from := ""              # ... and the hub's departure that took her
@@ -1064,6 +1069,8 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		_setup_green(lv)
 	elif stage == "orange":
 		_setup_orange(lv)
+	elif stage == "final":
+		_setup_final(lv)
 	elif stage == "yellow" or stage == "yellow_room":
 		_setup_yellow(lv)
 	elif stage == "blue":
@@ -1084,6 +1091,9 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 	swinger.load_level(lv)
 	survivors = Survivors.new(self)
 	survivors.load_level(lv, carry)
+	finale = Finale.new(self)
+	finale.load_level(lv, carry)
+	finale.keeper = _find_kind("chromarch")
 	raven = Raven.new(self)
 	raven.load_level(lv)
 	if tert.active and base_platforms.is_empty():
@@ -1833,6 +1843,29 @@ func _ring_bells() -> void:
 			b.rest = BELL_REST
 			events.append({"type": "bell", "pos": Vector2(b.x, b.y), "gate": b.gate, "open": gates[b.gate]})
 
+
+
+## The last keeper's hall (finale.gd, final.json): the keeper at its cairn, the hall's `arena`, and nothing else. She comes in
+## with what she has taken (the carry's `owned`, granted at the end of `_init`) and the axe; the stage is gray.
+func _setup_final(lv: Dictionary) -> void:
+	has_axe = true
+	arena = [float(lv.arena[0]), float(lv.arena[1])]
+	var k := _add_foe("chromarch", float(lv.keeper), 0.0)
+	k.facing = -1
+	k.lo = float(arena[0]) + 40.0
+	k.hi = float(arena[1]) - 40.0
+	sable = _add_foe("sable", 40.0, 0.0)
+	sable.enter("gone")
+	keeper = _add_foe("keeper", 40.0, 0.0)
+	keeper.enter("gone")
+
+
+## The first foe of this kind, or null.
+func _find_kind(kind: String) -> Foe:
+	for f: Foe in foes:
+		if f.kind == kind:
+			return f
+	return null
 
 
 ## The Amber Hearth: an empty road for now (no foes, no art of its own: it borrows Gray Hollow's
@@ -4301,6 +4334,8 @@ func _turned_aside(f: Foe, heavy: bool) -> bool:
 		f.count = f.t if f.state == "approach" else (f.count + f.t if f.state == "guard" else 0)
 		f.enter("guard")
 		return true
+	if f.kind == "chromarch":
+		return f.state != "stagger" and f.state != "stand"   # it stands, arms down, once its colors are spent: a cut lands then
 	if f.kind == "keeper" or f.kind == "warden" or f.kind == "lieutenant" or f.kind == "matron" or f.kind == "gardener" or f.kind == "weeper" or f.kind == "hearthwarden" or f.spec.get("glances", false):
 		return f.state != "stagger"
 	if f.kind == "cog":
@@ -4414,6 +4449,8 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 				return
 			if warden_phase(f) != was_phase:
 				events.append({"type": "warden_phase", "phase": warden_phase(f), "pos": Vector2(f.x, f.y - f.spec.tall)})
+		"chromarch":
+			finale.damaged(f, amount)
 		"keeper", "cog":
 			# only reached while it reels from a parry (or, for a cog, while it turns its back): the
 			# bell, or the front plates, turn everything else aside
@@ -4439,6 +4476,8 @@ func _damage(f: Foe, amount: int, heavy: bool, move := "") -> void:
 
 
 func _kill(f: Foe) -> void:
+	if f.kind == "chromarch" and finale.guard_kill(f):
+		return   # the last keeper is never killed by a blow: it stands (finale.gd)
 	f.hp = 0
 	f.bleed = 0
 	f.ember = 0
@@ -4535,6 +4574,8 @@ func _awake(f: Foe) -> bool:
 			return vigil_on
 		"hearthwarden":
 			return warden_on
+		"chromarch":
+			return finale.awake(f)
 		"thrower":
 			# it only ever looked one way
 			var ahead := (iris.x - f.x) * f.facing
@@ -4870,6 +4911,9 @@ func _next_blow(f: Foe) -> void:
 	if f.kind == "gardener":
 		_gardener_pick(f)
 		return
+	if f.kind == "chromarch":
+		finale.pick(f)
+		return
 	if f.kind == "weeper":
 		_weeper_pick(f)
 		return
@@ -5017,6 +5061,8 @@ func _gap_cut(f: Foe) -> int:
 	if f.kind == "weeper" and weeper_phase(f) >= 2:
 		return int(f.spec.gap_cut)
 	if f.kind == "hearthwarden" and warden_phase(f) >= 2:
+		return int(f.spec.gap_cut)
+	if f.kind == "chromarch" and finale.shown >= 2:
 		return int(f.spec.gap_cut)
 	return 0
 
@@ -6123,6 +6169,8 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			_weeper_reel(f, p.stance)
 		elif f.kind == "hearthwarden":
 			_warden_reel(f, p.stance)
+		elif f.kind == "chromarch":
+			finale.reel(f, p.stance)
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
@@ -6332,6 +6380,8 @@ func _respawn() -> void:
 			tide_waves.clear()
 			tears.clear()
 			_flood(false)
+		if f.kind == "chromarch":
+			finale.reset(f)
 		if f.kind == "hearthwarden" and not warden_done:
 			f.hp = int(f.base.hp)
 			f.count = 0
@@ -7731,6 +7781,8 @@ func step(input: Dictionary = {}) -> void:
 		_story_tertiary()
 	elif stage == "orange":
 		_story_orange()
+	elif stage == "final":
+		finale.story()
 	elif stage == "yellow" or stage == "yellow_room":
 		_story_yellow()
 	elif stage == "blue":
