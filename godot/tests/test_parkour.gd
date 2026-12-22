@@ -118,17 +118,17 @@ func _init() -> void:
 	step({"right": true, "dodge": true}, 1)
 	check("dashes across the gap", run_to(2170.0, {}, 60))
 	step({"right": true}, 15)  # let the dash's tail end and her feet find the ground again
-	step({"right": true, "dodge": true}, 1)  # still short of the beam: a slide, not a dash or a hop
-	check("slides under the finale's beam and reaches the capstone wall", run_to(2320.0, {}, 300))
+	step({"right": true, "dodge": true}, 1)  # a slide, not a dash or a hop
+	check("slides under the finale's beam and reaches the capstone wall", run_to(2360.0, {}, 300))
 	step({"right": true, "jump": true}, 1)
-	check("vaults the capstone wall and reaches the rising-cut husk", run_to(2440.0, {}, 200))
+	check("vaults the capstone wall and reaches the rising-cut husk", run_to(2480.0, {}, 200))
 
 	step({"up": true, "light": true}, 1)
 	step({}, 10)
 	check("a swing fires at the rising-cut husk", int(kinds.get("swing", 0)) >= 1)
 
 	check("the whole course is walkable end to end without getting stuck",
-		run_to(2600.0 - 20.0, {}, 300))
+		run_to(2640.0 - 20.0, {}, 300))
 
 	print("events over the whole run: %s" % [kinds])
 	print("%d failed" % failures)
