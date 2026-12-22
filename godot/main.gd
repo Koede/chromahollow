@@ -98,6 +98,7 @@ const Hub := preload("res://hub.gd")
 const Swinger := preload("res://swing.gd")
 const WickPaint := preload("res://wick_paint.gd")
 const HomeAccents := preload("res://home_accents.gd")
+const FinaleView := preload("res://finale_view.gd")   # the last keeper's hall, the choice and the endings (finale.gd)
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
@@ -114,7 +115,7 @@ const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""
 	"blue": ["THE DROWNED CATHEDRAL", ""],
 	"orange": ["THE AMBER HEARTH", ""],
 	"purple": ["THE VIOLET HOSPICE", ""],
-	"green": ["THE VERDANT OVERGROWTH", ""]}
+	"green": ["THE VERDANT OVERGROWTH", ""], "final": ["THE LAST KEEPER", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
 const TRAIL_ALPHA := Vector2(0.4, 0.2)  # her afterimages three and six steps back
 const TRAIL_FLAT := 0.0       # how far they are drawn toward bone (0: her own picture)
@@ -364,6 +365,7 @@ var sable_drawn := {}
 var drawn := {}               # the picture each foe had when the last step ended: foe -> [clip, frame]
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
+var companion_found := false   # she has found the small gray creature (companion.gd): kept from stage to stage
 var met := {}                # the survivors she has met (survivors.gd): kept from stage to stage like `taken`
 var taken := {}               # every color she has taken so far this game: kept from stage to stage
 var last_carry := {}          # what the stage now in play was begun with (a restart begins it the same way)
@@ -587,6 +589,8 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 				taken[c] = true   # what she has taken travels on to the next stage (see _hub_carry)
 		for id: String in game.survivors.met.keys():
 			met[id] = true    # ... and so do the survivors she has met
+		if game.companion != null and game.companion.found:
+			companion_found = true    # ... and the creature that follows her
 	stage = stage_name
 	last_carry = carry
 	world = stage if stage == "red" or stage == "blue" or stage == "yellow" else "gray"
@@ -771,7 +775,7 @@ func _begin_again() -> void:
 func _hub_carry(from: String) -> Dictionary:
 	if from == "":
 		from = depart_id   # a world ends where its way in began: she comes back at that door
-	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true}
+	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true, "companion": companion_found}
 
 
 ## The stage that follows this one when it ends of itself (not at a card): Gray Hollow into the Red
@@ -937,7 +941,11 @@ func _physics_process(_delta: float) -> void:
 		depart_id = game.depart_from
 		_begin(game.depart, "", _hub_carry(game.depart_from))
 		return
-	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and stage != "green" and (end_t > 620 or not pressed.is_empty()):
+	if game.done and stage == "final" and end_t > FinaleView.CARD and (end_t > FinaleView.CARD + 900 or not pressed.is_empty()):
+		# the last card has been read: back to Gray Hollow, as it is now
+		_begin("home", "", _hub_carry("sable_yard"))
+		return
+	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and stage != "green" and stage != "final" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home; out of any
 		# other world, the hub
 		var next := _stage_after(stage)
@@ -1549,6 +1557,9 @@ func _react() -> void:
 				shake = maxi(shake, 6)
 				_play("swell", 0.9)
 				_burst(e.pos, 16, Color(GREEN_DROP, 0.9), 2.0, 0.04, 36)
+			"finale_begin", "finale_phase", "keeper_stands", "hidden_eye", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "bloom", \
+			"keep", "keeper_falls", "keeper_ending", "companion_found", "companion_hum", "gate_hush", "gate_open":
+				FinaleView.event(self, e)
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)
 				said = {"text": String(e.line), "x": e.pos.x, "y": e.pos.y, "t": 0}
@@ -2298,7 +2309,7 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
 	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_",
 	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_",
-	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_"}
+	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_", "chromarch": "keeper_"}
 
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
@@ -4172,6 +4183,7 @@ func _paint_over(c: CanvasItem) -> void:
 	for f: Dictionary in fx:
 		_sprite(c, f.clip, f.t, _screen(f.pos.x, f.pos.y), 1, 1, RED_MOD if world == "red" else (BLUE_MOD if world == "blue" else Color.WHITE))
 	_paint_motes(c)
+	FinaleView.paint(self, c, game)
 	_paint_lash(c)
 	_paint_glints(c)
 	_paint_shapes(c)
@@ -4201,6 +4213,8 @@ func _paint_over(c: CanvasItem) -> void:
 		_paint_end_green(c)
 	elif stage == "orange":
 		_paint_end_orange(c)
+	elif stage == "final":
+		FinaleView.paint_end(self, c, game)
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
