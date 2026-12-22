@@ -58,10 +58,10 @@ func step() -> void:
 			near_t[s.id] = int(near_t.get(s.id, 0)) + 1
 			if int(near_t[s.id]) >= MEET_FRAMES:
 				met[s.id] = true
-				sim.events.append({"type": "survivor_met", "id": s.id, "line": s.line, "pos": Vector2(float(s.x), sim.ground - 34.0)})
+				sim.events.append({"type": "survivor_met", "id": s.id, "line": s.line, "pos": Vector2(float(s.x), sim.stand_y(float(s.x)) - 34.0)})
 		else:
 			near_t[s.id] = 0
 	for s: Dictionary in in_hub():
 		if absf(p.x - float(s.x)) <= TALK_X and sim.frame - int(spoke.get(s.id, -TALK_GAP)) >= TALK_GAP:
 			spoke[s.id] = sim.frame
-			sim.events.append({"type": "survivor_talk", "id": s.id, "line": s.line, "pos": Vector2(float(s.x), sim.ground - 34.0)})
+			sim.events.append({"type": "survivor_talk", "id": s.id, "line": s.line, "pos": Vector2(float(s.x), sim.stand_y(float(s.x)) - 34.0)})

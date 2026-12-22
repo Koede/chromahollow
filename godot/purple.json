@@ -1954,5 +1954,6 @@
  "arena": [
   11200,
   11540
- ]
+ ],
+  "survivors": [{"id": "nurse", "x": 11000, "line": "THEY CALLED IT A FEVER. IT WAS THE COLOR, TRYING TO LEAVE."}]
 }
