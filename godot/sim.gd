@@ -325,6 +325,14 @@ const FLOOD_DEPTH := 14.0       # the arena's water in the third phase: she wade
 const WEEPER_DRAIN := 60        # the Keeper has fallen: the arena's water drains this many frames on
 const WEEPER_LEAD := 90         # ... and she is walked to the altar and kneels
 const RINGER_EVERY := 600       # the last bell-ringer tolls this often, for no one
+const LESSON_WAKE := 300.0      # the ringer begins his lesson when she comes within this far of him
+const LESSON_WALK := 70         # ... he walks to his bell,
+const LESSON_RING := 100        # ... rings it (the puddle's water begins to fall),
+const LESSON_FALL := 120        # ... the water falls for this many frames,
+const LESSON_FREEZE := 70       # ... then he touches it and it freezes over this many frames,
+const LESSON_END := 340         # ... and he steps back: the lesson is over
+const ROW_FRAMES := 150         # the ferryman rows her out from the dock for this many frames,
+const ROW_SPEED := 0.7          # ... this fast
 const DRAIN_RATE := 1.2         # the whole cathedral drains this fast once the blue is hers
 
 # One gap for every cue. A blow that is announced (a glint on a blade, a claw or a horn, the
@@ -520,6 +528,23 @@ const FOES := {
 	"pallbearer": {"speed": 0.35, "windup": 60, "active": 8, "recovery": 72, "stagger": 84, "reach": 60.0,
 		"range": 48.0, "rest": 50, "hp": 18, "damage": 2, "sight": 150.0, "hit_stun": 0, "tall": 52.0, "girth": 16.0,
 		"die": 60, "cue": 21, "lands": 2, "poise": 9999, "color": "blue", "shield": true},
+	# The sea things (plan: "the blue world"): they live in the shallows she can wade, never in the deep water, so every one can be
+	# reached and every one teaches something. All their blows are blue, so a blue parry freezes them and a white one deflects.
+	# `sea`: it never leaves the water it was set in. The crab is the gentlest (a low pincer: a jump clears it), the eel is fast and
+	# short of warning, the jellyfish drifts slowly and its sting reaches a little above the floor, the angler's lure glints for
+	# a long while before a heavy bite.
+	"crab": {"speed": 0.45, "windup": 40, "active": 6, "recovery": 46, "stagger": 56, "reach": 38.0,
+		"range": 30.0, "rest": 30, "hp": 6, "damage": 1, "sight": 110.0, "hit_stun": 14, "tall": 18.0, "girth": 12.0, "die": 36,
+		"cue": 21, "lands": 2, "poise": 70, "color": "blue", "sea": true, "low": true},
+	"eel": {"speed": 1.0, "windup": 30, "active": 8, "recovery": 44, "stagger": 50, "reach": 72.0,
+		"range": 58.0, "rest": 24, "hp": 6, "damage": 1, "sight": 150.0, "hit_stun": 10, "tall": 14.0, "girth": 16.0, "die": 30,
+		"cue": 21, "lands": 2, "poise": 70, "color": "blue", "sea": true},
+	"jellyfish": {"speed": 0.22, "windup": 52, "active": 12, "recovery": 60, "stagger": 80, "reach": 44.0,
+		"range": 36.0, "rest": 50, "hp": 5, "damage": 1, "sight": 140.0, "hit_stun": 20, "tall": 34.0, "die": 40,
+		"cue": 21, "lands": 2, "poise": 70, "color": "blue", "sea": true},
+	"angler": {"speed": 0.3, "windup": 64, "active": 8, "recovery": 74, "stagger": 90, "reach": 84.0,
+		"range": 70.0, "rest": 60, "hp": 12, "damage": 2, "sight": 160.0, "hit_stun": 0, "tall": 40.0, "girth": 18.0, "die": 60,
+		"cue": 21, "lands": 2, "poise": 9999, "color": "blue", "sea": true, "shield": true},
 	# The Weeping Keeper (plan: "the blue world"), the Altar's boss. Like the Matron it glances every blow off except while
 	# it reels from a parry: a white parry staggers it 60 frames, a blue one freezes it `freeze` frames. Its slam is
 	# the one blow that can be parried (blue, two hits, the usual CUE). Its wave and its tears are not parried: a pale
@@ -905,6 +930,9 @@ var drips: Array = []            # the belfry's columns of tears on a clock: {x,
 var altar_x := 0.0               # the altar, where she kneels once the Keeper has fallen
 var ringer_x := -1.0             # the last bell-ringer, still ringing the hours (scenery and a toll)
 var ferryman_x := -1.0           # the ferryman, waiting at the dock
+var rowing := false              # the ferryman is rowing her out from the dock
+var row_t := 0
+var lesson := {}                 # the bell-ringer's wordless lesson: {x, bell, puddle [x0, x1], t (-1 not begun), rx, water 0..1, ice 0..1}
 var flooded := false             # the arena is flooded (the third phase)
 var hearthwarden: Foe = null     # the Amber Hearth's boss (orange only)
 var warden_on := false           # ... the fight has begun
@@ -1371,6 +1399,10 @@ func _setup_blue(lv: Dictionary) -> void:
 	altar_x = float(lv.get("altar", 0.0))
 	ringer_x = float(lv.get("ringer", -1.0))
 	ferryman_x = float(lv.get("ferryman", -1.0))
+	if lv.has("lesson"):
+		var ls: Dictionary = lv.lesson
+		lesson = {"x": float(ls.x), "bell": float(ls.bell), "puddle": [float(ls.puddle[0]), float(ls.puddle[1])], "t": -1,
+			"rx": float(ls.x), "water": 1.0, "ice": 0.0}
 	for d: Dictionary in lv.get("drips", []):
 		drips.append({"x": float(d.x), "period": int(d.period), "offset": int(d.offset), "mark": int(d.get("mark", TEARS_MARK))})
 	for d: Dictionary in lv.foes:
@@ -1381,6 +1413,8 @@ func _setup_blue(lv: Dictionary) -> void:
 			f.y = float(d.y)
 			f.home_y = f.y
 			f.perch = f.y
+		if f.spec.get("sea", false):
+			_keep_in_water(f)
 		if f.kind == "weeper" and not arena.is_empty():
 			f.lo = float(arena[0]) + 40.0
 			f.hi = float(arena[1]) - 40.0
@@ -1671,6 +1705,7 @@ func _blue_world() -> void:
 	_tide_events()
 	_flow()
 	_drips_step()
+	_lesson_step()
 	if not arena.is_empty():
 		_weeper_step()
 	for b: Dictionary in bells:
@@ -1717,6 +1752,46 @@ func _blue_world() -> void:
 			if boat.x >= boat.to:
 				events.append({"type": "boat_stall", "pos": Vector2(boat.x + boat.w, ground)})
 	_set_platforms()
+
+
+## A sea thing stays in the water it was set in: its ground is that water's width, less a little at each end.
+func _keep_in_water(f: Foe) -> void:
+	for w: Dictionary in waters:
+		if not w.deep and not w.get("arena", false) and not w.has("id") and f.x >= float(w.x0) and f.x <= float(w.x1):
+			f.lo = maxf(f.lo, float(w.x0) + 12.0)
+			f.hi = minf(f.hi, float(w.x1) - 12.0)
+			return
+
+
+## The bell-ringer's wordless lesson, in the first room after the crossing: when she comes near he walks to his bell and rings
+## it, the water of a puddle falls, he touches what is left and it freezes over. He says nothing and the game says nothing.
+## It is scenery (the puddle and its ice are not rules), so it can never harm a run; it plays once.
+func _lesson_step() -> void:
+	if lesson.is_empty():
+		return
+	var ls := lesson
+	if int(ls.t) < 0:
+		if iris.state != "dead" and absf(iris.x - float(ls.x)) <= LESSON_WAKE and owns("blue"):
+			ls.t = 0
+			events.append({"type": "lesson_begin", "pos": Vector2(float(ls.x), ground - 30.0)})
+		return
+	if int(ls.t) >= LESSON_END:
+		return
+	ls.t = int(ls.t) + 1
+	var t := int(ls.t)
+	var at := float(ls.bell) - 16.0
+	if t <= LESSON_WALK:
+		ls.rx = lerpf(float(ls.x), at, float(t) / float(LESSON_WALK))
+	if t == LESSON_RING:
+		events.append({"type": "lesson_ring", "pos": Vector2(float(ls.bell), ground - 40.0)})
+	if t > LESSON_RING and t <= LESSON_RING + LESSON_FALL:
+		ls.water = 1.0 - 0.8 * float(t - LESSON_RING) / float(LESSON_FALL)
+	if t == LESSON_RING + LESSON_FALL + 20:
+		events.append({"type": "lesson_freeze", "pos": Vector2((float(ls.puddle[0]) + float(ls.puddle[1])) * 0.5, ground)})
+	if t > LESSON_RING + LESSON_FALL + 20 and t <= LESSON_RING + LESSON_FALL + 20 + LESSON_FREEZE:
+		ls.ice = float(t - LESSON_RING - LESSON_FALL - 20) / float(LESSON_FREEZE)
+	if t == LESSON_END:
+		events.append({"type": "lesson_end", "pos": Vector2(float(ls.rx), ground - 30.0)})
 
 
 ## The belfry's tears: each column is marked on the floor `mark` frames before its drop, and drops every `period`.
@@ -6927,11 +7002,20 @@ func _story_blue() -> void:
 			events.append({"type": "arena_drain", "pos": Vector2((float(arena[0]) + float(arena[1])) * 0.5, ground)})
 		if ending_t > WEEPER_LEAD and not drained and not led and p.state == "free" and p.on_ground and p.x > float(arena[0]):
 			_begin_lead(blue_take_spot())
-	if drained and p.x >= exit_x and p.on_ground and p.state == "free":
-		done = true
+	if drained and not rowing and p.x >= exit_x and p.on_ground and p.state == "free":
+		# the ferryman is waiting at the dock: she steps aboard and he rows her out
+		rowing = true
+		row_t = 0
 		p.vx = 0.0
 		p.enter("end")
-		events.append({"type": "exit"})
+		events.append({"type": "row_begin", "pos": Vector2(ferryman_x, ground)})
+	if rowing:
+		row_t += 1
+		ferryman_x += ROW_SPEED
+		p.x = ferryman_x + 8.0
+		if row_t >= ROW_FRAMES:
+			done = true
+			events.append({"type": "exit"})
 
 
 ## Where she kneels to the fallen Keeper's veil: a little before the altar, clear of its body.

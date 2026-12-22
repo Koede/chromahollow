@@ -15,7 +15,7 @@ const SIGHT := {"husk": 110.0, "sable": 110.0, "keeper": 110.0, "beast": 240.0, 
 	"stitcher": 130.0, "bandager": 150.0, "gurney": 190.0, "drop": 150.0, "clot": 140.0, "matron": 300.0,
 	"thorn": 130.0, "creeper": 150.0, "sporecap": 120.0, "gardener": 300.0,
 	"foreman": 200.0, "curator": 200.0, "groundskeeper": 200.0, "harbormaster": 200.0, "astronomer": 200.0, "impresario": 200.0,
-	"mourner": 130.0, "pallbearer": 150.0, "weeper": 300.0, "hearthwarden": 300.0}
+	"mourner": 130.0, "pallbearer": 150.0, "crab": 110.0, "eel": 150.0, "jellyfish": 140.0, "angler": 160.0, "weeper": 300.0, "hearthwarden": 300.0}
 const STEP := Sim.RUN_TOP + 0.1  # anything nearer than one stride at full speed counts as there
 
 var slid := false        # it has slid on this stretch: not again until it has stopped or jumped
@@ -195,7 +195,7 @@ func _blow_eta(g: Sim, f: Sim.Foe) -> float:
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)
 				return eta + float(s.get("lands", 0)) if eta < 999.0 else 999.0
-		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron", "mourner", "pallbearer", "weeper", \
+		"pike", "bulwark", "warden", "lieutenant", "scrambler", "stitcher", "bandager", "drop", "clot", "matron", "mourner", "pallbearer", "crab", "eel", "jellyfish", "angler", "weeper", \
 		"thorn", "creeper", "gardener", "foreman", "curator", "groundskeeper", "harbormaster", "astronomer", "impresario":
 			if dist < float(s.reach) + 16.0:
 				var eta := _eta(f)

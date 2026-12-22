@@ -17,7 +17,7 @@
   ],
   "platforms": [],
   "pits": [[60, 846]],
-  "shallows": [[5700, 6300, 14]],
+  "shallows": [[2400, 2600, 10], [4720, 4950, 12], [5700, 6300, 14], [7140, 7380, 12], [8300, 8640, 12]],
   "basins": [
     {"id": "font", "x0": 1140, "x1": 1480, "bed": 250, "level": 250},
     {"id": "west", "x0": 1740, "x1": 1940, "bed": 190, "level": 34},
@@ -54,6 +54,10 @@
   "boat": {"from": 56, "to": 520, "w": 48, "speed": 0.7},
   "lanterns": [16, 890, 1560, 2440, 2980, 3420, 3800, 4320, 4760, 5560, 6340, 7120, 7900, 8700, 9560],
   "foes": [
+    {"kind": "crab", "x": 2500, "facing": -1, "roam": 80},
+    {"kind": "eel", "x": 4830, "facing": -1, "roam": 100},
+    {"kind": "jellyfish", "x": 7260, "facing": -1, "roam": 100},
+    {"kind": "angler", "x": 8480, "facing": -1, "roam": 90},
     {"kind": "husk", "x": 3600, "facing": -1, "roam": 40, "reform": 180},
     {"kind": "mourner", "x": 5960, "facing": -1, "roam": 60},
     {"kind": "mourner", "x": 6200, "facing": -1, "roam": 60},
@@ -68,6 +72,7 @@
     {"x": 8330, "period": 150, "offset": 50, "mark": 36},
     {"x": 8460, "period": 150, "offset": 100, "mark": 36}
   ],
+  "lesson": {"x": 930, "bell": 950, "puddle": [968, 1012]},
   "ringer": 8080,
   "arena": [9640, 10280],
   "altar": 10330,
