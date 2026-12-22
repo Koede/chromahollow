@@ -365,7 +365,6 @@ var sable_drawn := {}
 var drawn := {}               # the picture each foe had when the last step ended: foe -> [clip, frame]
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
-var companion_found := false   # she has found the small gray creature (companion.gd): kept from stage to stage
 var met := {}                # the survivors she has met (survivors.gd): kept from stage to stage like `taken`
 var taken := {}               # every color she has taken so far this game: kept from stage to stage
 var last_carry := {}          # what the stage now in play was begun with (a restart begins it the same way)
@@ -589,8 +588,6 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 				taken[c] = true   # what she has taken travels on to the next stage (see _hub_carry)
 		for id: String in game.survivors.met.keys():
 			met[id] = true    # ... and so do the survivors she has met
-		if game.companion != null and game.companion.found:
-			companion_found = true    # ... and the creature that follows her
 	stage = stage_name
 	last_carry = carry
 	world = stage if stage == "red" or stage == "blue" or stage == "yellow" else "gray"
@@ -775,7 +772,7 @@ func _begin_again() -> void:
 func _hub_carry(from: String) -> Dictionary:
 	if from == "":
 		from = depart_id   # a world ends where its way in began: she comes back at that door
-	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true, "companion": companion_found}
+	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true}
 
 
 ## The stage that follows this one when it ends of itself (not at a card): Gray Hollow into the Red
@@ -1557,8 +1554,8 @@ func _react() -> void:
 				shake = maxi(shake, 6)
 				_play("swell", 0.9)
 				_burst(e.pos, 16, Color(GREEN_DROP, 0.9), 2.0, 0.04, 36)
-			"finale_begin", "finale_phase", "keeper_stands", "hidden_eye", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "bloom", \
-			"keep", "keeper_falls", "keeper_ending", "companion_found", "companion_hum", "gate_hush", "gate_open":
+			"finale_begin", "finale_phase", "keeper_stands", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "bloom", \
+			"keep", "keeper_falls", "keeper_ending", "gate_hush", "gate_open":
 				FinaleView.event(self, e)
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)

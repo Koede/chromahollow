@@ -1,7 +1,7 @@
 extends SceneTree
-## The last keeper and the endings (finale.gd, companion.gd, hub.gd's gate, FOES["chromarch"], final.json): its phases follow the
+## The last keeper and the endings (finale.gd, hub.gd's gate, FOES["chromarch"], final.json): its phases follow the
 ## colors she owns, its blows and reels, the floor it cannot be killed below, the last phase (keep or release), every ending
-## (bloom, true, dawn, ash, keeper), the hidden eye, the companion and the yard that opens the hall. A scripted player
+## (bloom, dawn, ash, keeper) and the yard that opens the hall. A scripted player
 ## (parry on the cue in the phase's color, cut in the reel) plays the whole fight.
 ## Run: godot --headless --path godot -s tests/test_finale.gd
 
@@ -127,13 +127,10 @@ func _init() -> void:
 		for i in n:
 			ok_phase = ok_phase and Finale.phase_at(hp - i * Finale.HP_PER_PHASE, n) == i and Finale.phase_at(hp - (i + 1) * Finale.HP_PER_PHASE + 1, n) == i
 	check("the phase follows the health, the last ending at the floor", ok_phase)
-	check("every ending: release at full color is the bloom", Finale.ending_for("release", 12, false, false) == "bloom")
-	check("... the secret true ending when the eye is open", Finale.ending_for("release", 12, true, false) == "true")
-	check("... or when the companion is hers", Finale.ending_for("release", 12, false, true) == "true")
-	check("... a secret without all the color is only what the color gave", Finale.ending_for("release", 7, true, true) == "dawn")
-	check("some color is the partial one", Finale.ending_for("release", Finale.SOME, false, false) == "dawn" and Finale.ending_for("release", 11, false, false) == "dawn")
-	check("a little is the bleak one", Finale.ending_for("release", 3, false, false) == "ash" and Finale.ending_for("release", 5, true, true) == "ash")
-	check("keeping it is its own, however much she has", Finale.ending_for("keep", 12, true, true) == "keeper" and Finale.ending_for("keep", 0, false, false) == "keeper")
+	check("release at full color is the bloom, the true ending", Finale.ending_for("release", 12) == "bloom")
+	check("some color is the partial one", Finale.ending_for("release", Finale.SOME) == "dawn" and Finale.ending_for("release", 11) == "dawn")
+	check("a little is the bleak one", Finale.ending_for("release", 3) == "ash" and Finale.ending_for("release", 5) == "ash")
+	check("keeping it is its own, however much she has", Finale.ending_for("keep", 12) == "keeper" and Finale.ending_for("keep", 0) == "keeper")
 
 	# --- the hall ---
 	var g := hall(ALL)
@@ -239,11 +236,10 @@ func _init() -> void:
 	check("the stage is over with every color still hers", gk.done and gk.owns("red") and gk.owns("magenta") and kept.has("ending"))
 
 	# --- the last phase: release ---
-	for case: Array in [["all twelve", ALL, false, false, "bloom"], ["all twelve, companion", ALL, false, true, "true"],
-			["all twelve, hidden eye", ALL, true, false, "true"], ["six", ["red", "yellow", "blue", "orange", "green", "purple"], false, false, "dawn"],
-			["the primaries", ["red", "yellow", "blue"], false, false, "ash"]]:
-		var gr := _released(case[1], case[2], case[3])
-		check("release with %s: the ending is %s" % [case[0], case[4]], gr.finale.ending == case[4] and gr.done)
+	for case: Array in [["all twelve", ALL, "bloom"], ["six", ["red", "yellow", "blue", "orange", "green", "purple"], "dawn"],
+			["the primaries", ["red", "yellow", "blue"], "ash"]]:
+		var gr := _released(case[1])
+		check("release with %s: the ending is %s" % [case[0], case[2]], gr.finale.ending == case[2] and gr.done)
 		check("... and every color left her, red the last", gr.finale.released.size() == (case[1] as Array).size() and gr.finale.released[-1] == "red" and not gr.owns("red"))
 	var g6 := hall(ALL)
 	fight(g6, 60000)
@@ -278,37 +274,8 @@ func _init() -> void:
 	gd.iris.x = gd.finale.keeper.x - 120.0
 	var hurt := run(gd, 900)
 	check("left alone with it she is hurt", hurt.get("hurt", 0) > 0 or gd.iris.state == "dead" or gd.iris.hp < Sim.MAX_HP)
-	var ge := hall(["red", "blue", "yellow"])
-	ge.iris.hp = 1
-	var re := fight(ge, 60000, 1)
-	check("reaching its last phase on her last health opens the hidden eye", re.stand and ge.finale.eye and ge.iris.hp == 1)
-	var gn := hall(["red", "blue", "yellow"])
-	var rn := fight(gn, 60000)
-	check("with health to spare it stays shut", rn.stand and not gn.finale.eye)
 
-	# --- the companion and the yard ---
-	var hub := {"hub": true, "from": "", "owned": ["red"], "has_axe": true}
-	var h := Sim.new("home", hub)
-	check("the companion sits on the roof, unfound", h.companion.waiting() and not h.companion.found)
-	h.iris.x = float(h.companion.spot.x) - 200.0
-	h.iris.y = h.ground
-	run(h, 300)
-	check("far from it, it is not found", not h.companion.found)
-	h.iris.x = float(h.companion.spot.x)
-	h.iris.y = float(h.companion.spot.y)
-	h.iris.vx = 0.0
-	h.iris.on_ground = true
-	var found := run(h, 30)
-	check("not at once", not h.companion.found)
-	found = run(h, 60)
-	check("standing still beside it she finds it", h.companion.found and found.has("companion_found"))
-	h.iris.x += 120.0
-	run(h, 90)
-	check("it follows, a little behind", h.companion.found and absf(h.companion.x - h.iris.x) < 160.0 and h.companion.x < h.iris.x + 1.0)
-	var carried := Sim.new("final", {"owned": ALL, "has_axe": true, "companion": true})
-	check("it travels in the carry to the last hall", carried.companion.found)
-	check("the hall has no roof to find it on", not carried.companion.waiting())
-
+	# --- the yard ---
 	var yard := Sim.new("home", {"hub": true, "from": "", "owned": ["red", "blue", "yellow"], "has_axe": true})
 	var gate: Dictionary = yard.hub.dep("sable_yard")
 	check("the hub has the yard, a gate", not gate.is_empty() and gate.kind == "gate")
@@ -380,12 +347,10 @@ func p_ok(g: Sim) -> bool:
 
 
 ## A fight won and released: the Sim after the last color has gone and the ending has played out.
-func _released(kit: Array, eye: bool, companion: bool) -> Sim:
-	var g := hall(kit, {"companion": companion})
+func _released(kit: Array) -> Sim:
+	var g := hall(kit)
 	fight(g, 60000)
 	run(g, Finale.GRACE + 5)
-	if eye:
-		g.finale.eye = true
 	g.iris.x = g.finale.keeper.x - 30.0
 	g.iris.facing = 1
 	g.iris.vx = 0.0
