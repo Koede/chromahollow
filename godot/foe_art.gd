@@ -59,22 +59,196 @@ static func _box(c: CanvasItem, r: Rect2, ink: Color, rim: Color) -> void:
 	c.draw_rect(r, rim, false, 1.0)
 
 
-## A leaning body: feet at `at`, a torso that tapers up to the shoulders, a head, its lean in pixels at the head.
-static func _body(c: CanvasItem, at: Vector2, tall: float, half: float, lean: float, ink: Color, rim: Color, f: int) -> Vector2:
-	var sh := Vector2(at.x + lean * 0.7, at.y - tall * 0.72)
-	var torso := PackedVector2Array([Vector2(at.x - half * 0.7, at.y - tall * 0.3), Vector2(sh.x - half * 0.8, sh.y),
-		Vector2(sh.x + half * 0.8, sh.y), Vector2(at.x + half * 0.7, at.y - tall * 0.3)])
-	_poly(c, torso, ink, rim)
-	# legs: two, apart a little more while it walks
-	var spread := half * 0.5
-	for s: float in [-1.0, 1.0]:
-		var foot := at.x + s * spread
-		c.draw_rect(Rect2(foot - 2.0, at.y - tall * 0.32, 4.0, tall * 0.32), ink)
-		c.draw_line(Vector2(foot - 2.0, at.y - tall * 0.32), Vector2(foot - 2.0, at.y), rim, 1.0)
-		c.draw_line(Vector2(foot + 2.0, at.y - tall * 0.32), Vector2(foot + 2.0, at.y), Color(rim, 0.5), 1.0)
-	var head := Vector2(at.x + lean, at.y - tall * 0.88)
+## Who is being drawn, set by paint() before the figure: the world picks the body, and _face() needs where the head went.
+static var _world := "red"
+static var _tk := 0
+static var _moving := false
+static var _head := Vector2.INF
+
+
+## A leg of jointed points, thick in the fill with a thin pale edge.
+static func _leg(c: CanvasItem, pts: PackedVector2Array, ink: Color, rim: Color, w := 4.0) -> void:
+	c.draw_polyline(pts, rim, w + 2.0)
+	c.draw_polyline(pts, ink, w)
+
+
+## Feet at `at`, the head returned. Every world's people are built differently: what they did and what came of it shows
+## in the outline before the color does. The footprint stays about `tall` by `half`, as the rules have it.
+static func _body(c: CanvasItem, at: Vector2, tall: float, half: float, lean: float, ink: Color, rim: Color, facing: int) -> Vector2:
+	var d := float(facing)
+	var x := at.x
+	var y := at.y
+	var t := tall
+	var h := half
+	var step := sin(float(_tk) / 6.0) * 3.0 if _moving else 0.0
+	var dark := ink.darkened(0.6)
+	var sh := Vector2(x + lean * 0.7, y - t * 0.72)
+	var head := Vector2(x + lean, y - t * 0.88)
+	match _world:
+		"red":
+			# drilled for war and never stood down: a wide braced stance, heavy boots, shoulders like a rampart
+			for s: float in [-1.0, 1.0]:
+				_leg(c, PackedVector2Array([Vector2(x + s * h * 0.3, y - t * 0.34), Vector2(x + s * h * 0.95 + step * s, y - t * 0.17), Vector2(x + s * h * 0.95 + step * s, y - 2.0)]), ink, rim)
+				c.draw_rect(Rect2(x + s * h * 0.95 + step * s - 3.0 + d, y - 3.0, 7.0, 3.0), rim)
+			_poly(c, PackedVector2Array([Vector2(x - h * 0.45, y - t * 0.3), Vector2(sh.x - h * 1.15, sh.y - 2.0), Vector2(sh.x, sh.y + 3.0), Vector2(sh.x + h * 1.15, sh.y - 2.0), Vector2(x + h * 0.45, y - t * 0.3)]), ink, rim)
+			for s: float in [-1.0, 1.0]:
+				_poly(c, PackedVector2Array([Vector2(sh.x + s * h * 0.6, sh.y + 1.0), Vector2(sh.x + s * h * 1.1, sh.y - 6.0), Vector2(sh.x + s * h * 1.4, sh.y + 2.0)]), dark, rim)
+			head = Vector2(sh.x + d * 2.0, sh.y - t * 0.12)
+		"blue":
+			# drowned and still in the water: no feet, a robe that trails and ripples, the head hung low
+			var trail := x - d * 2.0
+			_poly(c, PackedVector2Array([Vector2(sh.x - h * 0.55, sh.y + 2.0), Vector2(sh.x, sh.y - 3.0), Vector2(sh.x + h * 0.55, sh.y + 2.0), Vector2(trail + h * 1.15, y - 4.0), Vector2(trail - h * 1.15, y - 4.0)]), ink, rim)
+			for k in 5:
+				var from := trail - h * 1.15 + k * h * 0.46
+				var tail := PackedVector2Array([Vector2(from, y - 4.0), Vector2(from + h * 0.46, y - 4.0), Vector2(from + h * 0.23 + sin(float(_tk) / 14.0 + k) * 1.5, y + 1.0)])
+				c.draw_colored_polygon(tail, ink)
+				c.draw_polyline(PackedVector2Array([tail[0], tail[2], tail[1]]), rim, 1.0)
+			for k in 2:
+				c.draw_line(Vector2(sh.x - 2.0 + k * 5.0, sh.y + 6.0), Vector2(x - 3.0 + k * 7.0 - d * 2.0, y - 6.0), Color(rim, 0.35), 1.0)
+			head = Vector2(sh.x + d * 4.0, sh.y - t * 0.06)
+		"purple":
+			# fevered: bent over, knock-kneed on thin legs, shaking
+			for s: float in [-1.0, 1.0]:
+				_leg(c, PackedVector2Array([Vector2(x + s * h * 0.45, y - t * 0.34), Vector2(x + s * 1.0 + step * s, y - t * 0.17), Vector2(x + s * h * 0.75 + step * s, y - 1.0)]), ink, rim, 2.0)
+			_poly(c, PackedVector2Array([Vector2(x - d * h * 0.45, y - t * 0.3), Vector2(x - d * h * 1.05, y - t * 0.55), Vector2(sh.x - d * h * 0.55, sh.y - 4.0), Vector2(sh.x + d * h * 0.7, sh.y + 2.0), Vector2(x + d * h * 0.5, y - t * 0.45), Vector2(x + d * h * 0.4, y - t * 0.3)]), ink, rim)
+			head = Vector2(sh.x + d * (h * 0.7 + 2.0), sh.y - t * 0.07)
+		"green":
+			# grown back from the root: the legs are roots gripping the ground, the trunk knotted
+			for s: float in [-1.0, 1.0]:
+				var knee := Vector2(x + s * h * 0.6 + step * s, y - t * 0.14)
+				_leg(c, PackedVector2Array([Vector2(x + s * 2.0, y - t * 0.36), knee, Vector2(x + s * h * 0.95 + step * s, y - 1.0)]), ink, rim, 3.0)
+				c.draw_line(knee, Vector2(x + s * h * 0.4, y), rim, 1.0)
+				c.draw_line(Vector2(x + s * h * 0.95 + step * s, y - 1.0), Vector2(x + s * (h * 0.95 + 5.0), y), rim, 1.0)
+			_poly(c, PackedVector2Array([Vector2(x - h * 0.4, y - t * 0.3), Vector2(x - h * 0.8, y - t * 0.46), Vector2(x - h * 0.45, y - t * 0.55), Vector2(sh.x - h * 0.95, sh.y - 3.0), Vector2(sh.x - h * 0.3, sh.y + 2.0), Vector2(sh.x + h * 0.2, sh.y - 5.0), Vector2(sh.x + h * 0.9, sh.y), Vector2(x + h * 0.55, y - t * 0.5), Vector2(x + h * 0.75, y - t * 0.38), Vector2(x + h * 0.35, y - t * 0.3)]), ink, rim)
+			c.draw_arc(Vector2(x, y - t * 0.5), 2.5, 0.0, TAU, 8, Color(rim, 0.6), 1.0)
+		"orange":
+			# fed well on ovens with nobody to feed: round as a loaf on short legs, breathing slow
+			for s: float in [-1.0, 1.0]:
+				_leg(c, PackedVector2Array([Vector2(x + s * h * 0.45, y - t * 0.24), Vector2(x + s * h * 0.55 + step * s, y - 2.0)]), ink, rim, 5.0)
+				c.draw_rect(Rect2(x + s * h * 0.55 + step * s - 3.0 + d * 2.0, y - 3.0, 7.0, 3.0), rim)
+			var swell := sin(float(_tk) / 22.0)
+			var mid := Vector2(x + lean * 0.3, y - t * 0.45)
+			var belly := PackedVector2Array()
+			for k in 16:
+				var a := TAU * k / 16.0
+				belly.append(mid + Vector2(cos(a) * (h * 1.15 + swell), sin(a) * t * 0.27))
+			_poly(c, belly, ink, rim)
+			head = Vector2(x + lean * 0.8, y - t * 0.8)
+		"vermilion":
+			# bent over the anvil too long: a hump, one shoulder high, arms of a smith, bandy legs
+			for s: float in [-1.0, 1.0]:
+				_leg(c, PackedVector2Array([Vector2(x + s * h * 0.35, y - t * 0.32), Vector2(x + s * h * 0.9 + step * s, y - t * 0.18), Vector2(x + s * h * 0.6 + step * s, y - 1.0)]), ink, rim)
+			_poly(c, PackedVector2Array([Vector2(x - d * h * 0.45, y - t * 0.3), Vector2(x - d * h * 1.3, y - t * 0.68), Vector2(x - d * h * 0.8, y - t * 0.84), Vector2(sh.x + d * h * 0.2, sh.y - 3.0), Vector2(sh.x + d * h * 1.0, sh.y + 5.0), Vector2(x + d * h * 0.45, y - t * 0.3)]), ink, rim)
+			for k in 3:
+				c.draw_rect(Rect2(x - d * h * (0.9 - k * 0.35), y - t * (0.74 - k * 0.04), 2.0, 2.0), rim)
+			head = Vector2(sh.x + d * (h * 0.65 + 2.0), sh.y - t * 0.05)
+		"amber":
+			# kept so it could not change: stiff, faceted like a specimen, legs together
+			for s: float in [-1.0, 1.0]:
+				_leg(c, PackedVector2Array([Vector2(x + s * 3.0, y - t * 0.3), Vector2(x + s * 2.0, y - 1.0)]), ink, rim, 3.0)
+			_poly(c, PackedVector2Array([Vector2(x, y - t * 0.22), Vector2(x - h * 1.05, y - t * 0.45), Vector2(x - h * 0.7, y - t * 0.72), Vector2(x, y - t * 0.8), Vector2(x + h * 0.7, y - t * 0.72), Vector2(x + h * 1.05, y - t * 0.45)]), ink, rim)
+			for k: float in [-1.0, 1.0]:
+				c.draw_line(Vector2(x, y - t * 0.8), Vector2(x + k * h * 0.45, y - t * 0.5), Color(rim, 0.6), 1.0)
+				c.draw_line(Vector2(x + k * h * 0.45, y - t * 0.5), Vector2(x, y - t * 0.22), Color(rim, 0.6), 1.0)
+			sh = Vector2(x, y - t * 0.76)
+			head = Vector2(x, y - t * 0.9)
+		"lime":
+			# never stopped growing: long reverse-kneed legs that spring, a small quick body perched high
+			for s: float in [-1.0, 1.0]:
+				_leg(c, PackedVector2Array([Vector2(x + s * 3.0, y - t * 0.46), Vector2(x + s * h * 0.6 - d * 8.0, y - t * 0.3), Vector2(x + s * h * 0.7 + step * s, y - 1.0), Vector2(x + s * h * 0.7 + step * s + d * 5.0, y - 1.0)]), ink, rim, 2.0)
+			_poly(c, PackedVector2Array([Vector2(x - h * 0.35, y - t * 0.42), Vector2(sh.x - h * 0.8, sh.y - 1.0), Vector2(sh.x, sh.y - 5.0), Vector2(sh.x + h * 0.8, sh.y - 1.0), Vector2(x + h * 0.35, y - t * 0.42)]), ink, rim)
+			head = Vector2(sh.x + d * 2.0, sh.y - t * 0.16)
+		"teal":
+			# sea legs and an oilskin: a bell of a coat over two big boots, rolling as it goes
+			for s: float in [-1.0, 1.0]:
+				c.draw_rect(Rect2(x + s * h * 0.55 - 3.0 + step * s, y - t * 0.2, 6.0, t * 0.2), dark)
+				c.draw_rect(Rect2(x + s * h * 0.55 - 3.0 + step * s, y - t * 0.2, 6.0, t * 0.2), rim, false, 1.0)
+				c.draw_rect(Rect2(x + s * h * 0.55 - 3.0 + step * s + d * 3.0, y - 3.0, 6.0, 3.0), rim)
+			_poly(c, PackedVector2Array([Vector2(x - h * 1.25, y - t * 0.16), Vector2(x - h * 0.8, y - t * 0.45), Vector2(sh.x - h * 0.6, sh.y), Vector2(sh.x + h * 0.6, sh.y), Vector2(x + h * 0.8, y - t * 0.45), Vector2(x + h * 1.25, y - t * 0.16)]), ink, rim)
+			c.draw_line(Vector2(sh.x, sh.y + 2.0), Vector2(x, y - t * 0.18), Color(rim, 0.6), 1.0)
+			for k in 3:
+				c.draw_rect(Rect2(x + d * 3.0, y - t * (0.6 - k * 0.14), 2.0, 2.0), rim)
+		"indigo":
+			# head in the stars: tall and thin, not touching the ground, the robe ending in a point
+			_poly(c, PackedVector2Array([Vector2(x - d * 4.0 + sin(float(_tk) / 18.0) * 3.0, y - 1.0), Vector2(x - h * 0.7, y - t * 0.4), Vector2(sh.x - h * 0.55, sh.y), Vector2(sh.x, sh.y - 4.0), Vector2(sh.x + h * 0.55, sh.y), Vector2(x + h * 0.5, y - t * 0.4)]), ink, rim)
+			for k in 3:
+				c.draw_rect(Rect2(x - 4.0 + k * 3.0, y - t * (0.55 - k * 0.11), 1.0, 1.0), Color(1.0, 1.0, 1.0, 0.85))
+			head = Vector2(sh.x + d, sh.y - t * 0.2)
+		"magenta":
+			# always on stage: up on one toe, the other leg pointed, a pinched waist
+			_leg(c, PackedVector2Array([Vector2(x - d * 2.0, y - t * 0.34), Vector2(x - d * 4.0, y - 1.0)]), ink, rim, 2.0)
+			_leg(c, PackedVector2Array([Vector2(x + d * 2.0, y - t * 0.34), Vector2(x + d * (h + 3.0), y - t * 0.2), Vector2(x + d * (h + 8.0) + step, y - 1.0)]), ink, rim, 2.0)
+			var waist := y - t * 0.48
+			_poly(c, PackedVector2Array([Vector2(x - h * 0.9, y - t * 0.3), Vector2(x - 2.0, waist), Vector2(sh.x - h * 0.9, sh.y), Vector2(sh.x + h * 0.9, sh.y), Vector2(x + 2.0, waist), Vector2(x + h * 0.9, y - t * 0.3)]), ink, rim)
+			head = Vector2(x + lean - d * 2.0, y - t * 0.9)
+		_:
+			_poly(c, PackedVector2Array([Vector2(x - h * 0.7, y - t * 0.3), Vector2(sh.x - h * 0.8, sh.y), Vector2(sh.x + h * 0.8, sh.y), Vector2(x + h * 0.7, y - t * 0.3)]), ink, rim)
+			for s: float in [-1.0, 1.0]:
+				_leg(c, PackedVector2Array([Vector2(x + s * h * 0.5, y - t * 0.32), Vector2(x + s * h * 0.5 + step * s, y - 1.0)]), ink, rim)
 	c.draw_line(sh, head, ink, 3.0)   # a neck, so a tall one's head does not float
+	_head = head
 	return head
+
+
+## A face of its own for each world's people, over whatever it wears on its head.
+static func _face(c: CanvasItem, head: Vector2, r: float, ink: Color, rim: Color, eye: Color, d: float, tk: int) -> void:
+	var at := head + Vector2(d * 1.0, 0.0)
+	c.draw_circle(head, r - 0.5, ink.darkened(0.45))
+	var l := at + Vector2(-2.0, -0.5)
+	var rr := at + Vector2(2.0, -0.5)
+	match _world:
+		"red":
+			c.draw_line(at + Vector2(-4.0, -3.0), at + Vector2(0.0, -1.0), rim, 1.0)   # a scowl that never lifts
+			c.draw_line(at + Vector2(0.0, -1.0), at + Vector2(4.0, -3.0), rim, 1.0)
+			c.draw_rect(Rect2(l, Vector2(1, 1)), eye)
+			c.draw_rect(Rect2(rr - Vector2(1, 0), Vector2(1, 1)), eye)
+			c.draw_line(at + Vector2(-2.0, 3.0), at + Vector2(2.0, 3.0), eye, 1.0)     # gritted
+		"blue":
+			for e: Vector2 in [l, rr]:
+				c.draw_line(e + Vector2(-1.0, 1.0), e + Vector2(1.0, 0.0), eye, 1.0)   # downcast
+			var fall := fmod(float(tk) * 0.2, 7.0)
+			c.draw_rect(Rect2(rr.x, rr.y + 2.0 + fall, 1.0, 2.0), Color(0.75, 0.92, 1.0))
+		"purple":
+			c.draw_circle(l, 1.8, eye)     # fever eyes, one wider than the other
+			c.draw_circle(rr, 1.1, eye)
+			c.draw_polyline(PackedVector2Array([at + Vector2(-2.0, 3.0), at + Vector2(-0.5, 2.0), at + Vector2(1.0, 3.0), at + Vector2(2.5, 2.0)]), rim, 1.0)
+		"green":
+			c.draw_rect(Rect2(l - Vector2(0, 1), Vector2(1, 3)), eye)       # knot holes
+			c.draw_rect(Rect2(rr - Vector2(0, 0), Vector2(1, 2)), eye)
+			_shoots(c, head + Vector2(-d * 1.0, -r), 2, 6.0, ink.darkened(0.6), rim, d)
+		"orange":
+			c.draw_line(l + Vector2(-1.0, 0.0), l + Vector2(1.0, 0.0), eye, 1.0)   # half shut and contented
+			c.draw_line(rr + Vector2(-1.0, 0.0), rr + Vector2(1.0, 0.0), eye, 1.0)
+			c.draw_arc(at + Vector2(0.0, 1.0), 2.5, 0.2, PI - 0.2, 6, eye, 1.0)
+			c.draw_rect(Rect2(at.x - 4.0, at.y + 1.0, 2.0, 1.0), Color(1.0, 0.45, 0.3))
+		"vermilion":
+			for e: Vector2 in [l, rr]:
+				c.draw_arc(e, 2.0, 0.0, TAU, 8, rim, 1.0)                        # goggles
+			c.draw_line(at + Vector2(-2.0, 3.0), at + Vector2(3.0, 2.0), rim, 1.0)
+		"amber":
+			for e: Vector2 in [l, rr]:
+				c.draw_arc(e, 1.5, 0.1, PI - 0.1, 5, eye, 1.0)                   # shut, serene, kept
+		"lime":
+			c.draw_circle(l, 1.7, eye)
+			c.draw_circle(rr, 1.7, eye)
+			c.draw_arc(at + Vector2(0.0, 0.5), 3.0, 0.15, PI - 0.15, 8, eye, 1.0)   # a wide grin
+		"teal":
+			c.draw_rect(Rect2(l, Vector2(1, 1)), eye)
+			c.draw_rect(Rect2(rr, Vector2(1, 1)), eye)
+			var bowl := at + Vector2(d * (r + 3.0), 2.0)
+			c.draw_line(at + Vector2(d * 2.0, 2.0), bowl, rim, 1.0)               # a pipe, still drawing
+			for k in 3:
+				var rise := fmod(float(tk) * 0.15 + k * 4.0, 12.0)
+				c.draw_circle(bowl + Vector2(d * rise * 0.4, -2.0 - rise), 1.0, Color(rim, 1.0 - rise / 12.0))
+		"indigo":
+			c.draw_rect(Rect2(l + Vector2(0, -1), Vector2(1, 2)), eye)            # looking up
+			c.draw_rect(Rect2(rr + Vector2(0, -1), Vector2(1, 2)), eye)
+			c.draw_arc(at + Vector2(0.0, 3.0), 1.0, 0.0, TAU, 6, rim, 1.0)        # mouth open, still counting
+		"magenta":
+			c.draw_rect(Rect2(l, Vector2(1, 2)), eye)
+			c.draw_rect(Rect2(rr, Vector2(1, 2)), eye)
+			c.draw_rect(Rect2(l.x, l.y + 3.0, 1.0, 1.0), rim)                     # a painted tear
+			c.draw_arc(at, 3.0, 0.3, PI - 0.3, 6, eye, 1.0)                       # a fixed stage smile
 
 
 ## Where the pose puts the weapon: [windup lift 0..1, thrust out 0..1, lean px, stagger rock]
@@ -120,10 +294,33 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 	var lift: float = p[0]
 	var out: float = p[1]
 	var lean: float = (p[2] as float) * d + (p[3] as float)
-	var bob := 0.0
-	if f.moving:
-		bob = -1.0 if (tk / 8) % 2 == 0 else 0.0
-	at.y += bob
+	_world = world
+	_tk = tk + int(f.home)      # no two of them move in step
+	_moving = f.moving
+	_head = Vector2.INF
+	var t := float(_tk)
+	# each world's way of standing and going
+	match world:
+		"red":
+			at.y += -2.0 if f.moving and (_tk / 10) % 2 == 0 else 0.0              # a march
+		"blue":
+			lean += roundf(sin(t / 34.0) * 2.0)                                     # swaying with a tide
+		"purple":
+			at.x += roundf(sin(t * 1.9)) if _tk % 110 < 24 else 0.0                 # a shiver that comes and goes
+		"green":
+			lean += roundf(sin(t / 46.0) * 1.5)                                     # creaking like a bough
+		"orange":
+			lean += roundf(sin(t / 8.0) * 2.0) if f.moving else 0.0                 # a waddle
+		"vermilion":
+			at.y += -1.0 if f.moving and (_tk / 14) % 2 == 0 else 0.0
+		"lime":
+			at.y -= roundf(absf(sin(t / 9.0)) * (6.0 if f.moving else 2.0))         # never still
+		"teal":
+			lean += roundf(sin(t / 15.0) * 2.5)                                     # a deck under it that is not there
+		"indigo":
+			at.y += roundf(sin(t / 26.0) * 2.0) - 3.0                               # adrift
+		"magenta":
+			lean += roundf(sin(t / 20.0) * 2.0)                                     # playing to the house
 	var dark := ink.darkened(0.6)
 	match f.kind:
 		"husk":
@@ -299,7 +496,10 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 			for s: float in [-1.0, 1.0]:
 				c.draw_polyline(PackedVector2Array([Vector2(at.x + s * 6.0, cy + 2.0), Vector2(at.x + s * (12.0 + 3.0 * out), cy + 6.0), Vector2(at.x + s * 10.0, at.y)]), rim, 2.0)
 				c.draw_polyline(PackedVector2Array([Vector2(at.x + s * 6.0, cy + 2.0), Vector2(at.x + s * (12.0 + 3.0 * out), cy + 6.0), Vector2(at.x + s * 10.0, at.y)]), ink, 1.0)
-			c.draw_rect(Rect2(at.x + d * 2.0 - 1.0, cy - 3.0, 3.0, 2.0), eye)
+			for k in 3:
+				c.draw_rect(Rect2(at.x + d * 2.0 - 5.0 + k * 4.0, cy - 3.0 - (k % 2) * 3.0, 2.0, 2.0), eye)   # too many eyes
+			for k: float in [-1.0, 1.0]:
+				c.draw_line(Vector2(at.x + d * 2.0 + k * 2.0, cy + 3.0), Vector2(at.x + d * 2.0 + k * 4.0, cy + 8.0), rim, 1.0)   # fangs
 		"scrambler":
 			# low and four-legged, hunched, all quick
 			var cy := at.y - tall * 0.5
@@ -313,6 +513,10 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 			c.draw_circle(Vector2(hx, cy - 2.0), 4.0, ink)
 			c.draw_arc(Vector2(hx, cy - 2.0), 4.0, 0.0, TAU, 10, rim, 1.0)
 			c.draw_rect(Rect2(hx + d * 1.5 - 1.0, cy - 3.0, 2.0, 1.0), eye)
+			for k in 5:
+				c.draw_line(Vector2(at.x - 8.0 + k * 4.0, cy - 4.0), Vector2(at.x - 11.0 + k * 4.0 - d * 2.0, cy - 10.0 + (k % 2) * 3.0), rim, 1.0)   # hackles up
+			for k in 3:
+				c.draw_rect(Rect2(hx + d * (1.0 + k * 1.5), cy + 1.0 + (k % 2), 1.0, 2.0), eye)
 		"warden", "lieutenant":
 			var big := f.kind == "warden"
 			var head := _body(c, at, tall, half + (6.0 if big else 3.0), lean, ink, rim, f.facing)
@@ -369,7 +573,14 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 				c.draw_circle(Vector2(wx, at.y - 4.0), 4.0, ink)
 				c.draw_arc(Vector2(wx, at.y - 4.0), 4.0, 0.0, TAU, 10, rim, 1.0)
 				c.draw_line(Vector2(wx, at.y - 4.0), Vector2(wx + cos(roll) * 3.0, at.y - 4.0 + sin(roll) * 3.0), rim, 1.0)
-			c.draw_rect(Rect2(at.x + d * (half - 8.0) - 1.0, top + 1.0, 3.0, 2.0), eye)
+			var pillow := Vector2(at.x + d * (half - 7.0), top - 2.0)     # the patient, sitting up a little, still waiting
+			c.draw_circle(pillow, 5.0, ink)
+			c.draw_arc(pillow, 5.0, 0.0, TAU, 12, rim, 1.0)
+			c.draw_rect(Rect2(pillow.x - 2.0, pillow.y - 1.0, 1.0, 2.0), eye)
+			c.draw_rect(Rect2(pillow.x + 2.0, pillow.y - 1.0, 1.0, 2.0), eye)
+			for k: float in [0.0, 5.0]:
+				c.draw_rect(Rect2(at.x - d * (half + 3.0 - k) - 1.0, top - 3.0, 3.0, 5.0), Color(rim, 0.85))   # bare feet
+			c.draw_line(Vector2(at.x, top), Vector2(at.x + 3.0, top + 12.0 + sin(float(tk) / 14.0) * 2.0), Color(0.94, 0.9, 0.98), 1.0)
 		"drop":
 			# a bead of the purple run thick: a teardrop with a bright core, pulled long when it leaps
 			var h := tall * (1.0 + 0.3 * out - 0.2 * lift)
@@ -377,7 +588,9 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 			var tip := Vector2(at.x - d * 2.0 * out, at.y - h)
 			var pts := PackedVector2Array([Vector2(at.x - w, at.y - 2.0), Vector2(at.x - w * 0.8, at.y - h * 0.4), tip, Vector2(at.x + w * 0.8, at.y - h * 0.4), Vector2(at.x + w, at.y - 2.0)])
 			_poly(c, pts, ink, rim)
-			c.draw_circle(Vector2(at.x + d * 1.0, at.y - h * 0.35), 2.0, eye)
+			for k: float in [-1.0, 1.0]:
+				c.draw_circle(Vector2(at.x + d + k * 3.0, at.y - h * 0.38), 1.5, eye)   # wide, worried
+			c.draw_arc(Vector2(at.x + d, at.y - h * 0.12), 2.0, PI + 0.3, TAU - 0.3, 5, eye, 1.0)
 		"clot":
 			# a heavy knot of the stuff: lumps and a single dull eye, swelling before its blow
 			var sw := 1.0 + 0.15 * lift
@@ -388,7 +601,10 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 			for l: Vector2 in lumps:
 				var cc := Vector2(at.x + l.x * sw, at.y + l.y * tall)
 				c.draw_arc(cc, (half * 0.7) * sw, PI * 1.1, PI * 1.9, 8, rim, 1.0)
-			c.draw_circle(Vector2(at.x + d * 3.0, at.y - tall * 0.55), 2.0, eye)
+			c.draw_circle(Vector2(at.x + d * 3.0, at.y - tall * 0.55), 2.5, eye)
+			c.draw_circle(Vector2(at.x - d * 4.0, at.y - tall * 0.72), 1.0, eye)
+			c.draw_circle(Vector2(at.x - d * 1.0, at.y - tall * 0.3), 1.2, eye)
+			c.draw_line(Vector2(at.x - d * 2.0, at.y - tall * 0.4), Vector2(at.x + d * 7.0, at.y - tall * 0.36), rim, 1.0)
 			if out > 0.0:
 				var fx := at.x + d * (half + 2.0)
 				c.draw_rect(Rect2(minf(fx, fx + d * 22.0), at.y - tall * 0.5, 22.0, 8.0), ink)
@@ -426,6 +642,11 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 			c.draw_circle(hd, 4.0, ink)
 			c.draw_arc(hd, 4.0, 0.0, TAU, 10, rim, 1.0)
 			c.draw_rect(Rect2(hd.x + d * 1.0 - 1.0, hd.y - 1.0, 2.0, 1.0), eye)
+			var lick := hd + Vector2(d * (7.0 + sin(float(tk) / 7.0) * 2.0), 1.0)          # a forked tongue tasting
+			c.draw_line(hd + Vector2(d * 4.0, 1.0), lick, eye, 1.0)
+			for k: float in [-2.0, 2.0]:
+				c.draw_line(lick, lick + Vector2(d * 2.0, k), eye, 1.0)
+			_shoots(c, hd + Vector2(-d * 1.0, -3.0), 2, 7.0, dark, rim, d)
 			if out > 0.0:
 				var end := hd + Vector2(d * 100.0 * out, 2.0)
 				c.draw_line(hd, end, ink, 3.0)
@@ -441,7 +662,12 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 				cap.append(Vector2(at.x + cos(a) * half * 1.3 * sw, at.y - tall * 0.6 + sin(a) * tall * 0.38 * sw + 3.0))
 			_poly(c, cap, ink, rim)
 			for k in 3:
-				c.draw_circle(Vector2(at.x - 5.0 + k * 5.0, at.y - tall * 0.78), 1.0, eye)
+				c.draw_circle(Vector2(at.x - 5.0 + k * 5.0, at.y - tall * 0.84), 1.0, eye)
+			for k: float in [-1.0, 1.0]:
+				c.draw_line(Vector2(at.x + k * 5.0 - 2.0, at.y - tall * 0.7), Vector2(at.x + k * 5.0 + 2.0, at.y - tall * 0.7 + lift * 2.0), eye, 1.0)   # asleep until it swells
+			for k in 3:
+				var drift := fmod(float(tk) * 0.2 + k * 9.0, 22.0)
+				c.draw_circle(Vector2(at.x - 8.0 + k * 8.0 + sin(drift / 3.0) * 2.0, at.y - tall - drift), 1.0, Color(rim, 1.0 - drift / 22.0))
 			if out > 0.0 or f.state == "strike":
 				for k in 6:
 					var jx := at.x + d * (8.0 + k * 16.0)
@@ -515,6 +741,8 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 			c.draw_line(grip - Vector2(d * 10.0, 0.0), tip, ink, 4.0)
 			c.draw_line(grip - Vector2(d * 10.0, 0.0), tip, rim, 1.0)
 			c.draw_rect(Rect2(tip.x - 2.0, tip.y - 2.0, 4.0, 4.0), Color(eye, clampf(heat, 0.2, 1.0)))
+	if _head != Vector2.INF and not f.kind in ["impresario", "sporecap", "pallbearer"] and not (f.kind == "husk" and world == "magenta"):
+		_face(c, _head, 6.5 if half > 15.0 else (5.0 if tall > 50.0 else 4.0), ink, rim, eye, d, _tk)
 	if STATE_ON.has(f.kind):
 		_state(c, at + Vector2(lean * 0.4, 0.0), tall, half, world, ink, rim, eye, d, tk)
 
