@@ -64,6 +64,8 @@ const out = {
   // (the kennel and the gate keep their places, 0 and 1, in the list); the shed on the siege
   // terrace (orange's cold brazier, vermilion's oath cairn) and magenta's playbill on the field's
   // ruined council tower are the return rooms the slash opens, needed by nothing
+  // the red's lingering survivor, on the siege road before the field (godot/survivors.gd)
+  survivors: [{ id: "drummer", x: 2405, line: "WE DRUMMED THE ADVANCE. NO ONE TAUGHT US A BEAT FOR STOPPING." }],
   seals: [{ id: "kennel", x: 1300, solid: -1 }, { id: "gate", x: gateAt, solid: gateIdx }, { id: "shed", x: 2470, solid: -1 },
     { id: "playbill", x: F0 + 400, solid: -1 }],
   field: [F0, F1], field_gate: fieldGate, waves, cap: 3, breather: 120,

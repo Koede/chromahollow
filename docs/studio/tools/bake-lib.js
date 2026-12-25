@@ -266,5 +266,18 @@ module.exports=function(){
     }
   }
 
-  return {S,root,outDir,setRed:v=>{tintRed=v},redden,rampColor,rampHex,red,blueColor,blueHex,bluen,yellowen,yellowColor,yellowHex,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
+  /* a picture as long as a level: anything wider than a phone's graphics chip takes (4096) is cut into pieces of 2048 */
+  function writeStrip(name,fb){
+    const w=fb.w,h=fb.h,d=fb.d;
+    if(w<=4096){writePNG(name+".png",w,h,d);return {file:name+".png",w,h}}
+    const tiles=[];
+    for(let x0=0,i=0;x0<w;x0+=2048,i++){
+      const tw=Math.min(2048,w-x0),part=new d.constructor(tw*h);
+      for(let y=0;y<h;y++)part.set(d.subarray(y*w+x0,y*w+x0+tw),y*tw);
+      const file=name+"_"+i+".png";writePNG(file,tw,h,part);tiles.push(file);
+    }
+    return {file:tiles[0],tiles,tile:2048,w,h};
+  }
+
+  return {writeStrip,S,root,outDir,setRed:v=>{tintRed=v},redden,rampColor,rampHex,red,blueColor,blueHex,bluen,yellowen,yellowColor,yellowHex,build,sel,pix,colors,atlas,saveAtlas,dropClips,writePNG,pngBytes,LIGHT_R,LIGHT_L,Z,makeClip,poseOf,headMark,bounds,packFrames,bakeFrames,bake,gray,hazed,scaled};
 };

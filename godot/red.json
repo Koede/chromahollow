@@ -50,6 +50,7 @@
    }, { "kind": "pike"
    }, { "kind": "dropper"
    }, { "kind": "hookman"
-   } ] ], "cap": 3, "breather": 120, "arena": [ 8590, 8980 ], "exit": 10100, "drop": [ 9000, 9920 ], "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 9, "after": 10
+   } ] ], "cap": 3, "breather": 120, "survivors": [{"id": "drummer", "x": 2405, "line": "WE DRUMMED THE ADVANCE. NO ONE TAUGHT US A BEAT FOR STOPPING."}],
+ "arena": [ 8590, 8980 ], "exit": 10100, "drop": [ 9000, 9920 ], "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 9, "after": 10
  }
 }
