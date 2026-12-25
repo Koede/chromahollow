@@ -516,3 +516,11 @@ Two items from the audit list (companion, and the hub and earlier worlds gaining
 ## The blue world's pictures (2026-12-25)
 
 The last placeholder shapes in the cathedral are painted: the stone (floor, walls, pool beds, spouts, altar), water, falls, ice, the Keeper's wave and tears, bells, veil, boat and ferryman, bell-ringer and the four sea things. `node docs/studio/tools/bake-blue-things.js` writes `godot/art/blue_*.png` and the atlas entry `blue_art`; `godot/blue_extras.gd` draws them. Re-bake after changing `blue.json`'s floor, solids, basins, falls or drips, since the stone is laid out from it.
+
+## Placeholder art replaced (2026-12-25)
+
+- **Fixed:** every flat shape on the actors' layer drew solid white (the sheen shader read the texture and dropped the draw color), so the code-drawn foes of PR #40 were white silhouettes in play.
+- **Baked:** the Violet Hospice (`bake-worlds.js purple`; it had been borrowing Gray Hollow's picture) and the Red Kingdom's 10,140 px battlefield (`bake-red-stage.js`; far banner, old blood and foreground are back on; shed, playbill door and the field's palisade have pictures). Pictures wider than 4096 px are cut into 2048 px pieces.
+- **Drawn in code** (`godot/props_art.gd`): survivors, ferryman, orderlies, hub doors and stepping stones, mixed-world lanterns and exits, the Hearthwarden's hearth and heat wall, the Long Ward's troughs, linen, bed, shelves and dock; the Hospice's pipes and gates.
+- **Sound:** bosses, wakings and hazards that were silent now use existing made sounds.
+- **Still stand-in:** every sound and tune is synthesised; foes and bosses other than Gray Hollow's and the Red Kingdom's first ones are code-drawn, not sprite sheets; the Golden Sanctum's foes, light and machines are simple code shapes; basins, vessels, sluices and ice slabs are plain; glows of color coming back are flat domes. The blue world and the last keeper's hall were being done separately.
