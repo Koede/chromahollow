@@ -456,6 +456,10 @@ var over: Layer
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	# a controller that drops out mid-fight stops the game, as tabbing away does
+	Input.joy_connection_changed.connect(func(_device: int, connected: bool) -> void:
+		if not connected and on_pad and game != null and not _last_card():
+			paused = true)
 	add_child(TouchScript.new(OS.has_feature("web") and _url_has_touch()))
 	atlas = JSON.parse_string(FileAccess.get_file_as_string("res://art/atlas.json"))
 	bone = Color(String(atlas.colors.bone))
@@ -711,8 +715,13 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 
 func _notification(what: int) -> void:
 	# tabbed out: the game waits (not on the last card, where there is nothing to wait for)
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game != null and not _last_card():
-		paused = true
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and game != null:
+		# a key let go while the window is elsewhere is never heard: forget what was held
+		color_down.clear()
+		color_tap.clear()
+		pressed.clear()
+		if not _last_card():
+			paused = true
 
 
 ## `?touch` on the web address shows the touch controls on a desktop (to try them with a mouse-less
@@ -838,6 +847,12 @@ func _held_parry() -> bool:
 	return false
 
 
+## Where the left trigger is the shine (yellow worn in the Golden Sanctum) it is not also the wheel:
+## holding it to light a mirror would slow the game to a quarter.
+func _trigger_shines() -> bool:
+	return game.light != null and game.iris.stance == "yellow"
+
+
 ## The shine (yellow's power): E, or the left trigger. Held, not tapped.
 func _held_shine() -> bool:
 	if Input.is_physical_key_pressed(KEY_E):
@@ -914,7 +929,7 @@ func _read_colors() -> void:
 		stick = Vector2.ZERO
 	var held_wheel := Input.is_physical_key_pressed(KEY_O) and not paused
 	for id in Input.get_connected_joypads():
-		if Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.5 and not paused:
+		if Input.get_joy_axis(id, JOY_AXIS_TRIGGER_LEFT) > 0.5 and not paused and not _trigger_shines():
 			held_wheel = true
 			on_pad = true
 	var picked: Variant = wheel.step(held_wheel, stick, game.iris.stance, game.owns, wheel_cycle, wheel_fav, wheel_assign)
