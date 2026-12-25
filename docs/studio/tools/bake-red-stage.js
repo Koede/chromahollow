@@ -9,7 +9,9 @@ const level=JSON.parse(fs.readFileSync(path.join(root,"godot/red.json"),"utf8"))
 const VIEW_W=384,VIEW_H=180,TRAVEL=level.width-VIEW_W,G=level.ground,TOP=level.top;
 const FOG=gray(.64);
 const stage={};
-const save=(name,fb,more)=>{repaint(fb.d,fb.w,colors);redden(fb.d);writePNG("red_"+name+".png",fb.w,fb.h,fb.d);stage[name]=Object.assign({file:"red_"+name+".png",w:fb.w,h:fb.h},more)};
+/* where things stand, read from the level: the field, the bearer and the gate */
+const FIELD=level.field,BOSS=level.foes.find(f=>f.kind==="bearer").x,FRONT0=BOSS-470,FRONT1=BOSS+330,SPREAD=level.width/3920;
+const save=(name,fb,more)=>{repaint(fb.d,fb.w,colors);redden(fb.d);stage[name]=Object.assign(B.writeStrip("red_"+name,fb),more)};
 
 /* ---------- the sky: fog, and a sun with no warmth in it ---------- */
 {
@@ -74,8 +76,8 @@ function wagon(P,x,base,tone,dark,seed){
   const pts=[[0,VIEW_H]];
   for(let x=0;x<=W;x+=6)pts.push([x,G-8-5*(.5+.5*Math.sin(x*.021+1))-4*hash(Math.floor(x/30),7)]);
   pts.push([W,VIEW_H]);P.poly(pts,tone);
-  for(let i=0;i<9;i++){const x=40+i*W/9+hash(i,21)*30;if(i%3===1)siegeTower(P,x,G-8,20,54+hash(i,22)*20,tone,dark);else engine(P,x,G-9,1.5,tone,i%2===0)}
-  for(let i=0;i<60;i++){const x=hash(i,31)*W;standard(P,x,G-9,16+hash(i,32)*14,tone,tone,i)}
+  for(let i=0,n=Math.round(W/150);i<n;i++){const x=40+i*W/n+hash(i,21)*30;if(i%3===1)siegeTower(P,x,G-8,20,54+hash(i,22)*20,tone,dark);else engine(P,x,G-9,1.5,tone,i%2===0)}
+  for(let i=0;i<Math.round(W/26);i++){const x=hash(i,31)*W;standard(P,x,G-9,16+hash(i,32)*14,tone,tone,i)}
   stakes(P,0,W,G-9,7,tone,41);
   hazed(fb,.74,FOG);
   /* The bearer's banner, far off, is not painted here: a layer that slides cannot show it from the
@@ -86,7 +88,7 @@ function wagon(P,x,base,tone,dark,seed){
 /* ---------- middle: what was left where it stopped ---------- */
 {
   const slide=.5,W=VIEW_W+Math.ceil(TRAVEL*slide)+2,fb=makeFB(0,0,W,VIEW_H,1),P=painter(fb),tone=C.d2,dark=C.ink;
-  for(let i=0;i<34;i++){
+  for(let i=0;i<Math.round(W/63);i++){
     const x=hash(i,51)*W,k=hash(i,52);
     if(k<.3)wagon(P,x,G,tone,dark,i);
     else if(k<.5)engine(P,x,G,1.9,tone,hash(i,53)>.4);
@@ -118,8 +120,7 @@ function wagon(P,x,base,tone,dark,seed){
       Q.cap([X(0),G-2],[X(9),G-2.4],2,1.8,DEAD);Q.oval(X(-2.4),G-2.6,1.9,1.9,DEAD);
       Q.cap([X(9),G-2],[X(15),G-1],1.3,1.1,DEAD);Q.line(X(-4),G-3.6,X(-1),G-4.8,BONE);
     }
-    writePNG("red_mid_old.png",old.w,old.h,old.d);
-    stage.mid_old={file:"red_mid_old.png",w:old.w,h:old.h,slide};
+    stage.mid_old=Object.assign(B.writeStrip("red_mid_old",old),{slide});
   }
 }
 
@@ -139,9 +140,10 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
     for(const cx of [x+33,x+44,x+53])for(let k=0;k<4;k++)P.dot(cx+(k%2),G-14+k*3,gray(.8));
   }
   /* shields and spears left standing where their owners stopped */
-  for(let i=0;i<70;i++){
-    const x=180+hash(i,81)*(W-360),base=G;
-    if(solids.some(s=>x>s[0]-4&&x<s[0]+s[2]+4))continue;
+  const roadAt=x=>{let f=G;for(const s of solids)if(x>=s[0]&&x<=s[0]+s[2]&&s[1]<f&&s[3]==="plateau")f=s[1];return f};
+  for(let i=0;i<Math.round(70*SPREAD*1.3);i++){
+    const x=180+hash(i,81)*(W-360),base=roadAt(x);
+    if(solids.some(s=>s[3]!=="plateau"&&x>s[0]-24&&x<s[0]+s[2]+24))continue;
     if(level.pits.some(p=>x>p[0]-6&&x<p[1]+6))continue;
     const k=hash(i,82);
     if(k<.5){const l=16+hash(i,83)*16,lean=(hash(i,84)-.5)*.5;P.cap([x,base],[x+lean*l,base-l],.6,.4,PLANK_D);P.poly([[x+lean*l-1.4,base-l],[x+lean*l,base-l-4.4],[x+lean*l+1.4,base-l]],gray(.7))}
@@ -149,9 +151,9 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
     else if(k<.86)standard(P,x,base,34+hash(i,85)*16,INKY,gray(.44),i+200);
     else rubble(P,x-8,base+1,16,EARTH_D,LIT,i+7);
   }
-  stakes(P,560,700,G,13,PLANK_D,91);stakes(P,1765,1900,G,12,PLANK_D,93);stakes(P,2540,2640,G,13,PLANK_D,95);
+  stakes(P,560,700,G,13,PLANK_D,91);stakes(P,1765,1900,G,12,PLANK_D,93);stakes(P,FIELD[0]+20,FIELD[0]+120,124,13,PLANK_D,95);
   /* the standards before the front: a long row of them, every one gone gray */
-  for(let x=2800;x<3600;x+=38)standard(P,x,x>2960&&x<3540?124:G,58+hash(x,5)*10,INKY,gray(.5),x);
+  for(let x=FRONT0;x<FRONT1;x+=38)standard(P,x,roadAt(x),58+hash(x,5)*10,INKY,gray(.5),x);
 
   /* raised ground, held up with planks; the trenches are what lies between */
   function plateau(x,top,w){
@@ -199,7 +201,8 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   for(const [x,top,w,kind] of solids){
     if(kind==="plateau")plateau(x,top,w);
   }
-  for(const [x,top,w,kind] of solids){
+  for(const [i,[x,top,w,kind]] of solids.entries()){
+    if(i===level.field_gate)continue;
     if(kind==="palisade")palisade(x,top,w);
     else if(kind==="cart")cart(x,top,w);
     else if(kind==="tower")tower(x,top,w);
@@ -240,8 +243,7 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   }
   repaint(fb.d,fb.w,colors);
   redden(fb.d);
-  writePNG("red_level.png",fb.w,fb.h,fb.d);
-  stage.level={file:"red_level.png",w:fb.w,h:fb.h,top:TOP};
+  stage.level=Object.assign(B.writeStrip("red_level",fb),{top:TOP});
 
   /* ---------- the old blood: only seen once the red has come back ----------
      Not puddles: the whole field remembers. The ground is soaked dark and wet-bright where it is
@@ -303,17 +305,17 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
     spatter(x,f-8,dir,8);
   };
   /* the ground, soaked: the whole length of the field, thicker toward the front */
-  for(let i=0;i<260;i++){
+  for(let i=0;i<Math.round(260*SPREAD);i++){
     const x=Math.round(120+hash(i,301)*(W-180));
     if(!clear(x,8))continue;
-    if(hash(i,309)>.3+.55*(1-Math.min(1,Math.abs(x-3270)/2600)))continue; /* thinner the farther from the banner, and never crowded even close to it */
+    if(hash(i,309)>.3+.55*(1-Math.min(1,Math.abs(x-BOSS)/6000)))continue; /* thinner the farther from the banner, and never crowded even close to it */
     const f=surface(x),k=hash(i,302);
     if(k<.55)soak(x,f+3+Math.round(hash(i,303)*6),6+Math.round(hash(i,304)*18),2+Math.round(hash(i,305)*3));
     else if(k<.8)spatter(x,f-1-Math.round(hash(i,307)*3),hash(i,308)>.5?1:-1,10);
     else soak(x,f+1,3+Math.round(hash(i,306)*4),1);
   }
   /* those who fell, and the beasts that fell with them */
-  for(let i=0;i<46;i++){
+  for(let i=0;i<Math.round(46*SPREAD);i++){
     const x=Math.round(210+hash(i,311)*(W-300));
     if(!clear(x,28))continue;
     const f=surface(x),dir=hash(i,312)>.5?1:-1;
@@ -321,7 +323,7 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   }
   /* heaps: where the fighting was thickest, several lying across one another */
   /* spaced enough that neighboring heaps' dithered pools never run into each other */
-  for(const hx of [640,1180,1760,2290,2850,3060,3230,3400]){
+  for(const hx of [640,1180,1760,2290,3100,3900,4600,5500,6300,7100,7800,BOSS-420,BOSS-210,BOSS-40,BOSS+130]){
     if(!clear(hx,26))continue;
     const f=surface(hx);
     for(let j=0;j<4;j++)soldier(hx+j*7-10,f-(j%2?2:0),j%2?1:-1,hx+j*13);
@@ -348,21 +350,20 @@ const EARTH=gray(.3),EARTH_D=gray(.22),MUD=gray(.17),PLANK=gray(.36),PLANK_D=gra
   for(const [p0,p1] of level.pits)for(let x=p0+5;x<p1-3;x+=7){const y=G+7+hash(x,3)*6;put(x,y,R1);put(x,y+1,R1);put(x-1,y+2,R2);put(x+1,y+3,R2);put(x,y+4,R3)}
   /* this band already carries the general ground stains above (they thicken toward the banner too),
      so it adds only a modest amount more, not a second coat over the same ground */
-  for(let i=0;i<40;i++){const x=Math.round(2990+hash(i,401)*430);if(!clear(x,6))continue;const f=surface(x);if(hash(i,405)>.7)soldier(x,f,hash(i,406)>.5?1:-1,i+500);else soak(x,f+3+Math.round(hash(i,402)*5),7+Math.round(hash(i,403)*18),2+Math.round(hash(i,404)*3))}
+  for(let i=0;i<40;i++){const x=Math.round(BOSS-280+hash(i,401)*430);if(!clear(x,6))continue;const f=surface(x);if(hash(i,405)>.7)soldier(x,f,hash(i,406)>.5?1:-1,i+500);else soak(x,f+3+Math.round(hash(i,402)*5),7+Math.round(hash(i,403)*18),2+Math.round(hash(i,404)*3))}
   /* the standards of the front, soaked to the rags */
-  for(let x=2800;x<3600;x+=38){const base=x>2960&&x<3540?124:G,top=base-(58+hash(x,5)*10);for(let k=0;k<10;k++)put(x+1+(k%3),top+3+k,k<6?R2:R3,1);for(let k=0;k<4;k++)streak(x+3+k%2,top+10+k,12+k*4,k%2===0)}
-  writePNG("red_blood.png",blood.w,blood.h,blood.d);
-  stage.blood={file:"red_blood.png",w:blood.w,h:blood.h,top:TOP};
+  for(let x=FRONT0;x<FRONT1;x+=38){const base=roadAt(x),top=base-(58+hash(x,5)*10);for(let k=0;k<10;k++)put(x+1+(k%3),top+3+k,k<6?R2:R3,1);for(let k=0;k<4;k++)streak(x+3+k%2,top+10+k,12+k*4,k%2===0)}
+  stage.blood=Object.assign(B.writeStrip("red_blood",blood),{top:TOP});
 }
 
 /* ---------- the shut ways, drawn by the game over the stage until she opens them ---------- */
-function patch(name,w,h,paintClosed,paintOpen){
+function patch(name,w,h,paintClosed,paintOpen,ox,oy){
   for(const [suffix,paint] of [["",paintClosed],["_open",paintOpen]]){
     const fb=makeFB(0,0,w,h,1),P=painter(fb);
     paint(P);repaint(fb.d,fb.w,colors);redden(fb.d);
     writePNG("red_"+name+suffix+".png",fb.w,fb.h,fb.d);
   }
-  stage[name]={file:"red_"+name+".png",open:"red_"+name+"_open.png",w,h};
+  stage[name]={file:"red_"+name+".png",open:"red_"+name+"_open.png",w,h,ox:ox||0,oy:oy||0};
 }
 /* the mark of a sealed way: bound with pale cord, knotted over a pale disc */
 function sealMark(P,cx,cy,r){
@@ -380,7 +381,7 @@ patch("gate",32,84,P=>{
   P.rect(0,0,32,84,gray(.2));P.rect(3,4,26,80,"#020203");
   P.poly([[3,4],[9,6],[10,83],[3,83]],PLANK_D);P.poly([[29,4],[24,7],[23,83],[29,83]],PLANK_D);
   P.line(9,6,10,83,RIM);P.line(4,30,8,33,gray(.8));P.line(25,46,29,43,gray(.8));
-});
+},6,84);
 /* the kennel door in the trench wall, and what is behind it */
 patch("kennel",26,26,P=>{
   P.rect(0,0,26,26,PLANK_D);for(let x=0;x<26;x+=5)P.line(x,0,x,25,INKY);
@@ -393,6 +394,35 @@ patch("kennel",26,26,P=>{
   for(const [x,y,s] of [[5,6,1],[11,5,.8],[17,7,.9],[8,14,.7],[15,15,.8]]){P.dot(x+1,y-2,gray(.5));P.poly([[x,y],[x+5*s,y+1*s],[x+6*s,y+3*s],[x+2*s,y+4*s],[x-.6,y+2.4*s]],gray(.8));P.dot(x+2,y+1,"#020203")}
   P.line(3,22,22,22,gray(.4));for(const x of [5,10,15,20])P.oval(x,23.5,1.6,1.2,gray(.5));
 });
+
+/* a plank door in a wall, the two the climb added: the shed, and the council tower with its bill */
+const door=P=>{
+  P.rect(0,0,24,40,gray(.2));P.rect(2,3,20,37,PLANK);for(let x=6;x<22;x+=5)P.line(x,3,x,39,INKY);
+  P.rect(2,10,20,2,INKY);P.rect(2,30,20,2,INKY);for(const x of [3,8,13,18]){P.dot(x,10,gray(.6));P.dot(x,30,gray(.6))}
+  P.line(0,0,23,0,RIM);P.oval(18,21,1.6,1.6,gray(.75));
+};
+const room=P=>{P.rect(0,0,24,40,gray(.3));P.rect(2,2,20,38,"#020203");P.line(0,0,23,0,RIM);P.line(2,3,2,39,PLANK_D)};
+patch("shed",24,40,P=>{door(P);sealMark(P,11,20,5)},P=>{
+  room(P);
+  /* a cold brazier on three legs, and a cairn of stones */
+  P.poly([[4,29],[13,29],[11,33],[6,33]],gray(.5));P.line(4,29,13,29,gray(.8));P.line(6,33,4,39,gray(.4));P.line(11,33,13,39,gray(.4));P.line(8,33,8,39,gray(.4));
+  P.oval(18,37,4,3,gray(.45));P.oval(17,32,3,2.6,gray(.55));P.oval(18,28,2,2,gray(.65));
+},12,40);
+patch("playbill",24,40,P=>{door(P);sealMark(P,11,20,5)},P=>{
+  room(P);
+  P.poly([[5,8],[13,8],[11,13],[15,17],[19,16],[19,26],[5,26]],gray(.82));P.dot(12,8,gray(.4));
+  for(const y of [12,15,19,22])P.line(7,y,y<18?10:17,y,gray(.3));
+},12,40);
+/* the palisade at the field's far end, until the last wave is down */
+{
+  const s=level.solids[level.field_gate],w=s[2]+2,h=level.ground-24-s[1];
+  const fb=makeFB(0,0,w,h+5,1),P=painter(fb);
+  for(let lx=1,i=0;lx<w-1;lx+=4,i++){P.rect(lx,7,4,h-2,i%2?PLANK:PLANK_D);P.line(lx,7,lx,h+4,INKY);P.poly([[lx,7],[lx+2,0],[lx+4,7]],PLANK_D);P.dot(lx+2,1,RIM)}
+  for(let y=20;y<h;y+=48){P.rect(0,y,w,3,INKY);P.line(0,y,w-1,y,gray(.5))}
+  P.line(w-2,7,w-2,h+4,LIT);
+  repaint(fb.d,fb.w,colors);redden(fb.d);writePNG("red_fieldgate.png",fb.w,fb.h,fb.d);
+  stage.fieldgate={file:"red_fieldgate.png",w:fb.w,h:fb.h};
+}
 
 /* ---------- in front of everything: stakes and stones along the bottom edge of the screen ---------- */
 {

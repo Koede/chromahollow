@@ -105,6 +105,7 @@ const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in 
 const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
+const PropsArt := preload("res://props_art.gd")      # the survivors, ferryman, orderlies, lanterns, doors, hearth and the ward's fixtures
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
 const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
@@ -242,7 +243,7 @@ shader_type canvas_item;
 uniform float amount = 0.0;
 uniform vec3 sheen : source_color = vec3(0.93, 0.27, 0.23);
 void fragment() {
-	vec4 t = texture(TEXTURE, UV);
+	vec4 t = COLOR; // the texture times the draw color: flat shapes keep their own color
 	float sat = max(t.r, max(t.g, t.b)) - min(t.r, min(t.g, t.b));
 	if (t.a < 0.5 || sat > 0.12 || amount <= 0.0) {
 		COLOR = t;
@@ -1767,7 +1768,7 @@ func _react() -> void:
 				_burst(e.pos, 16, Color(BLUE, 0.9), 2.0, 0.04, 36)
 			"ebb":
 				_play("seal", 0.5, -4.0)
-			# ---- the Violet Hospice (placeholders until its own sounds are made)
+			# ---- the Violet Hospice
 			"sluice_open":
 				_play("gush", 1.0, -2.0)
 			"valve":
@@ -1813,6 +1814,31 @@ func _react() -> void:
 				_play("land", 0.6, -4.0)
 			"reform":
 				_play("creak", 0.9, -6.0)
+			# ---- the other bosses, wakings and hazards that were silent
+			"warden_down":
+				shake = maxi(shake, 14)
+				_play("crash", 0.7, -2.0)
+				_play("whump", 0.6, -2.0)
+			"gardener_phase":
+				shake = maxi(shake, 8)
+				_play("rustle", 0.6)
+				_play("creak", 0.6, -4.0)
+			"garden_open":
+				_play("rustle", 0.8, -2.0)
+				_play("swell", 1.1, -6.0)
+			"field_won":
+				_play("swell", 0.8, -2.0)
+				_play("bell", 0.6, -8.0)
+			"cog_wake":
+				_play("clunk", 1.2, -4.0)
+			"foe_fire":
+				_play("kindle", 0.8, -4.0)
+			"ignite":
+				_play("kindle", 1.3, -8.0)
+			"hook":
+				_play("chain", 1.2, -6.0)
+			"tinder_lit":
+				_play("kindle", 1.0, -6.0)
 			# ---- Sable in the village
 			"mate_jump":
 				_play("jump", 0.85 if not e.wall else 1.05, -5.0)
@@ -2574,7 +2600,19 @@ func _tiled(c: CanvasItem, file: String, w: int, slide: float, y: float, tint: C
 
 func _layer_at(c: CanvasItem, d: Dictionary, tint := Color.WHITE) -> void:
 	var slide := float(d.slide)
-	c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)), tint)
+	_strip(c, d, Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)), tint)
+
+
+## A long picture at `at`: whole, or (past 4096 px, see bake-lib.js writeStrip) the pieces of it that are on screen.
+func _strip(c: CanvasItem, d: Dictionary, at: Vector2, tint := Color.WHITE) -> void:
+	if not d.has("tiles"):
+		c.draw_texture(_texture(d.file), at, tint)
+		return
+	var w := float(d.tile)
+	for i in (d.tiles as Array).size():
+		var x := at.x + w * i
+		if x < VIEW.x + 8.0 and x + w > -8.0:
+			c.draw_texture(_texture(d.tiles[i]), Vector2(x, at.y), tint)
 
 
 ## Moving light on the walls: slow pale flecks that drift and wink, drawn as dither (single pixels), not as glow.
@@ -2787,11 +2825,10 @@ func _paint_back_plain(c: CanvasItem) -> void:
 		_paint_plain_ground(c, col)
 	for i in game.lit + 1:
 		var at := _screen(float(game.lanterns[i]) + 5.0, float(game.lantern_y[i]))
-		c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), col.darkened(0.7))
-		c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color(col.lightened(0.3), 0.9))
+		PropsArt.lantern(c, at, col, tick)
 	if game.exit_x > 0.0:
 		var e := _screen(game.exit_x, game.ground)
-		c.draw_rect(Rect2(e.x - 6, e.y - 30, 12, 30), Color(col, 0.35))
+		PropsArt.door(self, c, e, col, 0.4)
 	_paint_tertiary(c)
 
 
@@ -2845,12 +2882,28 @@ func _paint_tertiary(c: CanvasItem) -> void:
 
 func _paint_veins(c: CanvasItem) -> void:
 	var vs = game.veins
+	var casing := Color(0.07, 0.03, 0.12)
 	for id: String in vs.veins:
 		var v: Dictionary = vs.veins[id]
 		var col := RED if v.color == "red" else BLUE
 		var pts: Array = v.pts
+		# the pipe: an iron casing, a tint of what it carries, a lit top edge
 		for i in range(1, pts.size()):
-			c.draw_line(_screen((pts[i - 1] as Vector2).x, (pts[i - 1] as Vector2).y), _screen((pts[i] as Vector2).x, (pts[i] as Vector2).y), Color(col, 0.25), 3.0)
+			var a := _screen((pts[i - 1] as Vector2).x, (pts[i - 1] as Vector2).y)
+			var z := _screen((pts[i] as Vector2).x, (pts[i] as Vector2).y)
+			c.draw_line(a, z, casing, 6.0)
+			c.draw_line(a, z, Color(col, 0.22), 3.0)
+			var up := Vector2(0, -3) if absf(z.x - a.x) >= absf(z.y - a.y) else Vector2(-3, 0)
+			c.draw_line(a + up, z + up, Color(0.5, 0.38, 0.68, 0.7), 1.0)
+		# a flange at each joint and every 40 px between
+		var d := 0.0
+		while d <= float(v.len):
+			var at: Vector2 = vs.point_at(id, d)
+			var o := _screen(at.x, at.y)
+			if o.x > -6.0 and o.x < VIEW.x + 6.0:
+				c.draw_rect(Rect2(o.x - 1, o.y - 4, 3, 8), casing)
+				c.draw_rect(Rect2(o.x, o.y - 4, 1, 1), Color(0.6, 0.48, 0.8))
+			d += 40.0
 	for src: String in vs.flows:
 		var fl: Dictionary = vs.flows[src]
 		var done := 0.0
@@ -2864,6 +2917,8 @@ func _paint_veins(c: CanvasItem) -> void:
 					var a: Vector2 = vs.point_at(id, d)
 					var b: Vector2 = vs.point_at(id, minf(d + 4.0, upto))
 					c.draw_line(_screen(a.x, a.y), _screen(b.x, b.y), col, 2.0)
+					if posmod(int(d / 4.0) - tick / 4, 6) == 0:
+						c.draw_line(_screen(a.x, a.y), _screen(b.x, b.y), col.lightened(0.55), 1.0)
 					d += 4.0
 			done += float(v.len)
 	for s: Dictionary in vs.sluices:
@@ -2905,7 +2960,20 @@ func _paint_veins(c: CanvasItem) -> void:
 	for g: Dictionary in vs.gates:
 		if int(g.solid) >= 0 and not g.open:
 			var r: Rect2 = game.blocks[int(g.solid)].rect
-			c.draw_rect(Rect2(_screen(r.position.x, r.position.y), r.size), Color(0.35, 0.2, 0.55, 0.85))
+			# a barred iron gate, riveted to a rail at its head and foot
+			var o := _screen(r.position.x, r.position.y)
+			c.draw_rect(Rect2(o, r.size), Color(0.1, 0.05, 0.17, 0.9))
+			var bx := 1.0
+			while bx < r.size.x - 1.0:
+				c.draw_rect(Rect2(o.x + bx, o.y, 2, r.size.y), Color(0.34, 0.22, 0.52))
+				c.draw_rect(Rect2(o.x + bx, o.y, 1, r.size.y), Color(0.58, 0.45, 0.78))
+				bx += 4.0
+			var by := 0.0
+			while by < r.size.y:
+				c.draw_rect(Rect2(o.x - 1, o.y + by, r.size.x + 2.0, 3), Color(0.22, 0.13, 0.36))
+				c.draw_rect(Rect2(o.x + 1, o.y + by + 1.0, 1, 1), Color(0.85, 0.75, 1.0))
+				c.draw_rect(Rect2(o.x + r.size.x - 2.0, o.y + by + 1.0, 1, 1), Color(0.85, 0.75, 1.0))
+				by += minf(28.0, maxf(3.0, r.size.y - 3.0 - by)) if by < r.size.y - 3.0 else 3.0
 	for sl: Dictionary in vs.slabs:
 		var w := float(Sim.ICE.w)
 		var o := _screen(float(sl.x) - w * 0.5, float(sl.y))
@@ -2916,7 +2984,7 @@ func _paint_veins(c: CanvasItem) -> void:
 	_paint_matron_room(c)
 
 
-## The Hearthwarden's hall (placeholder): its great hearth at the far end (banked and dull once the Warden is down and she
+## The Hearthwarden's hall: its great hearth at the far end (banked and dull once the Warden is down and she
 ## has taken the orange, a roaring bed of coals while it lives), the draught cord that feeds it (a dry wick at the height
 ## of her shield, with a gap where a slash has cut it), and the door of heat that shuts behind her while the fight lasts.
 func _paint_hearth_hall(c: CanvasItem) -> void:
@@ -2926,11 +2994,7 @@ func _paint_hearth_hall(c: CanvasItem) -> void:
 	var lv := Sim.level("orange")
 	var hx := float(lv.get("hearth", game.arena[1] - 60.0))
 	var out: bool = game.warden_taken
-	var o := _screen(hx - 34.0, fy - 44.0)
-	c.draw_rect(Rect2(o.x, o.y, 68, 44), Color(0.14, 0.07, 0.04))
-	c.draw_rect(Rect2(o.x + 6, o.y + 18, 56, 26), Color(1.0, 0.45, 0.1, 0.25 if out else 0.8))
-	c.draw_rect(Rect2(o.x + 14, o.y + 26, 40, 18), Color(1.0, 0.8, 0.3, 0.1 if out else 0.7))
-	c.draw_rect(Rect2(o.x, o.y, 68, 44), Color(0.55, 0.3, 0.14), false, 1.0)
+	PropsArt.hearth(self, c, _screen(hx, fy), out)
 	if game.flame != null and game.flame.edges.has("hw_feed"):
 		var ed = game.flame.edges["hw_feed"]
 		var gaps: Array = ed.gaps
@@ -2945,25 +3009,19 @@ func _paint_hearth_hall(c: CanvasItem) -> void:
 				var b: Vector2 = ed.pos_at(int(marks[i + 1]))
 				c.draw_line(_screen(a.x, a.y), _screen(b.x, b.y), Color(0.75, 0.5, 0.25, 0.9), 1.0)
 	if game.locked.x >= 0.0:
-		var d := _screen(float(game.arena[0]) - 6.0, fy - 120.0)
-		c.draw_rect(Rect2(d.x, d.y, 6, 120), Color(1.0, 0.5, 0.15, 0.45 + 0.2 * sin(float(tick) * 0.2)))
+		PropsArt.heat_wall(self, c, _screen(float(game.arena[0]) - 6.0, fy - 120.0))
 
 
-## The Long Ward's placeholders: a trough of red light and a trough of blue at the ends of her arena, the linen
+## The Long Ward: a trough of red light and a trough of blue at the ends of her arena, the linen
 ## columns that fall in the second and third phase (a pale line shows where, then a column drops), and the dark that
-## comes when the third phase starts. (Placeholder.)
+## comes when the third phase starts.
 func _paint_matron_room(c: CanvasItem) -> void:
 	if game.arena.is_empty():
 		return
 	var floor_y := game.ground
 	var drained: bool = game.ending_t >= Sim.ENDING_DRAIN
 	for side in 2:
-		var x: float = float(game.arena[side])
-		var o := _screen(x - 8.0, floor_y - 10.0)
-		var col := RED if side == 0 else BLUE
-		c.draw_rect(Rect2(o.x, o.y, 16, 10), Color(0.1, 0.05, 0.16))
-		c.draw_rect(Rect2(o.x + 2, o.y + 2, 12, 6), Color(col, 0.12 if drained else 0.55))
-		c.draw_rect(Rect2(o.x, o.y, 16, 10), Color(col, 0.35 if drained else 0.9), false, 1.0)
+		PropsArt.trough(self, c, _screen(float(game.arena[side]), floor_y), RED if side == 0 else BLUE, drained)
 	_paint_hospice_story(c)
 	for h: Dictionary in game.hazards:
 		var t := int(h.t)
@@ -2972,20 +3030,18 @@ func _paint_matron_room(c: CanvasItem) -> void:
 		if t < Sim.LINEN_DROP:
 			c.draw_rect(Rect2(o.x, o.y + 200.0 - 2.0, w, 2), Color(0.95, 0.92, 0.85, 0.3 + 0.5 * float(t) / float(Sim.LINEN_DROP)))
 		else:
-			c.draw_rect(Rect2(o.x, o.y, w, 200.0), Color(0.95, 0.92, 0.85, 0.85))
+			PropsArt.linen(c, o, w, 200.0)
 	if game.dark and not game.matron_done:
 		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.02, 0.0, 0.06, 0.45))
 
 
-## The Hospice's story pieces, as flat placeholders: the Matron's bed and the bar of pale light that falls on it when
-## the skylight opens, the orderlies (a figure and a low lamp: the Orderly room, the Cot, the Ledger, and one at the door of
-## the Long Ward who sets the lamp down), the doors between the wings, the ferry at the dock.
+## The Hospice's story pieces: the Matron's bed and the bar of pale light that falls on it when the skylight opens,
+## the orderlies (the Orderly room, the Cot, the Ledger, and one at the door of the Long Ward who sets the lamp down),
+## the doors between the wings, the dock and the ledger's shelves.
 func _paint_hospice_story(c: CanvasItem) -> void:
 	var fy: float = game.ground
 	if game.bed_x > 0.0:
-		var b := _screen(game.bed_x - 28.0, fy - 14.0)
-		c.draw_rect(Rect2(b.x, b.y, 56, 14), Color(0.16, 0.1, 0.24))
-		c.draw_rect(Rect2(b.x, b.y, 56, 3), Color(0.58, 0.45, 0.78))
+		PropsArt.bed(c, _screen(game.bed_x, fy))
 		if game.ending_t >= Sim.ENDING_SKY:
 			var a := clampf(float(game.ending_t - Sim.ENDING_SKY) / 90.0, 0.0, 1.0)
 			var l := _screen(game.bed_x - 18.0, fy - 200.0)
@@ -2995,27 +3051,15 @@ func _paint_hospice_story(c: CanvasItem) -> void:
 		orderlies.append(float(game.arena[0]) + 20.0)
 	for ox: float in orderlies:
 		var lamp_off: bool = ox == float(game.arena[0]) + 20.0 and game.ending_t > 330
-		var o := _screen(ox, fy)
-		c.draw_rect(Rect2(o.x - 3, o.y - 22, 6, 22), Color(0.3, 0.2, 0.45))
-		c.draw_rect(Rect2(o.x - 2, o.y - 26, 4, 4), Color(0.62, 0.5, 0.8))
-		if not lamp_off:
-			c.draw_rect(Rect2(o.x + 4, o.y - 12, 3, 4), Color(1.0, 0.8, 0.4, 0.9))
+		PropsArt.orderly(self, c, _screen(ox, fy), not lamp_off)
 	if game.owns("purple"):
 		for w: Dictionary in game.warps:
 			if String(w.needs) == "" or game._warp_ok(String(w.needs)):
-				var d := _screen(float(w.at), float(w.y))
-				c.draw_rect(Rect2(d.x - 5, d.y - 40, 10, 40), Color(PURPLE_DROP, 0.25))
-				c.draw_rect(Rect2(d.x - 5, d.y - 40, 10, 40), Color(PURPLE_DROP, 0.8), false, 1.0)
+				PropsArt.door(self, c, _screen(float(w.at), float(w.y)), PURPLE_DROP, 0.4)
 	if game.dock_x > 0.0:
-		var d := _screen(game.dock_x - 22.0, fy)
-		c.draw_rect(Rect2(d.x, d.y - 6, 44, 6), Color(0.2, 0.12, 0.3))
-		c.draw_rect(Rect2(d.x + 4, d.y - 14, 2, 8), Color(0.4, 0.3, 0.55))
+		PropsArt.dock(c, _screen(game.dock_x, fy))
 	if game.ledger_x > 0.0:
-		var o := _screen(game.ledger_x + 40.0, fy)
-		c.draw_rect(Rect2(o.x, o.y - 50, 60, 4), Color(0.4, 0.3, 0.55))
-		c.draw_rect(Rect2(o.x, o.y - 30, 60, 4), Color(0.4, 0.3, 0.55))
-		for i in 6:
-			c.draw_rect(Rect2(o.x + 4 + i * 9, o.y - 57 if i % 2 == 0 else o.y - 37, 6, 7), Color(0.78, 0.64, 0.91, 0.8))
+		PropsArt.shelves(c, _screen(game.ledger_x + 40.0, fy))
 
 
 ## A basin as a bowl: red and blue meet in it, the stir is a swirl of the two, and when it sets it is dusk-glass.
@@ -3050,37 +3094,11 @@ func _sheened() -> bool:
 	return SHEEN_ON and (stage == "red" or stage == "blue" or stage == "yellow")
 
 
-## A sealed way the climb added before its art: a shut door in the wall, and once the slash has
-## cut it, the dark room behind with what it keeps (the shed: a cold brazier and a cairn; the
-## council tower: a torn bill on the wall). Placeholder shapes until the pictures are drawn.
-func _paint_seal_placeholder(c: CanvasItem, s: Dictionary) -> void:
-	var base := game.stand_y(float(s.x))
-	var at := _screen(float(s.x) - 12.0, base - 40.0)
-	var ink := Color(0.12, 0.02, 0.03)
-	var rose := Color(0.93, 0.72, 0.7)
-	if not s.open:
-		c.draw_rect(Rect2(at, Vector2(24, 40)), Color(0.36, 0.08, 0.1))
-		c.draw_rect(Rect2(at, Vector2(24, 40)), ink, false, 1.0)
-		for i in 3:
-			c.draw_rect(Rect2(at + Vector2(2, 8 + i * 12), Vector2(20, 1)), ink)
-		return
-	c.draw_rect(Rect2(at, Vector2(24, 40)), ink)
-	c.draw_rect(Rect2(at, Vector2(24, 40)), rose, false, 1.0)
-	if s.id == "shed":
-		c.draw_rect(Rect2(at + Vector2(4, 30), Vector2(8, 10)), Color(0.55, 0.2, 0.12))   # the brazier, cold
-		c.draw_rect(Rect2(at + Vector2(15, 26), Vector2(6, 14)), Color(0.5, 0.42, 0.42))  # the cairn
-	elif s.id == "playbill":
-		c.draw_rect(Rect2(at + Vector2(5, 8), Vector2(14, 18)), rose)
-		c.draw_rect(Rect2(at + Vector2(12, 8), Vector2(7, 9)), ink)  # torn
-
-
 func _paint_back(c: CanvasItem) -> void:
 	if _plain_stage():
 		_paint_back_plain(c)
 		return
-	if level.get("tall", false):
-		_paint_back_tall(c)
-	elif stage == "yellow":
+	if stage == "yellow":
 		_paint_back_yellow(c)
 	elif WorldArt.has_art(stage, atlas):
 		WorldArt.paint_back(self, c)   # the green and orange worlds' own pictures
@@ -3122,7 +3140,7 @@ func _paint_back(c: CanvasItem) -> void:
 			# once the red is back, the middle distance is stained too, coming in as the old blood spreads
 			var d: Dictionary = art.mid_old
 			var slide := float(d.slide)
-			c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)),
+			_strip(c, d, Vector2(-roundf(eye_cam.x * slide), -roundf(eye_cam.y * slide)),
 				Color(1, 1, 1, clampf((blood_reach - 20.0) / 200.0, 0.0, 1.0)))
 	if world == "gray" or world == "yellow":
 		# pale motes adrift in the moonlight (in the Sanctum, in its light), behind everything she touches
@@ -3136,14 +3154,15 @@ func _paint_back(c: CanvasItem) -> void:
 			c.draw_rect(Rect2(roundf(mx), roundf(my), 1, 1), Color(bone, 0.25 + 0.3 * hx))
 	if stage == "yellow":
 		_paint_tower(c)
-	elif level.get("tall", false):
-		_paint_level_tall(c)
 	elif stage == "green":
 		_paint_green(c)
 	elif WorldArt.has_art(stage, atlas):
 		WorldArt.paint_level(self, c)
 	else:
-		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
+		_strip(c, art.level, _screen(0.0, float(art.level.top)))
+		if stage == "red" and game.field_gate >= 0 and not game.blocks[game.field_gate].open:
+			var r: Rect2 = game.blocks[game.field_gate].rect
+			c.draw_texture(_texture(art.fieldgate.file), _screen(r.position.x - 1.0, r.position.y - 5.0))
 	BloomPaint.paint(self, c, game, bloom)
 	if stage == "home":
 		_paint_home(c)
@@ -3152,11 +3171,10 @@ func _paint_back(c: CanvasItem) -> void:
 	# the ways that are shut, or have been cut open
 	for s: Dictionary in game.seals:
 		if not art.has(s.id):
-			_paint_seal_placeholder(c, s)
 			continue
 		var d: Dictionary = art[s.id]
 		var base := game.stand_y(float(s.x))
-		var at := _screen(float(s.x) - 6.0, base - float(d.h)) if s.id == "gate" else _screen(float(s.x), base)
+		var at := _screen(float(s.x) - float(d.get("ox", 0)), base - float(d.get("oy", 0)))
 		c.draw_texture(_texture(d.open if s.open else d.file), at)
 	if game.veins != null:
 		_paint_veins(c)
@@ -3164,7 +3182,7 @@ func _paint_back(c: CanvasItem) -> void:
 	if stage != "green" and stage != "home" and game.survivors != null:
 		var tint: Color = {"blue": BLUE, "yellow": GOLD, "orange": ORANGE_SPARK, "purple": PURPLE_DROP}.get(stage, bone)
 		for s: Dictionary in game.survivors.here:
-			_paint_survivor(c, float(s.x), tint)  # the world's lingering survivor (green's is drawn with its stage)
+			_paint_survivor(c, float(s.x), tint, String(s.id))  # the world's lingering survivor (green's is drawn with its stage)
 	RavenPaint.paint(self, c, game, bloom)
 	if stage == "orange":
 		MovingArt.paint_hearth(self, c)
@@ -3327,19 +3345,15 @@ func _paint_hub(c: CanvasItem) -> void:
 	var ground := game.ground
 	var pale := Color(bone, 0.9)
 	for s: Dictionary in game.survivors.in_hub():
-		_paint_survivor(c, float(s.x), {"green": GREEN_DROP, "orange": ORANGE_SPARK, "blue": BLUE, "yellow": GOLD, "purple": PURPLE_DROP}.get(String(s.world), pale))
+		_paint_survivor(c, float(s.x), {"green": GREEN_DROP, "orange": ORANGE_SPARK, "blue": BLUE, "yellow": GOLD, "purple": PURPLE_DROP}.get(String(s.world), pale), String(s.id))
 	for d: Dictionary in hub.deps:
 		if hub.world_of(game, d) == "" and String(d.phase) != "gone":
 			continue
 		match String(d.kind):
 			"ferry":
 				if String(d.phase) == "here" or String(d.phase) == "gone":
-					# the ferryman, a hooded ink figure with a pale eye and his oar, beside the empty boat
-					var o := _screen(float(d.x0) - 14.0, ground)
-					c.draw_rect(Rect2(o.x - 3, o.y - 22, 7, 22), ink)
-					c.draw_rect(Rect2(o.x - 2, o.y - 21, 5, 5), ink.lightened(0.15))
-					c.draw_rect(Rect2(o.x + 1, o.y - 19, 1, 1), pale)
-					c.draw_rect(Rect2(o.x + 6, o.y - 30, 1, 30), ink)
+					# the ferryman beside the empty boat
+					PropsArt.ferryman(self, c, _screen(float(d.x0) - 14.0, ground))
 			"shine":
 				var sh_x := float(d.x)
 				var seen: bool = int(d.get("seen", 0)) == 1
@@ -3360,8 +3374,7 @@ func _paint_hub(c: CanvasItem) -> void:
 				for i in int(d.shown):
 					var s: Array = d.steps[i]
 					var so := _screen(float(s[0]), float(s[1]))
-					c.draw_rect(Rect2(so.x, so.y, float(s[2]), 4), Color(1.0, 0.92, 0.55, 0.9))
-					c.draw_rect(Rect2(so.x, so.y + 4, float(s[2]), 2), Color(1.0, 0.92, 0.55, 0.3))
+					PropsArt.stone(c, so, float(s[2]), Color(1.0, 0.92, 0.55))
 				if String(d.phase) == "open":
 					_paint_hub_door(c, d, Color(1.0, 0.92, 0.55))
 			"reveal":
@@ -3375,21 +3388,21 @@ func _paint_hub(c: CanvasItem) -> void:
 				for i in int(d.shown):
 					var s: Array = stones[i]
 					var so := _screen(float(s[0]), float(s[1]))
-					c.draw_rect(Rect2(so.x, so.y, float(s[2]), 4), Color(tint, 0.9))
 					if vine:
-						c.draw_rect(Rect2(so.x + float(s[2]) * 0.5, so.y + 4, 1, 28), Color(tint, 0.6))
+						# the stem that holds it up, with a leaf either side
+						var stem := so.x + roundf(float(s[2]) * 0.5)
+						for k in 28:
+							c.draw_rect(Rect2(stem + roundf(sin(k * 0.45)), so.y + 4 + k, 1, 1), Color(tint.darkened(0.2), 0.9))
+							if k % 9 == 4:
+								c.draw_rect(Rect2(stem + (2 if k % 2 == 0 else -4), so.y + 3 + k, 3, 2), Color(tint, 0.8))
+					PropsArt.stone(c, so, float(s[2]), tint)
 				if String(d.phase) == "open":
 					_paint_hub_door(c, d, tint)
 
 
 ## A door at the top of a hub path: a tall pale frame that fills as she stands in it.
 func _paint_hub_door(c: CanvasItem, d: Dictionary, tint: Color) -> void:
-	var o := _screen(float(d.door[0]), float(d.door[1]))
-	var fill := clampf(float(d.t) / float(Hub.DOOR_STAY), 0.0, 1.0)
-	c.draw_rect(Rect2(o.x - 7, o.y - 34, 14, 34), Color(tint, 0.25 + 0.5 * fill))
-	c.draw_rect(Rect2(o.x - 8, o.y - 36, 16, 2), Color(tint, 0.9))
-	c.draw_rect(Rect2(o.x - 8, o.y - 36, 2, 36), Color(tint, 0.9))
-	c.draw_rect(Rect2(o.x + 6, o.y - 36, 2, 36), Color(tint, 0.9))
+	PropsArt.door(self, c, _screen(float(d.door[0]), float(d.door[1])), tint, clampf(float(d.t) / float(Hub.DOOR_STAY), 0.0, 1.0))
 
 
 func _paint_home(c: CanvasItem) -> void:
@@ -3463,65 +3476,6 @@ func _paint_home(c: CanvasItem) -> void:
 ## PLACEHOLDER art for the battlefield: the Red Kingdom is 10,140 px wide, too large to bake as one
 ## picture, so the sky and the ground are drawn here with rectangles, in the same ramp of reds, until
 ## there is baked art for it, and two far ridges of blocky teeth slide behind it.
-const TALL_SKY := [Color("2a0a0e"), Color("5b1a20"), Color("8c3a3e"), Color("b8666a")]
-
-
-func _paint_back_tall(c: CanvasItem) -> void:
-	var span := maxf(1.0, -float(level.top))
-	var alt := clampf(-eye_cam.y / span, 0.0, 1.0)
-	for band in 18:
-		var t0 := clampf(alt + (band - 9.0) * 0.012, 0.0, 1.0) * (TALL_SKY.size() - 1.0)
-		var i0 := mini(int(t0), TALL_SKY.size() - 2)
-		var col: Color = (TALL_SKY[i0] as Color).lerp(TALL_SKY[i0 + 1], t0 - i0)
-		c.draw_rect(Rect2(0, band * 10, 320, 10), col)
-	# a pale disc of a sun, high and far
-	c.draw_circle(Vector2(250, 40 + alt * 20.0), 14.0, Color("e8b4b0"))
-	c.draw_circle(Vector2(250, 40 + alt * 20.0), 10.0, Color("ffd9d3"))
-	for layer in 2:
-		var slide := 0.12 + layer * 0.2
-		var base := 150.0 - layer * 22.0 + clampf(-eye_cam.y * slide * 0.1, 0.0, 400.0)
-		var col2: Color = Color("3a0f14") if layer == 0 else Color("1c0306")
-		var off := -roundf(eye_cam.x * slide)
-		var step := 28
-		var x := int(-fposmod(off, float(step))) - step
-		while x < 340:
-			var k := int(floorf((x - off) / float(step)))
-			var h := 10.0 + fposmod(sin(k * 12.9898 + layer * 7.0) * 43758.5453, 1.0) * 26.0
-			c.draw_rect(Rect2(x, base - h * 0.5, step, 400), col2)
-			c.draw_rect(Rect2(x + step * 0.25, base - h, step * 0.5, h * 0.5 + 2), col2)
-			x += step
-
-
-## The ridge's ground and walls as plain shapes: dark blood, a pale rose lip, an ink rim.
-func _paint_level_tall(c: CanvasItem) -> void:
-	for b: Dictionary in game.blocks:
-		if b.open:
-			continue
-		var r: Rect2 = b.rect
-		var tl := _screen(r.position.x, r.position.y)
-		var sz := Vector2(r.size.x, r.size.y)
-		if tl.x > 330.0 or tl.x + sz.x < -10.0 or tl.y > 190.0 or tl.y + sz.y < -10.0:
-			continue
-		var kind := String(b.kind)
-		var fill := Color("35090d")
-		if kind == "palisade":
-			fill = Color("4a1218")
-		elif kind == "gate":
-			fill = Color("6a2228")
-		elif kind == "tower" or kind == "cart":
-			fill = Color("2a0709")
-		c.draw_rect(Rect2(tl, sz), fill)
-		c.draw_rect(Rect2(tl.x, tl.y, 1, sz.y), INK_RED)
-		c.draw_rect(Rect2(tl.x + sz.x - 1, tl.y, 1, sz.y), INK_RED)
-		c.draw_rect(Rect2(tl.x, tl.y, sz.x, 2), PALE_RED)
-		c.draw_rect(Rect2(tl.x, tl.y + 2, sz.x, 1), INK_RED)
-	# the ground itself, below the first tier
-	var g0 := _screen(0.0, game.ground)
-	c.draw_rect(Rect2(0, g0.y, 330, 400), Color("35090d"))
-	c.draw_rect(Rect2(0, g0.y, 330, 2), PALE_RED)
-	for p: Array in game.pits:
-		var a := _screen(float(p[0]), game.ground)
-		c.draw_rect(Rect2(a.x, a.y, float(p[1]) - float(p[0]), 400), Color("0a0102"))
 
 
 ## The banner, seen far off: a thin dark pole and a red pennant standing on the far layer's
@@ -3613,8 +3567,6 @@ func _said_at() -> Vector2i:
 ## How strongly the far banner shows now: 0 before she has been on the tower, away from it, or once
 ## the fight under it has begun.
 func _far_alpha() -> float:
-	if level.get("tall", false):
-		return 0.0  # the far banner and its council are drawn on the baked far layer, which the battlefield does not use yet
 	if stage != "red" or far_seen < 0 or front_begun or game.has_red or game.bearer.state == "dead":
 		return 0.0
 	return clampf(far_seen / 40.0, 0.0, 1.0) \
@@ -3638,8 +3590,8 @@ func _far_skyline(x: int) -> float:
 
 ## The old blood, over the ground she fought across.
 func _paint_blood(c: CanvasItem) -> void:
-	if stage == "red" and blood_reach >= 0.0 and not level.get("tall", false):
-		c.draw_texture(_texture(art.blood.file), _screen(0.0, float(art.blood.top)))
+	if stage == "red" and blood_reach >= 0.0:
+		_strip(c, art.blood, _screen(0.0, float(art.blood.top)))
 
 
 ## The way she is drawn facing: as the rules have it, but while she looks about for Sable (as the
@@ -4061,10 +4013,10 @@ func _paint_flat(c: CanvasItem) -> void:
 ## What stands in front of her: dark stones and grass along the bottom edge, sliding by faster
 ## than the ground she walks on, and in Gray Hollow a few pale motes adrift close to the eye.
 func _paint_front(c: CanvasItem) -> void:
-	if art.has("fore") and world != "blue" and not level.get("tall", false):
+	if art.has("fore") and world != "blue":
 		var d: Dictionary = art.fore
 		var slide := float(d.slide)
-		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), float(d.top) - roundf(eye_cam.y * slide)))
+		_strip(c, d, Vector2(-roundf(eye_cam.x * slide), float(d.top) - roundf(eye_cam.y * slide)))
 	if world == "gray":
 		for i in 5:
 			var hx := fposmod(sin(i * 91.7 + 3.0) * 43758.5453, 1.0)
@@ -4706,16 +4658,8 @@ func _paint_end_home(c: CanvasItem) -> void:
 ## is swinging hangs on it, so it is drawn to her hands.
 ## A survivor, as a placeholder: a hooded figure with a pale eye and a small lamp in their hand, in the color of their
 ## people. Stooped and still, turned toward her; it breathes.
-func _paint_survivor(c: CanvasItem, x: float, tint: Color) -> void:
-	var o := _screen(x, game.stand_y(x))
-	var turn := 1 if game.iris.x > x else -1
-	var breathe := roundf(sin(float(tick) / 40.0))
-	c.draw_rect(Rect2(o.x - 3, o.y - 19 + breathe, 7, 19 - breathe), ink)
-	c.draw_rect(Rect2(o.x - 2, o.y - 20 + breathe, 5, 5), ink.lightened(0.12))
-	c.draw_rect(Rect2(o.x + turn, o.y - 17 + breathe, 1, 1), Color(bone, 0.9))
-	var lamp := Vector2(o.x + turn * 5.0, o.y - 7.0)
-	c.draw_rect(Rect2(lamp.x - 3, lamp.y - 3, 7, 7), Color(tint, 0.14 + 0.06 * sin(float(tick) / 15.0)))
-	c.draw_rect(Rect2(lamp.x, lamp.y, 2, 2), Color(tint, 0.95))
+func _paint_survivor(c: CanvasItem, x: float, tint: Color, id: String) -> void:
+	PropsArt.survivor(self, c, _screen(x, game.stand_y(x)), id, 1 if game.iris.x > x else -1, tint)
 
 
 func _paint_swings(c: CanvasItem, moss: Color) -> void:
@@ -4768,7 +4712,7 @@ func _paint_green(c: CanvasItem) -> void:
 		MovingArt.paint_vine(self, c, v, moss, GREEN_DROP)
 	_paint_swings(c, moss)
 	for s: Dictionary in game.survivors.here:
-		_paint_survivor(c, float(s.x), GREEN_DROP)
+		_paint_survivor(c, float(s.x), GREEN_DROP, String(s.id))
 	for sd: Dictionary in game.seeds:
 		MovingArt.paint_seed(self, c, sd, Color("2a1a0c"), BLUE, GOLD)
 	var bed := _screen(game.bed_x - 18.0, game.ground)
