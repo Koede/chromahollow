@@ -3,17 +3,20 @@ extends RefCounted
 ## The pictures of the last keeper's stage, drawn in code like the foes of the later worlds (foe_art.gd): the road in from
 ## the ruin, the hall (arches, pillars, the twelve-petalled window, the cairn and the hoard on it), the keeper itself with a
 ## pose for each of its four blows, and the small picture under each ending's words. finale_view.gd has the rest of the
-## look (the motes, the bloom, the cards) and the sounds. Gray is the hall's own; color only ever means a color that is
-## being held or has been let go. Nothing here blinks and every cue is the weapon: lifted, then thrown.
+## look (the motes, the bloom, the cards) and the sounds. The stage is a kingdom built out of hoarded color, in hues that do
+## not belong together: a sky that slowly turns, striped towers, a checkered floor. The keeper is ink, so it reads against
+## all of it. Nothing here blinks (the sky only drifts) and every cue is the weapon: lifted, then thrown.
 
 const Colors := preload("res://colors.gd")
 
 const HALL_X := 620.0             # where the road ends and the hall begins (final.json's arena)
 const HALL_END := 1700.0
-const STONE := Color("2a2a30")
-const STONE_LIT := Color("55555e")
-const STONE_DARK := Color("17171c")
-const EDGE := Color("8c8c94")
+const STONE := Color("4a1d63")
+const STONE_LIT := Color("8a3b9c")
+const STONE_DARK := Color("2a0f40")
+const EDGE := Color("e8a0ff")
+## The kingdom's own odd hues: hot pink, acid lime, turquoise, tangerine, violet, mint, mustard, coral.
+const ODD := [Color("ff3fa4"), Color("b6e62e"), Color("1fc8c0"), Color("ff8a2a"), Color("7b4dff"), Color("7df2b0"), Color("e0b81e"), Color("ff6b5e")]
 const INK := Color("07070a")
 const BONE := Color("d9d6cc")
 
@@ -43,11 +46,12 @@ static func wielded(f, tick: int) -> Color:
 
 static func paint_hall(m, c: CanvasItem, g) -> void:
 	var view: Vector2 = m.VIEW
-	var sky: Dictionary = m.art.sky
-	c.draw_texture(m._texture(sky.file), Vector2(-roundf(m.eye_cam.x * float(sky.slide)), -float(sky.rise) - roundf(m.eye_cam.y * 0.1)), Color(0.55, 0.55, 0.62))
 	var ground: float = m._screen(0.0, g.ground).y
-	_arcade(m, c, ground, 0.25, 74.0, 118.0, Color("1d1d24"))
-	_arcade(m, c, ground, 0.5, 112.0, 86.0, Color("24242b"))
+	_sky(m, c, ground)
+	_hills(m, c, ground, 0.12, 62.0, Color("2f8f9d"), Color("c94f9b"))
+	_castle(m, c, ground, 0.25, 66.0, 104.0, 0.55)
+	_hills(m, c, ground, 0.35, 34.0, Color("6a8f1f"), Color("d9772b"))
+	_castle(m, c, ground, 0.5, 118.0, 74.0, 0.3)
 	_road(m, c, g, ground)
 	var f = g.finale
 	if f != null and f.keeper != null:
@@ -64,40 +68,84 @@ static func paint_hall(m, c: CanvasItem, g) -> void:
 	# the keeper is drawn with the stage: the actors' layer's shader lifts flat shapes to white (main.gd SHEEN_SHADER)
 	if f != null and f.keeper != null:
 		keeper(m, c, f.keeper)
-	c.draw_rect(Rect2(0, 0, view.x, 14), Color(0, 0, 0, 0.35))
+	c.draw_rect(Rect2(0, 0, view.x, 14), Color(0.08, 0.0, 0.12, 0.35))
 
 
-## A far run of pointed arches, some of them broken: the palace behind the hall.
-static func _arcade(m, c: CanvasItem, ground: float, slide: float, gap: float, tall: float, col: Color) -> void:
+## A sky of clashing bands that drift, very slowly, round the wheel, under three moons of different colors.
+static func _sky(m, c: CanvasItem, ground: float) -> void:
+	var view: Vector2 = m.VIEW
+	var drift := sin(float(m.tick) / 900.0) * 0.05
+	var stops := [Color("2b0a52"), Color("7a1682"), Color("d1307a"), Color("ff7a45"), Color("ffc24a"), Color("8fe08a")]
+	var n := 24
+	for i in n:
+		var u := float(i) / float(n - 1) * float(stops.size() - 1)
+		var k := mini(int(u), stops.size() - 2)
+		var col: Color = (stops[k] as Color).lerp(stops[k + 1], u - k)
+		col.h = fposmod(col.h + drift, 1.0)
+		c.draw_rect(Rect2(0, floorf(ground * i / n), view.x, ceilf(ground / n) + 1.0), col)
+	for moon: Array in [[250.0, 46.0, 26.0, Color("b6f7e8"), Color("ff3fa4")], [86.0, 34.0, 11.0, Color("ffe14a"), Color("7b4dff")], [334.0, 88.0, 7.0, Color("ff6b5e"), Color("1fc8c0")]]:
+		var at := Vector2(float(moon[0]) - roundf(m.eye_cam.x * 0.02), float(moon[1]))
+		at.x = fposmod(at.x + 40.0, view.x + 80.0) - 40.0
+		var r: float = moon[2]
+		c.draw_circle(at, r + 5.0, Color(moon[3] as Color, 0.18))
+		c.draw_circle(at, r, moon[3])
+		c.draw_arc(at, r * 0.65, 0.3, 4.2, 20, moon[4], 2.0)
+		c.draw_circle(at + Vector2(r * 0.25, -r * 0.2), r * 0.16, moon[4])
+
+
+## A range of round hills in two hues, striped along their crests.
+static func _hills(m, c: CanvasItem, ground: float, slide: float, tall: float, col: Color, stripe: Color) -> void:
+	var view: Vector2 = m.VIEW
+	var pts := PackedVector2Array([Vector2(0, ground)])
+	var crest := PackedVector2Array()
+	for i in 49:
+		var x := view.x * i / 48.0
+		var w: float = x + m.eye_cam.x * slide
+		var y := ground - tall * (0.65 + 0.25 * sin(w / 41.0) + 0.1 * sin(w / 13.0 + slide * 9.0))
+		pts.append(Vector2(x, y))
+		crest.append(Vector2(x, y))
+	pts.append(Vector2(view.x, ground))
+	c.draw_colored_polygon(pts, col)
+	for k in 3:
+		var line := PackedVector2Array()
+		for p: Vector2 in crest:
+			line.append(Vector2(p.x, minf(p.y + 4.0 + k * 9.0, ground)))
+		c.draw_polyline(line, Color(stripe, 0.8 - k * 0.2), 3.0)
+
+
+## A skyline of the kingdom's towers: striped shafts with onion domes and spires, no two neighbors the same color.
+static func _castle(m, c: CanvasItem, ground: float, slide: float, gap: float, tall: float, haze: float) -> void:
 	var off := fposmod(-m.eye_cam.x * slide, gap)
 	var first := int(floor(m.eye_cam.x * slide / gap))
+	var mist := Color("7a1682")
 	for i in range(-1, int(m.VIEW.x / gap) + 2):
 		var x := roundf(off + float(i) * gap)
-		var n := first + i
+		var n := first + i + int(slide * 20.0)
 		var h := tall - float(posmod(n * 37, 29))
-		var w := gap * 0.18
+		var w := 14.0 + float(posmod(n * 11, 9))
+		var body: Color = (ODD[posmod(n * 3, ODD.size())] as Color).lerp(mist, haze)
+		var trim: Color = (ODD[posmod(n * 5 + 2, ODD.size())] as Color).lerp(mist, haze)
 		var top := ground - h
-		c.draw_rect(Rect2(x, top, w, h), col)
-		if posmod(n, 4) == 1:
-			# a broken one: a stub of the arch and nothing after it
-			c.draw_colored_polygon(PackedVector2Array([Vector2(x, top), Vector2(x + w * 0.5, top - 7.0), Vector2(x + w, top - 2.0)]), col)
-			continue
-		# a pointed arch to the next pier: two curves that meet at the peak
-		var from := x + w
-		var span := gap - w
-		var rise := span * 0.6
-		var left := PackedVector2Array()
-		var right := PackedVector2Array()
-		for k in 7:
-			var u := float(k) / 6.0
-			var y := top + 3.0 - rise * sin(u * PI * 0.5)
-			left.append(Vector2(from + span * 0.5 * u * u, y))
-			right.append(Vector2(from + span - span * 0.5 * u * u, y))
-		c.draw_polyline(left, col, 5.0)
-		c.draw_polyline(right, col, 5.0)
+		c.draw_rect(Rect2(x, top, w, h), body)
+		var y := top + 8.0
+		while y < ground - 6.0:
+			c.draw_line(Vector2(x, y + 5.0), Vector2(x + w, y), trim, 3.0)
+			y += 14.0
+		for j in 2:
+			c.draw_rect(Rect2(x + w * 0.5 - 2.0, top + 14.0 + j * 24.0, 4, 6), Color("ffe14a").lerp(mist, haze * 0.5))
+		var mid := x + w * 0.5
+		if posmod(n, 3) == 0:
+			# a tall crooked spire
+			c.draw_colored_polygon(PackedVector2Array([Vector2(x - 3, top), Vector2(mid + 5, top - 30.0), Vector2(x + w + 3, top)]), trim)
+		else:
+			# an onion dome
+			c.draw_colored_polygon(PackedVector2Array([Vector2(x, top), Vector2(x - 4, top - 8), Vector2(x, top - 15), Vector2(mid - 2, top - 20),
+				Vector2(mid, top - 27), Vector2(mid + 2, top - 20), Vector2(x + w, top - 15), Vector2(x + w + 4, top - 8), Vector2(x + w, top)]), trim)
+			c.draw_line(Vector2(mid, top - 27), Vector2(mid, top - 33), body, 1.0)
+			c.draw_rect(Rect2(mid + 1, top - 33, 7, 4), ODD[posmod(n, ODD.size())])
 
 
-## The road in: stumps of columns and fallen stone.
+## The road in: stumps of striped columns and fallen stone.
 static func _road(m, c: CanvasItem, _g, ground: float) -> void:
 	for i in 9:
 		var wx := 40.0 + float(i) * 68.0
@@ -105,41 +153,52 @@ static func _road(m, c: CanvasItem, _g, ground: float) -> void:
 		if x < -30.0 or x > m.VIEW.x + 30.0:
 			continue
 		var h := 12.0 + float(posmod(i * 53, 47))
-		c.draw_rect(Rect2(x, ground - h, 12, h), STONE)
-		c.draw_rect(Rect2(x, ground - h, 2, h), STONE_LIT)
-		c.draw_colored_polygon(PackedVector2Array([Vector2(x, ground - h), Vector2(x + 4, ground - h - 5), Vector2(x + 7, ground - h - 1), Vector2(x + 12, ground - h - 4), Vector2(x + 12, ground - h)]), STONE)
+		var col: Color = ODD[(i * 3) % ODD.size()]
+		c.draw_rect(Rect2(x, ground - h, 12, h), col.darkened(0.25))
+		c.draw_rect(Rect2(x, ground - h, 3, h), col)
+		for k in int(h / 10.0):
+			c.draw_rect(Rect2(x, ground - h + 6 + k * 10, 12, 3), ODD[(i * 5 + 1) % ODD.size()])
 		c.draw_rect(Rect2(x - 2, ground - 4, 16, 4), STONE_LIT)
-		c.draw_rect(Rect2(x + 22 + (i % 3) * 7, ground - 5, 9, 5), STONE_DARK)
-		c.draw_rect(Rect2(x + 22 + (i % 3) * 7, ground - 5, 9, 1), STONE_LIT)
+		c.draw_rect(Rect2(x + 22 + (i % 3) * 7, ground - 5, 9, 5), ODD[(i + 2) % ODD.size()].darkened(0.3))
 
 
 static func _pillar(m, c: CanvasItem, wx: float, ground: float) -> void:
 	var x: float = m._screen(wx, 0.0).x
 	if x < -30.0 or x > m.VIEW.x + 30.0:
 		return
-	c.draw_rect(Rect2(x - 11, 0, 22, ground), STONE)
-	c.draw_rect(Rect2(x - 11, 0, 3, ground), STONE_LIT)
-	c.draw_rect(Rect2(x + 6, 0, 5, ground), STONE_DARK)
-	c.draw_line(Vector2(x - 2, 0), Vector2(x - 2, ground), STONE_DARK, 1.0)
-	for y: float in [ground - 96.0, ground - 8.0]:
-		c.draw_rect(Rect2(x - 15, y, 30, 5), STONE_LIT)
-		c.draw_rect(Rect2(x - 13, y + 5, 26, 3), STONE_DARK)
-		c.draw_rect(Rect2(x - 15, y, 30, 1), EDGE)
+	var n := int((wx - HALL_X) / 180.0)
+	var col: Color = [Color("8a1f6b"), Color("14707a"), Color("8a4a12")][n % 3]
+	var twist: Color = [Color("ffb02e"), Color("ff5fb4"), Color("9be32c")][n % 3]
+	c.draw_rect(Rect2(x - 11, 0, 22, ground), col)
+	var y := -8.0
+	while y < ground - 14.0:
+		c.draw_colored_polygon(PackedVector2Array([Vector2(x - 11, y + 12), Vector2(x + 11, y), Vector2(x + 11, y + 7), Vector2(x - 11, y + 19)]), twist.darkened(0.15))
+		y += 24.0
+	c.draw_rect(Rect2(x - 11, 0, 3, ground), col.lightened(0.35))
+	c.draw_rect(Rect2(x + 6, 0, 5, ground), Color(0.08, 0.0, 0.16, 0.45))
+	for cy: float in [ground - 96.0, ground - 8.0]:
+		c.draw_rect(Rect2(x - 15, cy, 30, 5), twist)
+		c.draw_rect(Rect2(x - 13, cy + 5, 26, 3), STONE_DARK)
+		c.draw_rect(Rect2(x - 15, cy, 30, 1), Color("fff2c4"))
 
 
-## A long torn cloth between the pillars, stirring a little.
+## A long torn harlequin cloth between the pillars, stirring a little.
 static func _banner(m, c: CanvasItem, wx: float, ground: float) -> void:
 	var x: float = m._screen(wx, 0.0).x
 	if x < -30.0 or x > m.VIEW.x + 30.0:
 		return
+	var n := int((wx - HALL_X) / 180.0)
+	var col: Color = [Color("1fc8c0"), Color("ff3fa4"), Color("b6e62e")][n % 3]
+	var other: Color = [Color("ff8a2a"), Color("5a2bd8"), Color("d93678")][n % 3]
 	var sway := sin(float(m.tick) / 70.0 + wx) * 2.0
 	var top := ground - 150.0
 	var pts := PackedVector2Array([Vector2(x - 9, top), Vector2(x + 9, top), Vector2(x + 9 + sway, ground - 62.0), Vector2(x + 3 + sway, ground - 72.0),
 		Vector2(x - 2 + sway, ground - 56.0), Vector2(x - 9 + sway, ground - 66.0)])
-	c.draw_colored_polygon(pts, Color("34343b"))
-	c.draw_line(Vector2(x - 9, top), Vector2(x - 9 + sway, ground - 66.0), Color("4a4a52"), 1.0)
-	c.draw_arc(Vector2(x + sway * 0.5, ground - 104.0), 4.0, 0.0, TAU, 10, Color("5c5c66"), 1.0)
-	c.draw_rect(Rect2(x - 12, top - 2, 24, 3), EDGE)
+	c.draw_colored_polygon(pts, col)
+	for k in 5:
+		var mid := Vector2(x + sway * (k / 6.0), top + 10.0 + k * 15.0)
+		c.draw_colored_polygon(PackedVector2Array([mid + Vector2(0, -7), mid + Vector2(8, 0), mid + Vector2(0, 7), mid + Vector2(-8, 0)]), other)
+	c.draw_rect(Rect2(x - 12, top - 2, 24, 3), Color("ffe14a"))
 
 
 ## The window over the keeper's seat, a petal to each of the twelve colors. It is dark glass until she lets a color go: that
@@ -174,10 +233,10 @@ static func _cairn(m, c: CanvasItem, g, f) -> void:
 	var seat: Vector2 = m._screen(f.keeper.home + 46.0, g.ground)
 	if seat.x < -60.0 or seat.x > m.VIEW.x + 60.0:
 		return
-	for row: Array in [[64.0, 0.0, 9.0], [48.0, 9.0, 9.0], [32.0, 18.0, 8.0]]:
+	for row: Array in [[64.0, 0.0, 9.0, Color("14707a")], [48.0, 9.0, 9.0, Color("b0286f")], [32.0, 18.0, 8.0, Color("c2701a")]]:
 		var w: float = row[0]
 		var top: float = seat.y - float(row[1]) - float(row[2])
-		c.draw_rect(Rect2(seat.x - w / 2.0, top, w, row[2]), STONE)
+		c.draw_rect(Rect2(seat.x - w / 2.0, top, w, row[2]), row[3])
 		c.draw_rect(Rect2(seat.x - w / 2.0, top, w, 1), EDGE)
 		for j in int(w / 16.0):
 			c.draw_line(Vector2(seat.x - w / 2.0 + 8.0 + j * 16.0, top + 1.0), Vector2(seat.x - w / 2.0 + 8.0 + j * 16.0, top + float(row[2])), STONE_DARK, 1.0)
@@ -200,22 +259,25 @@ static func _cairn(m, c: CanvasItem, g, f) -> void:
 static func _floor(m, c: CanvasItem, g, ground: float) -> void:
 	var view: Vector2 = m.VIEW
 	c.draw_rect(Rect2(0, ground, view.x, view.y - ground + 40.0), STONE_DARK)
-	c.draw_rect(Rect2(0, ground, view.x, 1), EDGE)
-	c.draw_rect(Rect2(0, ground + 1, view.x, 7), STONE)
-	var off: float = fposmod(-m.eye_cam.x, 32.0)
-	for i in range(-1, int(view.x / 32.0) + 2):
-		var x := roundf(off + float(i) * 32.0)
-		c.draw_line(Vector2(x, ground + 1), Vector2(x, ground + 8), STONE_DARK, 1.0)
-		c.draw_line(Vector2(x + 16, ground + 9), Vector2(x + 16, ground + 18), INK, 1.0)
-	c.draw_line(Vector2(0, ground + 8), Vector2(view.x, ground + 8), INK, 1.0)
-	c.draw_line(Vector2(0, ground + 19), Vector2(view.x, ground + 19), INK, 1.0)
+	# a checkerboard that never settles on two colors
+	var off: float = fposmod(-m.eye_cam.x, 24.0)
+	var first := int(floor(m.eye_cam.x / 24.0))
+	for i in range(-1, int(view.x / 24.0) + 2):
+		var x := roundf(off + float(i) * 24.0)
+		for row in 4:
+			var k := first + i
+			var col: Color = (ODD[posmod(k + row * 3, ODD.size())] as Color).darkened(0.2 + 0.14 * row) if posmod(k + row, 2) == 0 else STONE_DARK
+			c.draw_rect(Rect2(x, ground + 2 + row * 9, 24, 9), col)
+	c.draw_rect(Rect2(0, ground, view.x, 2), Color("fff2c4"))
 	for p: Rect2 in g.platforms:
 		var at: Vector2 = m._screen(p.position.x, p.position.y)
 		var w := p.size.x
-		c.draw_rect(Rect2(at.x, at.y, w, 6), STONE_LIT)
-		c.draw_rect(Rect2(at.x, at.y, w, 1), BONE)
-		for s: float in [6.0, w - 14.0]:
-			c.draw_colored_polygon(PackedVector2Array([Vector2(at.x + s, at.y + 6), Vector2(at.x + s + 8, at.y + 6), Vector2(at.x + s + 4, at.y + 15)]), STONE)
+		c.draw_rect(Rect2(at.x, at.y, w, 6), Color("1fc8c0"))
+		c.draw_rect(Rect2(at.x, at.y, w, 1), Color("fff2c4"))
+		for k in int(w / 16.0):
+			c.draw_rect(Rect2(at.x + 4 + k * 16, at.y + 2, 8, 3), Color("ff3fa4"))
+		for sx: float in [6.0, w - 14.0]:
+			c.draw_colored_polygon(PackedVector2Array([Vector2(at.x + sx, at.y + 6), Vector2(at.x + sx + 8, at.y + 6), Vector2(at.x + sx + 4, at.y + 15)]), Color("ff8a2a"))
 
 
 # ---------------------------------------------------------------------------------------------------- the keeper

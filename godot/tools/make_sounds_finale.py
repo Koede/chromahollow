@@ -14,6 +14,7 @@ root (python3 godot/tools/make_sounds_finale.py), then `godot --headless --impor
   k_bloom   the color comes back: a great rising major chord
   k_take    she cuts it and keeps the color: a dark struck cluster
   k_fall    it comes apart: shards and a long collapse
+  k_drink   all the color running into her: a rising rush of glass, then a deep hit
   end_bloom, end_dawn, end_ash, end_keeper   a short tune under each ending's words
   hall      the hall's own music: a low drone and far bells, eight seconds, loops without a seam
 """
@@ -143,6 +144,17 @@ for i in range(40):
     at(x, bell(0.25, rng.uniform(900, 3000), 0.05), rng.uniform(0.0, 1.8) ** 1.2 * 0.9, rng.uniform(0.05, 0.3))
 save("k_fall", x, 0.9, 0.02)
 
+# (its own random numbers, so that the sounds after it come out as they did)
+own = np.random.default_rng(31)
+n = 4.0
+t = t_(n)
+x = sum(np.sin(2 * np.pi * np.cumsum(f * (1 + 2.0 * (t / n) ** 2)) / RATE) for f in [110, 165, 220.5]) * np.clip(t / 3.2, 0, 1) ** 2 * (t < 3.3)
+for i in range(70):
+    s = 3.1 * (i / 70.0) ** 0.7
+    at(x, bell(0.4, own.uniform(500, 900) * (1 + s * 0.8), 0.09), s, 0.2 + s * 0.15)
+at(x, tone(0.7, 70, 40, 0.3, (1.0, 0.5)), 3.25, 3.0)
+save("k_drink", x, 0.85, 0.02)
+
 
 def tune(name, notes, pad, step, peak=0.7):
     n = step * len(notes) + 2.4
@@ -158,14 +170,38 @@ tune("end_dawn", [440, 554, 659, 880, 0, 740, 659], [110, 164.8, 277.2], 0.55, 0
 tune("end_ash", [440, 0, 415, 330, 0, 294], [110, 130.8], 0.7, 0.55)
 tune("end_keeper", [330, 311, 0, 233, 0, 220], [55, 82.4, 116.5], 0.75, 0.7)
 
-# the hall: every tone turns a whole number of times in the loop, and the bells ring round into its start
-LOOP = 8.0
+# the hall: a lopsided carnival of the odd kingdom. A whole-tone tune on a sour music box over a bending drone, in seven
+# uneven beats. Every held tone turns a whole number of times in the loop and the notes ring round into its start.
+LOOP = 8.4
 t = t_(LOOP)
 x = np.zeros(len(t))
-for f, g, swell in [(55.0, 1.0, 1), (82.5, 0.5, 2), (110.25, 0.3, 3), (130.75, 0.14, 1)]:
-    x += g * np.sin(2 * np.pi * f * t) * (0.75 + 0.25 * np.sin(2 * np.pi * swell * t / LOOP))
-for start, f, g in [(0.5, 440, 0.22), (2.5, 523, 0.14), (4.5, 415, 0.18), (6.5, 330, 0.16)]:
-    b = bell(3.0, f, 0.9) * np.clip((3.0 - t_(3.0)) / 0.5, 0, 1)
-    i = int(RATE * start)
-    np.add.at(x, (np.arange(len(b)) + i) % len(x), b * g)
+
+
+def whole(f):
+    return round(f * LOOP) / LOOP
+
+
+for f, g, swell in [(65.41, 0.55, 1), (92.5, 0.3, 3), (131.0, 0.14, 2)]:
+    bend = 0.9 * np.sin(2 * np.pi * swell * t / LOOP)
+    x += g * np.sin(2 * np.pi * whole(f) * t + bend * 3.0) * (0.75 + 0.25 * np.cos(2 * np.pi * swell * t / LOOP))
+
+
+def ring(y, start, g):
+    np.add.at(x, (np.arange(len(y)) + int(RATE * start)) % len(x), y * g)
+
+
+def box(f, n=1.2):
+    y = tone(n, f * 1.03, f, 0.35, (1.0, 0.1, 0.35)) + 0.7 * tone(n, f * 1.012, None, 0.3)
+    return y * np.clip((n - t_(n)) / 0.2, 0, 1)
+
+
+beat = LOOP / 14
+scale = [523.25, 587.33, 659.26, 739.99, 830.61, 932.33, 1046.5]
+for i, k in enumerate([0, 4, 2, 6, 3, None, 5, 1, 4, None, 6, 2, 3, None]):
+    if k is not None:
+        ring(box(scale[k]), i * beat, 0.3)
+for i in range(14):
+    if i % 7 in (0, 3, 5):
+        ring(tone(0.3, 185, 110, 0.07, (1.0, 0.4)), i * beat, 0.55)
+    ring(highpass(noise(0.05), 3) * env(0.05, 0.001, 0.012), i * beat + beat * 0.5, 0.07)
 save("hall", x, 0.7, 0.0)

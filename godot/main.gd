@@ -94,7 +94,7 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"fuse", "whump", "snip", "crackle", "kindle", "rustle", "lash", "whoosh", "grab",   # made by tools/make_sounds.py
 	"coil", "boing", "drip", "chain", "lullaby", "crunch", "applause", "reed", "drape", "gush", "clunk", "drain",   # tools/make_sounds_mixed.py
 	"wing", "croak",   # the raven: tools/make_sounds_raven.py
-	"k_wake", "k_phase", "k_sweep", "k_slam", "k_lash", "k_sunder", "k_still", "k_leave", "k_smile", "k_bloom", "k_take", "k_fall",   # tools/make_sounds_finale.py
+	"k_wake", "k_phase", "k_sweep", "k_slam", "k_lash", "k_sunder", "k_still", "k_leave", "k_smile", "k_bloom", "k_take", "k_fall", "k_drink",   # tools/make_sounds_finale.py
 	"end_bloom", "end_dawn", "end_ash", "end_keeper"]
 const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
