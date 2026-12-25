@@ -554,4 +554,8 @@ Every stage was run with the bot through `main.tscn` and looked at in screenshot
 
 One commit per pass. Fixed: leaning-world keepers kept their damage after she fell; an orange lantern hung off a ledge; a hook, queued cuts and spent guard followed her to the lantern; the touch "green" button opened the color wheel and touch had no shine; the pad's left trigger slowed time while shining; the last card's R / START did nothing; the six leaning keepers were drawn as husks; taking a leaning color and solving a room were silent; parentheses were blank and the pause card dropped the shine; every stage left behind stayed in memory.
 
-Against `GAME_DESIGN.md`, still not built: secrets that reopen in earlier levels, and the keeper fading into the first color to bloom. Also not built: saving progress. Settled differently on purpose (see above): red is not fire, no stamina, no hidden eye, the raven as companion.
+Against `GAME_DESIGN.md`, still not built: secrets that reopen in earlier levels, and the keeper fading into the first color to bloom. Settled differently on purpose (see above): red is not fire, no stamina, no hidden eye, the raven as companion.
+
+## Saving (2026-12-25)
+
+Asked for by Forest after the QA passes. `godot/save.gd`, tests in `tests/test_save.gd`. Guessed: resuming at the start of the stage rather than at the last lantern (restoring a half-played stage's gates, water and fallen bosses is a larger job), that the game continues by itself with no title menu, and the pause card's hold for a new game.

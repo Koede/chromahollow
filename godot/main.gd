@@ -103,6 +103,7 @@ const FinaleArt := preload("res://finale_art.gd")     # ... its pictures: the ha
 const FinaleView := preload("res://finale_view.gd")   # the last keeper's hall, the choice and the endings (finale.gd)
 const Bloom := preload("res://bloom.gd")             # color coming back: how far (view state)
 const Epilogue := preload("res://epilogue.gd")       # after the ending: the village, the last card, the record
+const Save := preload("res://save.gd")               # the saved game
 const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
 const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
@@ -111,6 +112,7 @@ const PropsArt := preload("res://props_art.gd")      # the survivors, ferryman, 
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
 const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
+const HOLD_FOR_NEW := 180      # ... and the axe's key held on the pause card to erase the save and start over
 const HOLD_TO_RESTART := 55    # frames R must be held: a slip beside the movement keys does nothing
 const GAME_NAME := "CHROMA HOLLOW"   # the name over the moon
 const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""], "home": ["GRAY HOLLOW", ""],
@@ -424,6 +426,10 @@ var one_jump := 55.0          # how high one jump takes her, and two
 var two_jumps := 98.0
 var paused := false
 var hold_r := 0               # frames the restart key has been held, or -1 until it is let go
+var hold_new := -1            # the same for a new game, on the pause card
+var saving := false           # the game is being played, not tested or looked at: it is saved and loaded
+var save_path := Save.PATH
+var saved_at := {}            # {stage, carry}: what loading the save would begin
 var run_dist := 0.0           # how far she has run since she last stood still: the run clip's frame
 var bounce_t := -1            # steps since a pogo threw her up, or -1
 var slide_jump_t := -1        # steps since she jumped out of a slide, or -1: she rises out of it
@@ -530,6 +536,10 @@ func _ready() -> void:
 		elif a.begins_with("--open="):
 			start_open = a.substr(7).split(",")
 	record = Epilogue.load_record()
+	# only the game run as itself, with no debug flags, touches the save: a test or a `--stage=` run leaves it alone
+	saving = get_tree().current_scene == self and OS.get_cmdline_user_args().is_empty()
+	if saving and _load_game():
+		return
 	if start_carry.has("epilogue"):
 		epilogue = String(start_carry.epilogue)
 		if Epilogue.shows_color(epilogue):
@@ -538,6 +548,82 @@ func _ready() -> void:
 	if start_bloom >= 0.0:
 		for c: String in game.owned.keys():
 			bloom[c] = start_bloom
+
+
+## Take up the saved game where it was. False when there is none.
+func _load_game() -> bool:
+	var d := Save.read(save_path)
+	if d.is_empty():
+		return false
+	for c: Variant in d.taken:
+		taken[String(c)] = true
+	for id: Variant in d.met:
+		met[String(id)] = true
+	for c: String in d.bloom:
+		bloom[c] = float(d.bloom[c])
+	epilogue = String(d.get("epilogue", ""))
+	depart_id = String(d.get("depart", ""))
+	hollow = bool(d.get("hollow", false))
+	shapes = bool(d.get("shapes", true))
+	for i in mini(d.favorites.size(), wheel.favorites.size()):
+		wheel.favorites[i] = String(d.favorites[i])
+	_begin(String(d.stage), "", d.carry)
+	return true
+
+
+## Write the game as it stands: the place in `saved_at`, and everything that goes from stage to stage.
+func _write_save() -> void:
+	if not saving or saved_at.is_empty():
+		return
+	Save.write({"stage": saved_at.stage, "carry": saved_at.carry, "taken": taken.keys(), "met": met.keys(), "bloom": bloom,
+		"epilogue": epilogue, "depart": depart_id, "hollow": hollow, "shapes": shapes, "favorites": wheel.favorites}, save_path)
+
+
+## The stage is over: save what comes after it, so that closing on its card does not play it again.
+func _save_what_follows() -> void:
+	_remember()
+	if game.depart != "":
+		depart_id = game.depart_from
+		saved_at = {"stage": game.depart, "carry": _hub_carry(game.depart_from)}
+	elif stage == "gray" or stage == "red":
+		saved_at = {"stage": _stage_after(stage), "carry": {}}
+	else:
+		saved_at = {"stage": "home", "carry": _hub_carry("sable_yard" if stage == "final" else "")}
+	_write_save()
+
+
+## The axe's key held on the pause card: the save is erased and the game begins again in Gray Hollow. It has to be
+## pressed after the card is up, and held for three seconds. What was seen of the endings, and the settings, stay.
+func _hold_for_new_game() -> void:
+	var down := Input.is_physical_key_pressed(KEY_K)
+	for id in Input.get_connected_joypads():
+		down = down or Input.is_joy_button_pressed(id, JOY_BUTTON_Y)
+	if not paused:
+		hold_new = -1
+	elif not down:
+		hold_new = 0
+	elif hold_new >= 0:
+		hold_new += 1
+		if hold_new >= HOLD_FOR_NEW:
+			_new_game()
+			hold_new = -1
+
+
+func _new_game() -> void:
+	if saving:
+		Save.erase(save_path)
+	if game != null:
+		game.release()
+		game = null   # or what she had would be gathered again as the next stage begins
+	taken = {}
+	met = {}
+	bloom = {}
+	used = {}
+	epilogue = ""
+	depart_id = ""
+	wheel = ColorWheel.new()
+	first_stage = true
+	_begin("gray")
 
 
 ## Whole-number scaling keeps the pixels square, but on a phone held sideways (about 390 px tall)
@@ -639,6 +725,8 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 		game.gates[gate] = true
 	for c: String in start_colors:
 		game.grant(c)
+	saved_at = {"stage": stage_name, "carry": carry}
+	_write_save()
 	pressed.clear()
 	fx.clear()
 	motes.clear()
@@ -725,6 +813,10 @@ func _notification(what: int) -> void:
 		pressed.clear()
 		if not _last_card():
 			paused = true
+	# closed, or put aside (a phone may never say it is closing)
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED \
+			or what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_write_save()
 
 
 ## `?touch` on the web address shows the touch controls on a desktop (to try them with a mouse-less
@@ -963,6 +1055,7 @@ func _read_colors() -> void:
 
 func _physics_process(_delta: float) -> void:
 	_hold_to_restart()
+	_hold_for_new_game()
 	# before anything that returns early: a flick made while the picture is held on a hit is kept,
 	# as a key pressed then is
 	_read_colors()
@@ -1019,6 +1112,7 @@ func _physics_process(_delta: float) -> void:
 		bounce_t += 1  # (counted before the step, so the step a bounce happens on shows its frame 0)
 	if slide_jump_t >= 0:
 		slide_jump_t += 1  # (the same way)
+	var was_done := game.done
 	game.step(input)
 	_note_use(input, was_led)
 	pressed.clear()
@@ -1026,6 +1120,8 @@ func _physics_process(_delta: float) -> void:
 	Bloom.step(bloom, game.owned.keys().filter(func(k: String) -> bool: return game.owned[k] and not game.lent.has(k)), stage)
 	_later()
 	_react()
+	if game.done and not was_done:
+		_save_what_follows()
 	_scarf_step()
 	for f: Sim.Foe in game.foes:
 		drawn[f] = _foe_pose(f)
@@ -4255,6 +4351,11 @@ func _paint_pause(c: CanvasItem) -> void:
 	_words(c, "HOLD %s  BEGIN THIS STAGE AGAIN" % ("BACK" if on_pad else "R"), 138, bone, 1, 0.6)
 	if hold_r > 8:
 		return  # the restart bar is filling: it takes the two rows below
+	if hold_new > 8:
+		_words(c, "NEW GAME: THE SAVE IS ERASED", 154, bone, 1, 1.0)
+		c.draw_rect(Rect2(109, 165, 102, 5), ink)
+		c.draw_rect(Rect2(110, 166, roundf(100.0 * minf(1.0, float(hold_new) / HOLD_FOR_NEW)), 3), bone)
+		return
 	var low: Array[String] = []
 	if not on_pad:
 		low.append("F11  FULL SCREEN")
@@ -4264,6 +4365,7 @@ func _paint_pause(c: CanvasItem) -> void:
 		low.append("%s  SHAPES ON COLORED BLOWS: %s" % [NAMES.shapes[k], "ON" if shapes else "OFF"])
 	if not on_pad:
 		low.append("H  HOLLOW MODE (3 HITS, NO MENDING): %s" % ("ON" if hollow else "OFF"))
+	low.append("HOLD %s  NEW GAME" % NAMES.heavy[k])
 	var ly := 150
 	for line in low:
 		_words(c, line, ly, bone, 1, 0.6)

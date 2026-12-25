@@ -23,6 +23,10 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 | F11 | | Full screen |
 | F2 | Left bumper, while paused | Also mark red blows with a shape, for anyone who cannot tell the colors apart |
 
+## Saving
+
+The game saves itself when a stage begins, when it ends, and when the window is left or closed, and opens where it was. Inside a stage the place is not kept: she begins that stage again from its start, as holding R does, with every color she had before it. To start over, pause and hold K (Y on a controller) for three seconds; the list of endings seen is kept. Runs with debug flags and the tests neither read nor write the save (`user://save.json`, see `godot/save.gd`).
+
 ## What is here
 
 Gray Hollow, the Red Kingdom and the short walk home play one after the other. From there Gray Hollow is the hub: its ways out lead to the blue, yellow, orange, green and purple worlds and the six leaning mixed colors, and then to the last keeper and the endings. A perfect run of each of the first two stages takes about a minute and a quarter; the walk home, about fifteen seconds. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
@@ -98,7 +102,6 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - It has been played by the bot and by tests, not yet by a person. Every number (jump heights, enemy timing, health) is a first guess.
 - No controller has been tried; the controller column above is written, not tested.
 - Sound and music are generated placeholders. Nobody has listened to them yet.
-- Progress is not saved: closing the game starts over. Only the list of endings seen is kept.
 - Many foes and bosses are drawn in code, not from sprite sheets.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
 - Secrets that reopen in earlier levels once a color is back are not in.
