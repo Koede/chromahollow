@@ -82,5 +82,12 @@
    "need": 2,
    "top": 10
   }
+ ],
+ "survivors": [
+  {
+   "id": "archivist",
+   "x": 2240,
+   "line": "WE SEALED WHAT WE LOVED SO IT COULD NOT CHANGE. IT DID NOT."
+  }
  ]
 }

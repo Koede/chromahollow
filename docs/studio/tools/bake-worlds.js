@@ -1,6 +1,6 @@
-// Paints eight worlds that had flat placeholder art: node bake-worlds.js [world ...]
+// Paints nine worlds that had flat placeholder art: node bake-worlds.js [world ...]
 //   the six leaning mixed colors (vermilion, amber, lime, teal, indigo, magenta), the Verdant Overgrowth
-//   (green) and the Amber Hearth (orange). Each gets four pictures, laid out from the world's own json:
+//   (green), the Amber Hearth (orange) and the Violet Hospice (purple). Each gets four pictures, laid out from the world's own json:
 //     sky    a gradient with the world's sign in it
 //     far    the horizon, in haze
 //     mid    what stands behind the road
@@ -28,6 +28,7 @@ const RAMPS={
   indigo:[[0,[4,2,12]],[.1,[16,10,40]],[.22,[34,22,78]],[.34,[56,38,122]],[.46,[82,58,168]],[.58,[116,90,208]],[.7,[158,134,232]],[.82,[196,178,244]],[.92,[222,212,250]],[1,[244,240,254]]],
   magenta:[[0,[12,1,9]],[.1,[40,5,30]],[.22,[78,12,60]],[.34,[122,20,94]],[.46,[168,32,130]],[.58,[208,52,164]],[.7,[230,106,196]],[.82,[242,162,222]],[.92,[250,208,240]],[1,[254,238,250]]],
   green:[[0,[2,10,3]],[.1,[8,34,12]],[.22,[18,68,28]],[.34,[32,106,46]],[.46,[50,146,66]],[.58,[76,184,90]],[.7,[126,212,134]],[.82,[173,230,176]],[.92,[212,244,212]],[1,[240,252,240]]],
+  purple:[[0,[7,3,11]],[.1,[22,12,34]],[.22,[42,24,64]],[.34,[66,40,98]],[.46,[94,60,134]],[.58,[126,88,170]],[.7,[164,128,200]],[.82,[198,170,224]],[.92,[224,206,240]],[1,[244,236,252]]],
   orange:[[0,[12,5,0]],[.1,[40,16,1]],[.22,[80,34,3]],[.34,[124,54,6]],[.46,[170,80,10]],[.58,[216,112,18]],[.7,[240,150,56]],[.82,[247,190,110]],[.92,[252,222,168]],[1,[255,242,216]]]
 };
 function ramp(name){
@@ -307,11 +308,54 @@ WORLDS.orange={
   }
 };
 
+WORLDS.purple={
+  sky:[.08,.13,.2,.28,.36,.44],
+  skyDeco(P,w,H){ // a veiled moon over the sickhouse, thin cloud
+    P.oval(w*.7,58,20,20,g(.92));for(const [k,t] of[[3,.05],[2,.08],[1.4,.1]])P.light(oval([w*.7,58],20*k,20*k),"#ffffff",t);
+    for(let i=0;i<9;i++)P.dith(oval([hash(i,3)*w,30+hash(i,4)*H*.55],50+hash(i,5)*90,3+hash(i,6)*3),g(.56),.25);
+    for(let i=0;i<50;i++)P.dot(hash(i,8)*w,hash(i,9)*H*.5,g(.7),1)},
+  far(P,w,H){ // the hospice's long roofs and its bell-less towers, lit windows here and there
+    const base=H-4,tone=g(.27),dark=g(.17),lit=g(.7);
+    for(let x=-10,i=0;x<w;i++){const wd=60+hash(i,1)*70,h=34+hash(i,2)*42;
+      P.rect(x,base-h,wd,h,tone);P.poly([[x-3,base-h],[x+wd/2,base-h-16-hash(i,4)*10],[x+wd+3,base-h]],dark);
+      for(let xx=x+7;xx<x+wd-8;xx+=13){P.poly(roundArch(xx,base-h+24,6,base-h+8),dark);if(hash(xx,5)>.72)P.rect(xx+1,base-h+13,4,10,lit)}
+      if(hash(i,7)>.6){const tx=x+wd-14;P.rect(tx,base-h-46,14,46,tone);P.poly([[tx-2,base-h-46],[tx+7,base-h-64],[tx+16,base-h-46]],dark);P.oval(tx+7,base-h-34,3,3,lit)}
+      x+=wd+hash(i,3)*26}
+    P.rect(0,base-5,w,10,dark);
+  },
+  mid(P,w,H){ // the ward wall: tall round windows, hanging linen, drip stands and iron beds under them
+    const tone=g(.25),void_=g(.1),pale=g(.4),linen=g(.5);
+    for(let x=0,i=0;x<w;i++){const wd=88+(i%3)*10;
+      P.rect(x,26,11,H-26,tone);P.rect(x-2,26,15,5,pale);P.line(x+10,31,x+10,H,void_);
+      P.poly(archPts(x+11,62,wd-11,26),tone);P.poly(roundArch(x+22,H-46,wd-33,48),void_);
+      P.line(x+22+(wd-33)/2,56,x+22+(wd-33)/2,H-46,tone);for(let y=78;y<H-46;y+=18)P.line(x+22,y,x+wd-11,y,tone);
+      if(hash(i,2)>.45){const cx=x+18+hash(i,3)*24,cw=18+hash(i,4)*16,len=52+hash(i,5)*46;P.line(x+11,46,x+wd,46,pale);
+        P.poly([[cx,46],[cx+cw,46],[cx+cw+4,46+len],[cx+cw*.6,46+len-7],[cx+cw*.3,46+len],[cx-3,46+len-5]],g(.36));
+        for(let k=4;k<cw;k+=6)P.line(cx+k,48,cx+k+1,46+len-8,g(.28))}
+      const bx=x+24,by=H-10;
+      if(i%2===0){P.rect(bx,by-12,40,6,linen);P.rect(bx+2,by-15,11,4,g(.62));P.rect(bx-3,by-24,3,24,tone);P.rect(bx+40,by-16,3,16,tone);P.line(bx,by-6,bx+40,by-6,void_)}
+      else{P.rect(bx+14,by-46,2,46,pale);P.line(bx+8,by-46,bx+22,by-46,pale);P.oval(bx+9,by-39,4,6,g(.46));P.line(bx+9,by-33,bx+16,by-6,g(.36));P.line(bx+8,by,bx+22,by,pale)}
+      x+=wd}
+    P.rect(0,H-10,w,12,void_);
+  },
+  floor(P,x0,x1,y,depth){ // old tile, scrubbed pale at the lip, a drain channel
+    P.rect(x0,y,x1-x0,depth,g(.16));P.rect(x0,y,x1-x0,3,g(.56));P.rect(x0,y+3,x1-x0,1,g(.08));
+    for(let yy=y+4,r=0;yy<y+depth;yy+=9,r++){P.line(x0,yy,x1,yy,g(.1));for(let x=x0+(r%2)*9;x<x1;x+=18){P.line(x,yy,x,yy+8,g(.1));if(hash(x,r)>.86)P.rect(x+1,yy+1,16,7,g(.22))}}
+  },
+  block:"stone",
+  prop(P,x,G,i){const k=i%4;
+    if(k===0){P.rect(x,G-42,2,42,g(.4));P.line(x-6,G-42,x+8,G-42,g(.4));P.oval(x-4,G-35,3.4,5,g(.62));P.line(x-4,G-30,x+2,G-14,g(.44));P.line(x-6,G,x+8,G,g(.4))} // a drip stand
+    else if(k===1){P.rect(x-12,G-13,36,5,g(.5));P.rect(x-10,G-16,10,4,g(.66));P.rect(x-15,G-23,3,23,g(.3));P.rect(x+24,G-16,3,16,g(.3));P.line(x-12,G-8,x+24,G-8,g(.14))} // a cot
+    else if(k===2){P.rect(x,G-20,18,20,g(.26));P.rect(x-1,G-22,20,3,g(.44));P.line(x+2,G-12,x+15,G-12,g(.14));P.rect(x+3,G-28,4,6,g(.56));P.rect(x+10,G-26,5,4,g(.46))} // a medicine chest with bottles
+    else{P.poly([[x,G],[x+2,G-11],[x+16,G-11],[x+18,G]],g(.32));P.oval(x+9,G-11,8,2.6,g(.52));P.dith(oval([x+9,G-13],6,3),g(.72),.4)} // a basin
+  }
+};
+
 /* ---------- laying a world out from its json ---------- */
 function bakeWorld(name){
   const W=WORLDS[name],lvPath=path.join(root,"godot",name+".json"),lv=JSON.parse(fs.readFileSync(lvPath,"utf8"));
   const G=lv.ground,TOP=lv.top,WIDTH=lv.width,color=ramp(name),entry={};
-  const save=(layer,fb,more)=>{repaint(fb.d,fb.w,colors);tint(fb.d,color);const file=name+"_"+layer+".png";writePNG(file,fb.w,fb.h,fb.d);entry[layer]=Object.assign({file,w:fb.w,h:fb.h},more)};
+  const save=(layer,fb,more)=>{repaint(fb.d,fb.w,colors);tint(fb.d,color);entry[layer]=Object.assign(B.writeStrip(name+"_"+layer,fb),more)};
   /* the world may reach higher than the pictures were made for: the sky, far and mid layers stand that much taller */
   const up=Math.max(0,-200-TOP);
   /* sky */
@@ -329,7 +373,9 @@ function bakeWorld(name){
   {
     const depth=G-TOP+40,fb=makeFB(0,TOP,WIDTH,depth,1),P=painter(fb);
     const pits=lv.pits||[],inPit=x=>pits.some(p=>x>p[0]-16&&x<p[1]+16);
-    const blocks=(lv.solids||[]).filter(s=>s[3]!=="gate").map(s=>({x:s[0],y:s[1],w:s[2],kind:s[3],bottom:s.length>4?s[4]:G}));
+    /* a wall a gate or a vein opens in play is not painted in */
+    const opens=new Set((lv.gates||[]).map(x=>x.solid));
+    const blocks=(lv.solids||[]).filter((s,i)=>s[3]!=="gate"&&!opens.has(i)).map(s=>({x:s[0],y:s[1],w:s[2],kind:s[3],bottom:s.length>4?s[4]:G}));
     const inBlock=x=>blocks.some(b=>x>b.x-24&&x<b.x+b.w+24);
     /* the floor, in runs between the pits */
     let x0=0;for(const p of pits.concat([[WIDTH,WIDTH]])){if(p[0]>x0)W.floor(P,x0,Math.min(p[0],WIDTH),G,40);x0=p[1]}
