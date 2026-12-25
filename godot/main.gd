@@ -1817,6 +1817,13 @@ func _react() -> void:
 				shake = maxi(shake, 6)
 				_play("swell", 0.8)
 				_burst(e.pos, 16, Color(BLUE, 0.9), 2.0, 0.04, 36)
+			"color_returns":
+				# a leaning world's color, taken from its keeper: heard and seen like the others
+				shake = maxi(shake, 6)
+				_play("swell", 1.1)
+				_burst(e.pos, 16, Color(Colors.rgb(String(e.color)), 0.9), 2.0, 0.04, 36)
+			"room_solved":
+				_play("chime", 1.0, -4.0)
 			"ebb":
 				_play("seal", 0.5, -4.0)
 			# ---- the Violet Hospice
