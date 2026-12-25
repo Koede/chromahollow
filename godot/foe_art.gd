@@ -12,12 +12,14 @@ const Sim := preload("res://sim.gd")
 const KINDS := ["pike", "bulwark", "hookman", "dropper", "scrambler", "warden", "lieutenant",
 	"stitcher", "bandager", "gurney", "drop", "clot", "matron",
 	"thorn", "creeper", "sporecap", "gardener",
-	"mourner", "pallbearer", "weeper", "hearthwarden"]
+	"mourner", "pallbearer", "weeper", "hearthwarden",
+	"foreman", "curator", "groundskeeper", "harbormaster", "astronomer", "impresario"]   # the leaning worlds' keepers
 
 const WORLD := {"pike": "red", "bulwark": "red", "hookman": "red", "dropper": "red", "scrambler": "red", "warden": "red", "lieutenant": "red",
 	"stitcher": "purple", "bandager": "purple", "gurney": "purple", "drop": "purple", "clot": "purple", "matron": "purple",
 	"thorn": "green", "creeper": "green", "sporecap": "green", "gardener": "green",
-	"mourner": "blue", "pallbearer": "blue", "weeper": "blue", "hearthwarden": "orange"}
+	"mourner": "blue", "pallbearer": "blue", "weeper": "blue", "hearthwarden": "orange",
+	"foreman": "vermilion", "curator": "amber", "groundskeeper": "lime", "harbormaster": "teal", "astronomer": "indigo", "impresario": "magenta"}
 
 
 static func handles(kind: String) -> bool:
@@ -176,6 +178,40 @@ static func paint(m, c: CanvasItem, f: Sim.Foe) -> void:
 				c.draw_line(grip - Vector2(d * 18.0, 0.0), tip, ink, 3.0)
 				c.draw_line(grip - Vector2(d * 18.0, 0.0), tip, rim, 1.0)
 				_tip(c, tip, tip - grip, ink, rim, 5.0)
+		"foreman", "curator", "groundskeeper", "harbormaster", "astronomer", "impresario":
+			# the keeper of a leaning color's world: a boss's height, one hat and one tool each, lifted and then thrown
+			var head := _body(c, at, tall, half + 4.0, lean, ink, rim, f.facing)
+			_helm(c, head, 5.0, ink, rim, eye, d)
+			var grip := Vector2(at.x + d * 7.0, at.y - tall * 0.5)
+			var tip := grip + Vector2(d * (8.0 + 34.0 * out - 4.0 * lift), -24.0 + 26.0 * out - 14.0 * lift)
+			c.draw_line(grip - (tip - grip) * 0.3, tip, ink, 3.0)
+			c.draw_line(grip - (tip - grip) * 0.3, tip, rim, 1.0)
+			match f.kind:
+				"foreman":   # a flat cap and a sledge
+					_box(c, Rect2(head.x - 7.0, head.y - 7.0, 14.0, 3.0), ink, rim)
+					_box(c, Rect2(tip.x - 7.0, tip.y - 5.0, 14.0, 9.0), ink, rim)
+				"curator":   # a tall collar and an empty picture frame on a stick
+					for s: float in [-1.0, 1.0]:
+						c.draw_line(head + Vector2(s * 4.0, 3.0), head + Vector2(s * 10.0, -5.0), rim, 2.0)
+					c.draw_rect(Rect2(tip.x - 6.0, tip.y - 8.0, 12.0, 15.0), rim, false, 2.0)
+				"groundskeeper":   # a wide straw brim and open shears
+					_box(c, Rect2(head.x - 12.0, head.y - 5.0, 24.0, 2.0), ink, rim)
+					_box(c, Rect2(head.x - 5.0, head.y - 10.0, 10.0, 5.0), ink, rim)
+					for s: float in [-1.0, 1.0]:
+						c.draw_line(tip, tip + Vector2(d * 9.0, s * (2.0 + 5.0 * lift)), rim, 2.0)
+				"harbormaster":   # a peaked cap and a boat hook
+					_box(c, Rect2(head.x - 6.0, head.y - 10.0, 12.0, 5.0), ink, rim)
+					c.draw_line(head + Vector2(0.0, -5.0), head + Vector2(d * 10.0, -5.0), rim, 2.0)
+					c.draw_arc(tip + Vector2(d * 4.0, 1.0), 4.0, -PI, PI * 0.5, 8, rim, 2.0)
+				"astronomer":   # a pointed hat and a lit sphere
+					_poly(c, PackedVector2Array([head + Vector2(-8.0, -4.0), head + Vector2(8.0, -4.0), head + Vector2(-d * 3.0, -20.0)]), ink, rim)
+					c.draw_circle(tip, 5.0, ink)
+					c.draw_arc(tip, 5.0, 0.0, TAU, 12, rim, 1.0)
+					c.draw_rect(Rect2(tip.x - 1.0, tip.y - 1.0, 2.0, 2.0), eye)
+				"impresario":   # a top hat and a knobbed cane
+					_box(c, Rect2(head.x - 5.0, head.y - 17.0, 10.0, 12.0), ink, rim)
+					c.draw_line(head + Vector2(-9.0, -5.0), head + Vector2(9.0, -5.0), rim, 2.0)
+					c.draw_circle(tip, 3.0, rim)
 		"stitcher":
 			var head := _body(c, at, tall, half - 1.0, lean, ink, rim, f.facing)
 			_hood(c, head, 4.0, ink, rim, eye, d)

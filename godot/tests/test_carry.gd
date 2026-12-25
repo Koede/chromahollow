@@ -38,5 +38,23 @@ func _init() -> void:
 		_check(m.stage == "home" and m.game.hub != null, "%s: the end leads to the hub (at %s)" % [w, m.stage])
 		_check(m.game.owns(w) and m.game.owns("red"), "%s: its color and red are hers in the hub" % w)
 		_check(m.game.survivors.met.has("someone"), "%s: who she met there is remembered" % w)
+	# the last card says R (START): both answer it, and it does not begin the hall again
+	for press: String in ["key", "pad"]:
+		m.game = null
+		m.taken = {}
+		m.met = {}
+		m._begin("final", "", {"owned": ["red", "blue", "yellow"], "has_axe": true})
+		m.game.done = true
+		m.end_t = m.FinaleView.CARD + 1
+		var e: InputEvent
+		if press == "key":
+			e = InputEventKey.new()
+			e.physical_keycode = KEY_R
+		else:
+			e = InputEventJoypadButton.new()
+			e.button_index = JOY_BUTTON_START
+		e.pressed = true
+		m._unhandled_input(e)
+		_check(m.stage == "home" and m.game.hub != null and m.game.owns("blue"), "the last card: %s leads to the hub (at %s)" % [press, m.stage])
 	print("test_carry: %s" % ("ok" if failed == 0 else "%d failed" % failed))
 	quit(1 if failed > 0 else 0)
