@@ -259,7 +259,7 @@ func _nearest(g: Sim, within: float, sight: bool) -> Sim.Foe:
 		var d := absf(f.x - p.x)
 		# a husk she has thrown up, or that lies where it fell under her, is still hers to follow
 		var level := absf(f.y - p.y) < 34.0 or ((f.state == "launched" or f.state == "downed") and absf(f.y - p.y) < 70.0)
-		if (not sight or d < float(SIGHT[f.kind])) and d < best and level:
+		if (not sight or d < float(SIGHT.get(f.kind, 200.0))) and d < best and level:
 			best = d
 			foe = f
 	return foe

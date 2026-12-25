@@ -1,6 +1,6 @@
-// Paints eight worlds that had flat placeholder art: node bake-worlds.js [world ...]
+// Paints nine worlds that had flat placeholder art: node bake-worlds.js [world ...]
 //   the six leaning mixed colors (vermilion, amber, lime, teal, indigo, magenta), the Verdant Overgrowth
-//   (green) and the Amber Hearth (orange). Each gets four pictures, laid out from the world's own json:
+//   (green), the Amber Hearth (orange) and the Violet Hospice (purple). Each gets four pictures, laid out from the world's own json:
 //     sky    a gradient with the world's sign in it
 //     far    the horizon, in haze
 //     mid    what stands behind the road
@@ -28,6 +28,7 @@ const RAMPS={
   indigo:[[0,[4,2,12]],[.1,[16,10,40]],[.22,[34,22,78]],[.34,[56,38,122]],[.46,[82,58,168]],[.58,[116,90,208]],[.7,[158,134,232]],[.82,[196,178,244]],[.92,[222,212,250]],[1,[244,240,254]]],
   magenta:[[0,[12,1,9]],[.1,[40,5,30]],[.22,[78,12,60]],[.34,[122,20,94]],[.46,[168,32,130]],[.58,[208,52,164]],[.7,[230,106,196]],[.82,[242,162,222]],[.92,[250,208,240]],[1,[254,238,250]]],
   green:[[0,[2,10,3]],[.1,[8,34,12]],[.22,[18,68,28]],[.34,[32,106,46]],[.46,[50,146,66]],[.58,[76,184,90]],[.7,[126,212,134]],[.82,[173,230,176]],[.92,[212,244,212]],[1,[240,252,240]]],
+  purple:[[0,[7,2,12]],[.1,[25,9,40]],[.22,[50,20,76]],[.34,[80,34,118]],[.46,[114,52,160]],[.58,[150,78,200]],[.7,[184,124,226]],[.82,[212,172,240]],[.92,[232,210,248]],[1,[247,238,254]]],
   orange:[[0,[12,5,0]],[.1,[40,16,1]],[.22,[80,34,3]],[.34,[124,54,6]],[.46,[170,80,10]],[.58,[216,112,18]],[.7,[240,150,56]],[.82,[247,190,110]],[.92,[252,222,168]],[1,[255,242,216]]]
 };
 function ramp(name){
@@ -304,6 +305,38 @@ WORLDS.orange={
     if(k===0){P.rect(x,G-28,20,28,g(.24));P.poly(roundArch(x+4,G,12,G-18),g(.1));P.rect(x-2,G-30,24,4,g(.36));P.dith(oval([x+10,G-5],6,6),g(.72),.5)} // a small kiln, a glow in it
     else if(k===1){P.rect(x,G-16,26,16,g(.22));P.rect(x-2,G-18,30,3,g(.34));for(let j=0;j<3;j++)P.rect(x+3+j*8,G-26,6,10,g(.28))} // bricks on a rack
     else{P.rect(x,G-40,6,40,g(.22));P.rect(x-3,G-44,12,5,g(.34));P.dith(oval([x+3,G-52],6,8),g(.2),.5)} // a flue
+  }
+};
+
+WORLDS.purple={
+  sky:[.1,.16,.24,.32,.42,.5],
+  skyDeco(P,w,H){P.oval(w*.6,64,20,20,g(.95));for(const [k,t] of[[3,.05],[2,.08],[1.4,.12]])P.light(oval([w*.6,64],20*k,20*k),"#ffffff",t);
+    for(let i=0;i<12;i++)P.dith(oval([hash(i,3)*w,20+hash(i,4)*H*.6],50+hash(i,5)*90,3+hash(i,6)*4),g(.2),.4)},
+  far(P,w,H){ // the hospice's long roofs, gables and narrow lit windows
+    const base=H-4,tone=g(.28),dark=g(.18);
+    for(let x=0,i=0;x<w;i++){const wd=50+hash(i,1)*60,h=40+hash(i,2)*50;P.rect(x,base-h,wd,h,tone);P.poly([[x-3,base-h],[x+wd/2,base-h-18],[x+wd+3,base-h]],dark);
+      for(let xx=x+7;xx<x+wd-7;xx+=13)if(hash(xx,5)>.35)P.rect(xx,base-h+10,3,10,g(.5));
+      x+=wd+12+hash(i,3)*60}
+    P.rect(0,base-5,w,10,dark);
+  },
+  mid(P,w,H){ // tall arched ward windows, hung linen on lines between them
+    const tone=g(.26),void_=g(.11),pale=g(.4);
+    for(let x=16,i=0;x<w;i++){P.rect(x,H-150,12,150,tone);P.rect(x-2,H-152,16,4,pale);
+      const wx=x+26,wd=30;P.poly(roundArch(wx,H-24,wd,H-124),tone);P.poly(roundArch(wx+4,H-28,wd-8,H-116),void_);P.line(wx+wd/2,H-112,wx+wd/2,H-28,tone);
+      const lx=wx+wd+10,L=60+hash(i,2)*40;P.line(lx,H-96,lx+L,H-92,pale);
+      for(let k=4;k<L-14;k+=20)P.poly([[lx+k,H-94],[lx+k+14,H-93],[lx+k+12,H-64+hash(i+k,4)*14],[lx+k+2,H-66]],g(.34));
+      x=lx+L+14+hash(i,3)*50}
+  },
+  floor(P,x0,x1,y,depth){ // scrubbed tiles
+    P.rect(x0,y,x1-x0,depth,g(.16));P.rect(x0,y,x1-x0,3,g(.54));
+    for(let x=x0;x<x1;x+=18)P.line(x,y+3,x,y+depth,g(.1));
+    for(let yy=y+12;yy<y+depth;yy+=12)P.line(x0,yy,x1,yy,g(.1));
+  },
+  block:"stone",
+  prop(P,x,G,i){const k=i%3;
+    if(k===0){P.rect(x,G-14,32,5,g(.34));P.rect(x+2,G-9,3,9,g(.22));P.rect(x+27,G-9,3,9,g(.22));P.rect(x,G-24,3,10,g(.26));P.rect(x+4,G-19,10,5,g(.5))} // a cot
+    else if(k===1){P.rect(x,G-42,3,42,g(.24));P.rect(x-5,G-44,13,3,g(.34));P.oval(x+5,G-37,3,6,g(.44))} // a drip stand
+    else{P.rect(x,G-22,18,22,g(.24));P.rect(x-1,G-24,20,3,g(.38));P.oval(x+6,G-28,4,4,g(.55));P.rect(x+12,G-30,3,6,g(.45))} // a washstand
   }
 };
 
