@@ -6390,7 +6390,7 @@ func _respawn() -> void:
 			f.stitch = false
 			f.spec = f.base.merged(f.base.blows[0], true)
 			f.color = String(f.spec.color)
-		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog" or f.kind == "vigil":
+		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog" or f.kind == "vigil" or f.spec.get("arena_boss", false):
 			f.hp = int(f.spec.hp)
 			f.planted = false
 			f.count = 0
