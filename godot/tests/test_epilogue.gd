@@ -5,6 +5,8 @@ extends SceneTree
 const Sim := preload("res://sim.gd")
 const Finale := preload("res://finale.gd")
 const Epilogue := preload("res://epilogue.gd")
+const Scarf := preload("res://scarf.gd")
+const Colors := preload("res://colors.gd")
 
 const PATH := "user://test_endings.json"
 var failures := 0
@@ -90,6 +92,22 @@ func _init() -> void:
 			over_pit = over_pit or (x > float(pit[0]) and x < float(pit[1]))
 		flat = flat and not over_pit and v.stand_y(x) == v.ground
 	check("the fire, the seats, the candles and the new neighbors stand on open ground", flat)
+
+	check("the scarf keeps the order she took them in", Epilogue.in_order(["blue", "red", "amber"], ["red", "yellow", "blue"]) == ["blue", "red", "yellow"])
+	var scarf := Scarf.new()
+	scarf.reset(Vector2(100, 100), 1, 0.3)
+	scarf.step(Vector2(100, 100), Vector2.ZERO, 1, 0.3, 200.0, false)
+	var img: Image = scarf.image(Vector2.ZERO, Colors.ids(), 1.0, Color(0, 0, 0, 0)).image
+	var found := {}
+	for y in img.get_height():
+		for x in img.get_width():
+			var px := img.get_pixel(x, y)
+			for id: String in Colors.ids():
+				var rgb := Colors.rgb(id)
+				for want: Color in [rgb, rgb.lightened(0.4), rgb.darkened(0.45)]:   # the cloth is lit, plain or in shade
+					if px.a > 0.5 and absf(px.r - want.r) < 0.006 and absf(px.g - want.g) < 0.006 and absf(px.b - want.b) < 0.006:
+						found[id] = true
+	check("twelve colors all show on the scarf (missing: %s)" % str(Colors.ids().filter(func(id: String) -> bool: return not found.has(id))), found.size() == 12)
 
 	DirAccess.remove_absolute(PATH)
 	var rec := Epilogue.load_record(PATH)

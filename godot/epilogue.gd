@@ -44,6 +44,27 @@ static func remember(record: Array, id: String, path := RECORD_PATH) -> Array:
 	return record
 
 
+## The colors in `colors`, in the order she took them (`order`), any not in it after. This is how they lie on her scarf.
+static func in_order(order: Array, colors: Array) -> Array:
+	var out: Array = []
+	for id: String in order:
+		if colors.has(id) and not out.has(id):
+			out.append(id)
+	for id: String in colors:
+		if not out.has(id):
+			out.append(id)
+	return out
+
+
+## The colors on the ending card, as a short ribbon under her eye: what her scarf carries.
+static func paint_ribbon(m, c: CanvasItem, colors: Array, a: float) -> void:
+	var w := 8.0
+	var x0: float = roundf(m.VIEW.x * 0.5 - w * colors.size() * 0.5)
+	c.draw_rect(Rect2(x0 - 1, 133, w * colors.size() + 2, 5), Color(0.05, 0.05, 0.07, a))
+	for i in colors.size():
+		c.draw_rect(Rect2(x0 + w * i, 134, w, 3), Color(Colors.rgb(String(colors[i])), a))
+
+
 ## Does the village show its colors after this ending? Not when she kept them.
 static func shows_color(ending: String) -> bool:
 	return ending != "keeper"
