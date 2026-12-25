@@ -1,16 +1,17 @@
 extends RefCounted
-## The blue world's smaller drawings, as placeholder shapes in the cathedral's ramp: the sea things in the shallows (crab, eel,
-## jellyfish, angler) and the bell-ringer's lesson (his bell, the puddle that falls and freezes over). `m` is main.gd: it
-## lends its `_screen`, its `tick` and its `game`. Nothing here decides anything; the rules are in sim.gd.
+## The blue world's pictures: the cathedral's stone, its water, ice and falls, the bells, the boat and ferryman, the
+## bell-ringer and the four sea things, all from the sheets painted by docs/studio/tools/bake-blue-things.js (atlas entry
+## "blue_art"). `m` is main.gd: it lends its `_screen`, `_texture`, `atlas`, `tick` and `game`. Nothing here decides
+## anything; the rules are in sim.gd. Everything is drawn in the stage's layer, under the figures.
 
 const Sim := preload("res://sim.gd")
 const SEA := ["crab", "eel", "jellyfish", "angler"]
+const WELL := Color("0a1222")
 const INK := Color("0b1220")
-const BODY := Color("3b5b92")
-const SHELL := Color("24385c")
-const RIM := Color(0.55, 0.7, 1.0)
+const ROPE := Color("4a5c80")
 const FOAM := Color(0.85, 0.94, 1.0)
-const ICE := Color(0.75, 0.9, 1.0)
+const DEEP := Color("071226")
+const WATER := Color(0.16, 0.36, 0.7, 0.72)
 
 
 static func is_sea(kind: String) -> bool:
@@ -22,92 +23,210 @@ static func cueing(f: Sim.Foe) -> bool:
 	return (f.state == "windup" or f.state == "again") and f.t >= int(f.spec.windup) - 23
 
 
+## One frame of a strip, its point at `at`; facing < 0 turns it round.
+static func _frame(m, c: CanvasItem, name: String, frame: int, at: Vector2, facing := 1, mod := Color.WHITE) -> void:
+	var d: Dictionary = m.atlas.blue_art[name]
+	var fw := float(d.fw)
+	var fh := float(d.fh)
+	var src := Rect2(clampi(frame, 0, int(d.n) - 1) * fw, 0, fw, fh)
+	var y := roundf(at.y) - float(d.oy)
+	if facing >= 0:
+		c.draw_texture_rect_region(m._texture(d.file), Rect2(roundf(at.x) - float(d.ox), y, fw, fh), src, mod)
+	else:
+		c.draw_texture_rect_region(m._texture(d.file), Rect2(roundf(at.x) - (fw - float(d.ox)), y, -fw, fh), src, mod)
+
+
+## A frame repeated to fill `area`, cut off at its right and bottom edges; `shift` slides it sideways.
+static func _fill(m, c: CanvasItem, name: String, frame: int, area: Rect2, shift := 0.0, mod := Color.WHITE) -> void:
+	var d: Dictionary = m.atlas.blue_art[name]
+	var tex: Texture2D = m._texture(d.file)
+	var fw := float(d.fw)
+	var fh := float(d.fh)
+	var x0 := area.position.x - fposmod(roundf(shift), fw)
+	var y := area.position.y
+	while y < area.end.y:
+		var x := x0
+		while x < area.end.x:
+			var left := maxf(x, area.position.x)
+			var w := minf(x + fw, area.end.x) - left
+			var h := minf(fh, area.end.y - y)
+			if w > 0.0 and h > 0.0:
+				c.draw_texture_rect_region(tex, Rect2(left, y, w, h), Rect2(frame * fw + left - x, 0, w, h), mod)
+			x += fw
+		y += fh
+
+
+## The stage itself: the wells' dark, the stone, the water, the falls, the bells, the boat and the slab of ice.
+static func paint_stage(m, c: CanvasItem) -> void:
+	var game = m.game
+	var g: float = game.ground
+	var tick: int = m.tick
+	var view: Vector2 = m.VIEW
+	for w: Dictionary in game.basins:
+		c.draw_rect(Rect2(m._screen(float(w.x0), g), Vector2(float(w.x1) - float(w.x0), float(w.bed) - g)), WELL)
+	var stone: Dictionary = m.atlas.blue_art.stone
+	for piece: Dictionary in stone.pieces:
+		var o: Vector2 = m._screen(float(piece.x), float(stone.top))
+		if o.x < view.x and o.x + float(piece.w) > 0.0:
+			c.draw_texture(m._texture(piece.file), o)
+	# the water: a flat tint (darker over a bottomless pool), the net of light in it, the surface and a current's run
+	for w: Dictionary in game.waters:
+		if w.get("dry", false):
+			continue
+		var a: Vector2 = m._screen(float(w.x0), float(w.top))
+		var wid := float(w.x1) - float(w.x0)
+		var bed := float(w.bed)
+		var depth := view.y if bed == INF else bed - float(w.top)
+		if not w.deep and bed == INF:
+			depth = g - float(w.top)
+		var left := maxf(a.x, -64.0)
+		var right := minf(a.x + wid, view.x + 64.0)
+		if right <= left:
+			continue
+		if w.deep:
+			c.draw_rect(Rect2(a.x, a.y, wid, depth), DEEP)
+		c.draw_rect(Rect2(a.x, a.y, wid, depth), WATER)
+		var run: float = game._current(w) if w.has("flow") else 0.0
+		var seen := Rect2(left, a.y, right - left, minf(depth, 48.0))
+		_fill(m, c, "ripple", (tick / 10) % 8, seen, left - a.x - tick * run, Color(1, 1, 1, 0.3))
+		_fill(m, c, "surface", (tick / 8) % 8, Rect2(left, a.y - 3.0, right - left, 8.0), left - a.x - tick * run * 1.2, Color(1, 1, 1, 0.85))
+	# the falls: running water from the spout, or a column of ice
+	for i in game.falls.size():
+		var fa: Dictionary = game.falls[i]
+		var bot: float = game._fall_bottom(fa)
+		var o: Vector2 = m._screen(float(fa.x), float(fa.top))
+		var wide := float(fa.w)
+		var h := bot - float(fa.top)
+		if o.x + wide < -8.0 or o.x > view.x + 8.0:
+			continue
+		if game.ice.get("kind", "") == "fall" and int(game.ice.i) == i:
+			var left := int(Sim.ICE.life) - int(game.ice.t)
+			var al := 1.0 if left > int(Sim.ICE.crack) else 0.5 + 0.5 * float(left) / float(Sim.ICE.crack)
+			_fill(m, c, "icefall", 0, Rect2(o.x, o.y, wide, h), 0.0, Color(1, 1, 1, 0.92 * al))
+		elif game._flowing(i):
+			_fill(m, c, "fall", (tick / 3) % 4, Rect2(o.x, o.y, wide, h), 0.0, Color(1, 1, 1, 0.75))
+			var foot: Vector2 = m._screen(float(fa.x), bot)
+			_fill(m, c, "surface", (tick / 3) % 8, Rect2(foot.x - 4.0, foot.y - 3.0, wide + 8.0, 6.0))
+		else:
+			var drop := fposmod(float(tick), 70.0)
+			if drop < 24.0:
+				c.draw_rect(Rect2(o.x + wide * 0.5, o.y + 2.0 + drop * drop * 0.12, 1, 2), Color(FOAM, 0.7))
+	# the bells: each hangs from a bracket; an open gate's bell is lit, and swings after a blow
+	for b: Dictionary in game.bells:
+		var o: Vector2 = m._screen(float(b.x), float(b.y))
+		var open: bool = game.gates.get(b.gate, false)
+		var sw := sin(tick * 0.5) * 2.0 * float(b.rest) / float(Sim.BELL_REST)
+		c.draw_rect(Rect2(o.x - 7, o.y - 14, 14, 2), INK)
+		c.draw_rect(Rect2(o.x - 1, o.y - 14, 2, 4), INK)
+		if open:
+			c.draw_circle(o + Vector2(sw, 0), 11.0, Color(0.5, 0.75, 1.0, 0.14))
+		_frame(m, c, "bell", clampi(roundi(sw), -2, 2) + 2 + (5 if open else 0), o)
+	# the ferryman's boat, and the ferryman at its stern with his oar
+	if not game.boat.is_empty():
+		var bx := float(game.boat.x)
+		var rowing: bool = game.boat.on and game.boat.x < game.boat.to
+		_ferry(m, c, m._screen(bx + float(game.boat.w) * 0.5, g), m._screen(bx + 8.0, g), rowing, tick)
+	# the slab of ice: pale, rimmed, and cracking at the end
+	if game.ice.get("kind", "") == "slab":
+		var o: Vector2 = m._screen(float(game.ice.x) - float(Sim.ICE.w) * 0.5, float(game.ice.y))
+		var left := int(Sim.ICE.life) - int(game.ice.t)
+		var crack := int(Sim.ICE.crack)
+		var frame := 0 if left > crack else (1 if left > crack / 2 else 2)
+		var a := 1.0 if left > crack else 0.5 + 0.5 * float(left) / float(crack)
+		_frame(m, c, "slab", frame, o, 1, Color(1, 1, 1, a))
+
+
+static func _ferry(m, c: CanvasItem, hull: Vector2, feet: Vector2, rowing: bool, t: int) -> void:
+	_frame(m, c, "ferryman", 1 + (t / 9) % 6 if rowing else 0, feet)
+	_frame(m, c, "boat", 0, hull)
+
+
+## The belfry's columns of tears, the last bell-ringer, the Keeper's veil, her wave and tears, and the ferry at the dock.
+static func paint_story(m, c: CanvasItem) -> void:
+	var game = m.game
+	var g: float = game.ground
+	var tick: int = m.tick
+	paint_lesson(m, c)
+	for f: Sim.Foe in game.foes:
+		if is_sea(f.kind):
+			paint_sea(m, c, f)
+	for d: Dictionary in game.drips:
+		var o: Vector2 = m._screen(float(d.x), g)
+		var ph: int = game.drip_phase(d)
+		if game.drip_marked(d):
+			var k := float(ph - (int(d.period) - int(d.mark))) / float(d.mark)
+			c.draw_rect(Rect2(o.x - Sim.TEARS_HALF, o.y - 2, Sim.TEARS_HALF * 2.0, 2), Color(FOAM, 0.2 + 0.6 * k))
+			c.draw_rect(Rect2(o.x - 1, o.y - 196.0 + 190.0 * k * k, 2, 4), Color(FOAM, 0.8))
+		elif ph < 8:
+			_column(m, c, o, 196.0, 0.9)
+	if game.ringer_x >= 0.0:
+		var o: Vector2 = m._screen(game.ringer_x, g)
+		var at: int = game.frame % Sim.RINGER_EVERY
+		var hauling: bool = at > Sim.RINGER_EVERY / 2 - 40 and at < Sim.RINGER_EVERY / 2 + 80
+		var swing := sin(tick * 0.2) * 2.0 * (1.0 if hauling else 0.2)
+		var bell := o + Vector2(11, -46)
+		c.draw_rect(Rect2(bell.x - 8, bell.y - 14, 16, 2), INK)
+		c.draw_rect(Rect2(bell.x - 1, bell.y - 14, 2, 4), INK)
+		_frame(m, c, "bell", clampi(roundi(swing), -2, 2) + 2, bell)
+		c.draw_line(bell + Vector2(-2 + swing, 6), o + Vector2(9, -26 if hauling else -28), ROPE, 1.0)
+		_frame(m, c, "ringer", (3 if (tick / 20) % 2 == 0 else 2) if hauling else 0, o)
+	if game.altar_x > 0.0 and (not game.weeper_done or not game.drained):
+		var o: Vector2 = m._screen(game.altar_x + 14.0, g - 36.0)
+		if game.weeper_done:
+			c.draw_circle(o + Vector2(1, -5), 9.0 + sin(tick / 14.0), Color(0.3, 0.6, 1.0, 0.22))
+		_frame(m, c, "veil", 1 if game.weeper_done else 0, o)
+	for wv: Dictionary in game.tide_waves:
+		var o: Vector2 = m._screen(float(wv.x), g)
+		if wv.frozen > 0:
+			var a := 1.0 if int(wv.frozen) > 30 else float(wv.frozen) / 30.0
+			_frame(m, c, "wave", 4, o, int(wv.dir), Color(1, 1, 1, a))
+		else:
+			_frame(m, c, "wave", (tick / 5) % 4, o, int(wv.dir), Color(1, 1, 1, 0.92))
+	for t: Dictionary in game.tears:
+		var o: Vector2 = m._screen(float(t.x), g)
+		if int(t.t) < int(t.fall):
+			var k := float(t.t) / float(t.fall)
+			c.draw_rect(Rect2(o.x - Sim.TEARS_HALF, o.y - 2, Sim.TEARS_HALF * 2.0, 2), Color(FOAM, 0.2 + 0.7 * k))
+		else:
+			_column(m, c, o, 200.0, 1.0)
+	if game.ferryman_x > 0.0:
+		var o: Vector2 = m._screen(game.ferryman_x, g)
+		_ferry(m, c, o, o + Vector2(-16, 0), game.rowing, int(game.row_t))
+
+
+static func _column(m, c: CanvasItem, foot: Vector2, tall: float, alpha: float) -> void:
+	_fill(m, c, "tears", (int(m.tick) / 2) % 4, Rect2(foot.x - Sim.TEARS_HALF, foot.y - tall, Sim.TEARS_HALF * 2.0, tall), 0.0, Color(1, 1, 1, alpha))
+	_fill(m, c, "surface", (int(m.tick) / 2) % 8, Rect2(foot.x - Sim.TEARS_HALF - 3.0, foot.y - 4.0, Sim.TEARS_HALF * 2.0 + 6.0, 6.0))
+
+
 static func paint_sea(m, c: CanvasItem, f: Sim.Foe) -> void:
 	if f.state == "gone":
 		return
 	var at: Vector2 = m._screen(f.x, f.y)
 	var tick: int = m.tick
-	var dir := float(f.facing)
-	var rim := RIM
-	var body := BODY
-	if f.frozen > 0:
-		body = Color(0.45, 0.62, 0.85)
-		rim = ICE
-	if f.flash > 6:
-		rim = Color.WHITE
+	var frame := (tick / 14) % 4
+	var mod := Color.WHITE
+	var cue := cueing(f)
 	if f.state == "dead":
 		var k := clampf(float(f.t) / float(f.spec.die), 0.0, 1.0)
-		c.draw_rect(Rect2(at.x - 9, at.y - 4.0 + 3.0 * k, 18, 3), Color(body, 1.0 - 0.6 * k))
-		c.draw_rect(Rect2(at.x - 9, at.y - 4.0 + 3.0 * k, 18, 1), Color(rim, 0.7 * (1.0 - k)))
-		return
-	var cue := cueing(f)
-	var striking := f.state == "strike" or f.state == "again"
-	match f.kind:
-		"crab":
-			var raise := 5.0 if cue else (1.0 if striking else 0.0)
-			var step := (1.0 if tick % 16 < 8 else 0.0) if f.moving else 0.0
-			c.draw_rect(Rect2(at.x - 8, at.y - 9, 16, 7), body)
-			c.draw_rect(Rect2(at.x - 8, at.y - 9, 16, 1), rim)
-			for i in 3:   # legs
-				c.draw_rect(Rect2(at.x - 8 + i * 5.0 + step, at.y - 2, 1, 2), INK)
-			for side: float in [-1.0, 1.0]:   # claws, lifted to pinch
-				var cx := at.x + side * 10.0
-				c.draw_rect(Rect2(cx - 2, at.y - 9 - raise, 4, 4), body)
-				c.draw_rect(Rect2(cx - 2, at.y - 9 - raise, 4, 1), rim)
-			c.draw_rect(Rect2(at.x + dir * 3.0 - 1, at.y - 11, 1, 2), FOAM)
-			c.draw_rect(Rect2(at.x + dir * 3.0 + 2, at.y - 11, 1, 2), FOAM)
-			if cue:
-				c.draw_rect(Rect2(at.x + dir * 12.0 - 2, at.y - 15 - raise, 4, 1), Color(FOAM, 0.9))
-		"eel":
-			var lunge := 0.0
-			if cue:
-				lunge = -6.0
-			elif striking:
-				lunge = 8.0
-			for i in 9:   # a ribbon of a body, wriggling
-				var u := float(i) / 8.0
-				var x := at.x - dir * (u * 18.0 - lunge)
-				var y := at.y - 7.0 + sin(float(tick) / 5.0 - float(i) * 0.9) * (1.0 + u * 2.0)
-				c.draw_rect(Rect2(x - 2, y, 4, 3), body)
-				c.draw_rect(Rect2(x - 2, y, 4, 1), rim)
-			var hx := at.x + dir * (4.0 + lunge)
-			c.draw_rect(Rect2(hx - 3, at.y - 9, 6, 5), body)
-			c.draw_rect(Rect2(hx + dir * 1.0, at.y - 8, 1, 1), FOAM)
-			if cue:
-				c.draw_rect(Rect2(hx + dir * 4.0, at.y - 12, 2, 1), Color(FOAM, 0.9))
-				c.draw_rect(Rect2(hx + dir * 4.0, at.y - 5, 2, 1), Color(FOAM, 0.9))
-		"jellyfish":
-			var bob := sin(float(tick) / 18.0) * 2.0
-			var mid := Vector2(at.x, at.y - 22.0 + bob)
-			var pulse := 1.0 + (0.25 if cue else 0.0)
-			c.draw_circle(mid, 9.0 * pulse, Color(body, 0.9))
-			c.draw_rect(Rect2(mid.x - 9 * pulse, mid.y, 18 * pulse, 3), Color(body, 0.9))
-			c.draw_arc(mid, 9.0 * pulse, PI, TAU, 14, rim, 1.0)
-			for i in 5:
-				var tx := mid.x - 7.0 + i * 3.5
-				var len := 10 + (i % 2) * 4 + (6 if striking else 0)
-				for r in len:
-					var wob := sin(float(tick) / 7.0 + float(i) * 1.3 - float(r) * 0.4) * 1.2
-					c.draw_rect(Rect2(roundf(tx + wob), mid.y + 3.0 + r, 1, 1), Color(rim, 0.55))
-			if cue:
-				c.draw_rect(Rect2(mid.x - 4, mid.y + 12, 8, 1), Color(FOAM, 0.9))
-		"angler":
-			var gape := 7.0 if striking else (3.0 if cue else 0.0)
-			c.draw_rect(Rect2(at.x - 16, at.y - 20, 32, 18), body)
-			c.draw_rect(Rect2(at.x - 16, at.y - 20, 32, 1), rim)
-			c.draw_rect(Rect2(at.x + dir * 12.0 - 2, at.y - 16 - gape * 0.5, 6, 2), INK)       # the mouth
-			for i in 4:
-				c.draw_rect(Rect2(at.x + dir * (8.0 + i * 3.0) - 1, at.y - 16 - gape * 0.5, 1, 3), FOAM)
-			c.draw_rect(Rect2(at.x + dir * 8.0 - 1, at.y - 15, 2, 2), FOAM)                    # its eye
-			# the stalk, bending over its head, and the lure: it glints for the whole of the cue
-			var lure := Vector2(at.x + dir * 14.0, at.y - 36.0 + sin(float(tick) / 12.0) * 2.0)
-			c.draw_line(Vector2(at.x - dir * 2.0, at.y - 20), lure, rim, 1.0)
-			var glow := 0.35 + 0.15 * sin(float(tick) / 6.0)
-			if cue:
-				glow = 1.0
-			c.draw_circle(lure, 4.5, Color(FOAM, 0.18 * glow))
-			c.draw_circle(lure, 2.0, Color(FOAM, glow))
-			c.draw_rect(Rect2(at.x - dir * 18.0 - 2, at.y - 14, 4, 6), body)                   # the tail
+		frame = 13 + mini(3, int(k * 4.0))
+		mod.a = 1.0 - 0.6 * k
+	elif f.state == "stagger" or f.frozen > 0:
+		frame = 12
+	elif cue:
+		frame = 8 + (f.t / 4) % 2
+	elif f.state == "strike" or f.state == "again":
+		frame = 10 + mini(1, f.t / 4)
+	elif f.moving:
+		frame = 4 + (tick / 8) % 4
+	if f.frozen > 0 and f.state != "dead":
+		mod = Color(1.25, 1.5, 1.7)
+	if f.flash > 6 and f.state != "dead":
+		mod = Color(2.4, 2.4, 2.4)
+	if f.kind == "angler" and f.state != "dead":
+		var glow := 1.0 if cue else 0.35 + 0.15 * sin(tick / 6.0)
+		c.draw_circle(at + Vector2(f.facing * (17.0 if not cue else 15.0), -34.0), 7.0, Color(FOAM, 0.22 * glow))
+	_frame(m, c, f.kind, frame, at, f.facing, mod)
 
 
 ## The ringer's lesson: his bell on its bracket and a puddle on the floor beside a low step. The puddle falls when he rings
@@ -120,43 +239,42 @@ static func paint_lesson(m, c: CanvasItem) -> void:
 	var g: float = game.ground
 	var tick: int = m.tick
 	var t := int(ls.t)
-	var bell: Vector2 = m._screen(float(ls.bell), g)
+	var bell: Vector2 = m._screen(float(ls.bell), g) + Vector2(0, -44)
 	var swing := 0.0
 	if t >= game.LESSON_RING and t < game.LESSON_RING + 90:
 		swing = sin(float(t - game.LESSON_RING) * 0.5) * 3.0 * (1.0 - float(t - game.LESSON_RING) / 90.0)
 	# the bell, hung from a bracket over the walk
-	c.draw_rect(Rect2(bell.x - 1, bell.y - 62, 2, 12), INK)
-	c.draw_rect(Rect2(bell.x - 8, bell.y - 62, 16, 2), INK)
-	c.draw_colored_polygon(PackedVector2Array([bell + Vector2(-4 + swing, -50), bell + Vector2(4 + swing, -50), bell + Vector2(8 + swing, -38), bell + Vector2(-8 + swing, -38)]), Color("3a4f72"))
-	c.draw_rect(Rect2(bell.x - 8 + swing, bell.y - 38, 16, 1), RIM)
+	c.draw_rect(Rect2(bell.x - 1, bell.y - 18, 2, 8), INK)
+	c.draw_rect(Rect2(bell.x - 8, bell.y - 18, 16, 2), INK)
+	_frame(m, c, "bell", clampi(roundi(swing), -2, 2) + 2, bell)
 	# the step, and the puddle in front of it
 	var p0: Vector2 = m._screen(float(ls.puddle[0]), g)
 	var wide: float = float(ls.puddle[1]) - float(ls.puddle[0])
-	c.draw_rect(Rect2(p0.x + wide + 2, p0.y - 6, 18, 6), Color("1b2c4a"))
+	c.draw_rect(Rect2(p0.x + wide + 2, p0.y - 6, 18, 6), Color("24385c"))
 	c.draw_rect(Rect2(p0.x + wide + 2, p0.y - 6, 18, 1), Color("6f93c9"))
+	c.draw_rect(Rect2(p0.x + wide + 2, p0.y - 3, 18, 1), Color("1b2c4a"))
 	var water := float(ls.water)
 	var ice := float(ls.ice)
 	if ice < 1.0:
 		var h := maxf(1.0, 6.0 * water)
-		c.draw_rect(Rect2(p0.x, p0.y - h, wide, h), Color(0.16, 0.36, 0.7, 0.8))
-		for i in int(wide / 6.0):
-			var sx := p0.x + fposmod(float(tick) * 0.3 + i * 6.0, wide)
-			c.draw_rect(Rect2(roundf(sx), p0.y - h, 2, 1), Color(0.7, 0.85, 1.0, 0.7))
+		c.draw_rect(Rect2(p0.x, p0.y - h, wide, h), WATER)
+		_fill(m, c, "surface", (tick / 8) % 8, Rect2(p0.x, p0.y - h - 2.0, wide, minf(5.0, h + 2.0)))
 	if ice > 0.0:
-		var w := wide * ice
-		c.draw_rect(Rect2(p0.x, p0.y - 2, w, 2), Color(ICE, 0.9))
-		c.draw_rect(Rect2(p0.x, p0.y - 2, w, 1), Color(1, 1, 1, 0.9))
-		c.draw_rect(Rect2(p0.x + 3, p0.y - 4, maxf(0.0, w - 6.0), 2), Color(ICE, 0.6))
-	# the ringer: a hooded figure; he reaches for the bell's rope, then points at the water, then touches it
-	var o: Vector2 = m._screen(float(ls.rx), g)
-	c.draw_rect(Rect2(o.x - 3, o.y - 22, 7, 22), Color("0d1424"))
-	c.draw_circle(Vector2(o.x + 0.5, o.y - 25), 3.2, Color("0d1424"))
-	c.draw_rect(Rect2(o.x - 3, o.y - 22, 1, 22), RIM)
-	var arm := Vector2(10, -40)
-	if t >= 0 and t < game.LESSON_RING and t >= game.LESSON_WALK:
-		arm = Vector2(7, -34)
-	elif t >= game.LESSON_RING + game.LESSON_FALL + 20 and t < game.LESSON_END:
-		arm = Vector2(14, -2)
-	c.draw_line(Vector2(o.x + 2, o.y - 17), Vector2(o.x + arm.x * 0.6 + 2, o.y + arm.y * 0.6 - 4 + 20), Color("4a3a2c"), 1.0)
+		_fill(m, c, "icefall", 0, Rect2(p0.x, p0.y - 4, wide * ice, 4))
+		c.draw_rect(Rect2(p0.x, p0.y - 4, wide * ice, 1), Color.WHITE)
+	# the ringer: he reaches for the bell's rope and hauls it, then points at the water, then stoops to touch it
+	var rx := float(ls.rx)
+	var o: Vector2 = m._screen(rx, g)
+	var frame := (tick / 40) % 2
+	var toward := float(ls.puddle[0])
 	if t >= game.LESSON_WALK and t < game.LESSON_RING + 20:
-		c.draw_line(Vector2(bell.x + 5, bell.y - 38), Vector2(bell.x + 5 + swing * 0.5, bell.y - 18), Color("4a3a2c"), 1.0)   # the rope
+		frame = 2 if t < game.LESSON_RING else 3
+		toward = float(ls.bell)
+	elif t >= game.LESSON_RING + 20 and t < game.LESSON_RING + game.LESSON_FALL + 20:
+		frame = 4
+	elif t >= game.LESSON_RING + game.LESSON_FALL + 20 and t < game.LESSON_END:
+		frame = 5
+	var facing := 1 if toward >= rx else -1
+	if t >= game.LESSON_WALK and t < game.LESSON_RING + 20:
+		c.draw_line(bell + Vector2(swing, 6), o + Vector2(facing * 9.0, -27.0), ROPE, 1.0)
+	_frame(m, c, "ringer", frame, o, facing)
