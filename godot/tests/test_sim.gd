@@ -5206,5 +5206,14 @@ func _init() -> void:
 		["vault", "slide", "under bolt", "airdash", "riposte heavy", "full_speed"], 6)
 	play("home", 60 * 120, ["home"])
 	mash()
+	# back at the lantern, nothing she was in the middle of comes with her
+	var r := Sim.new()
+	r.tow = 20
+	r.iris.guard_bar = 0.0
+	r.iris.queued = true
+	r.iris.buf_jump = 5
+	r._respawn()
+	check("she comes back with no hook on her, her guard whole and no press waiting",
+		r.tow == 0 and r.iris.guard_bar == float(Sim.GUARD_BAR.max) and not r.iris.queued and r.iris.buf_jump == 0)
 	print("%d failed" % failures)
 	quit(1 if failures else 0)

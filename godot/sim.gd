@@ -6304,6 +6304,20 @@ func _to_lantern() -> void:
 	p.pogoed.clear()
 	p.dash_ready = true
 	p.free = 0
+	# nothing she was in the middle of comes back with her: no hook still hauling, no cut waiting, no guard still spent
+	tow = 0
+	p.guard_bar = float(GUARD_BAR.max)
+	p.guard_push = 0.0
+	p.queued = false
+	p.queued_axe = false
+	p.queued_end = false
+	p.link = 0
+	p.chain = 0
+	p.buf_jump = 0
+	p.buf_parry = 0
+	p.buf_dodge = 0
+	p.buf_light = 0
+	p.buf_heavy = 0
 	led = false
 	p.enter("free")
 	if stage == "blue":
