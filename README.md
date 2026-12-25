@@ -16,14 +16,20 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 | Shift or ; | B | Alone: hop back. With a direction: slide that way (J or K out of it are a sweeping cut or a spinning axe). In the air: dash in any of eight directions. Use ; if five quick Shift presses bring up Windows' Sticky Keys |
 | U, I, P | Right stick: twelve slots | Colors (see `docs/colors.md`). U wears red, I blue, P yellow; the same key again goes back to gray. Two keys together (within 6 frames) wear the secondary of the pair (U + P orange, P + I green, U + I purple). Hold one key and add another a little later (7 to 20 frames) for the tertiary leaning toward the first (hold P, add I: lime; hold I, add P: teal). The stick picks a slot: red up, yellow lower right, green down, blue lower left, purple upper left, orange upper right, and a tertiary between each pair. Only colors she owns can be worn; mixed colors have no shield |
 | | Click right stick | Back to gray |
+| Hold O | Hold left trigger | The color wheel: time slows; aim with the stick or Q / E and let go to wear it (1 to 4 wear a favorite, Shift + 1 to 4 stores one) |
+| Hold E | Hold left trigger | In the Golden Sanctum, wearing yellow: the shine (there the trigger is the shine, not the wheel) |
 | Esc | Start | Pause. The pause card lists what she can do so far |
 | Hold R | Hold Back | Begin this stage again (a single press does nothing) |
 | F11 | | Full screen |
 | F2 | Left bumper, while paused | Also mark red blows with a shape, for anyone who cannot tell the colors apart |
 
+## Saving
+
+The game saves itself when a stage begins, when it ends, and when the window is left or closed, and opens where it was. Inside a stage the place is not kept: she begins that stage again from its start, as holding R does, with every color she had before it. To start over, pause and hold K (Y on a controller) for three seconds; the list of endings seen is kept. Runs with debug flags and the tests neither read nor write the save (`user://save.json`, see `godot/save.gd`).
+
 ## What is here
 
-Two stages and a short walk home, played one after the other. A perfect run of each of the first two stages takes about a minute and a quarter; the walk home, about fifteen seconds. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
+Gray Hollow, the Red Kingdom and the short walk home play one after the other. From there Gray Hollow is the hub: its ways out lead to the blue, yellow, orange, green and purple worlds and the six leaning mixed colors, and then to the last keeper and the endings. A perfect run of each of the first two stages takes about a minute and a quarter; the walk home, about fifteen seconds. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
 
 Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside. The bell keeper (worn down) and the planted banner bearer always follow their first blow with a second, parried or not.
 
@@ -96,7 +102,7 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - It has been played by the bot and by tests, not yet by a person. Every number (jump heights, enemy timing, health) is a first guess.
 - No controller has been tried; the controller column above is written, not tested.
 - Sound and music are generated placeholders. Nobody has listened to them yet.
+- Many foes and bosses are drawn in code, not from sprite sheets.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
-- Red, blue, yellow, orange and purple have stages (`--stage=` or their flags); green's Verdant Overgrowth is in too (`--green`, see `docs/plan.md`). The stages are not yet joined by a world map, and the rest of the color wheel is not in.
-- The companion, the hub, the map between worlds, and anything to find off the main path.
+- Secrets that reopen in earlier levels once a color is back are not in.
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.
