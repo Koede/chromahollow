@@ -93,12 +93,15 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"chime", "chime_dull", "clink", "hiss", "rise", "flutter",
 	"fuse", "whump", "snip", "crackle", "kindle", "rustle", "lash", "whoosh", "grab",   # made by tools/make_sounds.py
 	"coil", "boing", "drip", "chain", "lullaby", "crunch", "applause", "reed", "drape", "gush", "clunk", "drain",   # tools/make_sounds_mixed.py
-	"wing", "croak"]   # the raven: tools/make_sounds_raven.py
+	"wing", "croak",   # the raven: tools/make_sounds_raven.py
+	"k_wake", "k_phase", "k_sweep", "k_slam", "k_lash", "k_sunder", "k_still", "k_leave", "k_smile", "k_bloom", "k_take", "k_fall",   # tools/make_sounds_finale.py
+	"end_bloom", "end_dawn", "end_ash", "end_keeper"]
 const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
 const Swinger := preload("res://swing.gd")
 const WickPaint := preload("res://wick_paint.gd")
 const HomeAccents := preload("res://home_accents.gd")
+const FinaleArt := preload("res://finale_art.gd")     # ... its pictures: the hall, the keeper, the endings
 const FinaleView := preload("res://finale_view.gd")   # the last keeper's hall, the choice and the endings (finale.gd)
 const Bloom := preload("res://bloom.gd")             # color coming back: how far (view state)
 const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
@@ -326,6 +329,8 @@ var foe_was := {}               # each foe of the tower's state last step, to he
 var latch_tick := 0             # frames until a spark about to go out next ticks
 var tune: AudioStreamPlayer
 var wind: AudioStreamPlayer
+var hall: AudioStreamPlayer     # the last keeper's hall (finale_view.gd sets how loud)
+var finale_was := ""            # the keeper's state last frame, for the sound of its blows
 var field: AudioStreamPlayer
 var wind_want := 1.0
 var pressed := {}
@@ -562,6 +567,7 @@ func _make_audio() -> void:
 	tune = _looping("tune", -13.0)
 	wind = _looping("wind", -16.0)
 	field = _looping("field", -60.0)
+	hall = _looping("hall", -60.0)
 	hum = _looping("hum", -60.0)
 	gears = _looping("gears", -60.0)
 	chimes = _looping("chimes", -60.0)
@@ -682,7 +688,7 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 	first_stage = false
 	wind_want = 0.0 if stage == "yellow" else 1.0   # the Sanctum has its own air: hum and gears
 	tune.stop()
-	for a: AudioStreamPlayer in [wind, field]:
+	for a: AudioStreamPlayer in [wind, field, hall]:
 		if not a.playing:
 			a.play()
 	for a: AudioStreamPlayer in [hum, gears, chimes]:
@@ -921,7 +927,7 @@ func _physics_process(_delta: float) -> void:
 	# before anything that returns early: a flick made while the picture is held on a hit is kept,
 	# as a key pressed then is
 	_read_colors()
-	for s in [tune, wind, field, hum, gears, chimes]:
+	for s in [tune, wind, field, hum, gears, chimes, hall]:
 		if s != null:
 			s.stream_paused = paused
 	if paused:
@@ -1111,6 +1117,7 @@ func _run_clocks() -> void:
 		end_t += 1
 	if stage == "orange" and game.flame != null and tick % 22 == 0 and not game.flame.heads().is_empty():
 		_play("fuse", 1.0, -12.0)   # a front is burning along a wick somewhere
+	FinaleView.sound(self)
 	wind.volume_db = lerpf(wind.volume_db, -16.0 if wind_want > 0.0 and world != "red" else -60.0, 0.04)
 	field.volume_db = lerpf(field.volume_db, -15.0 if wind_want > 0.0 and world == "red" else -60.0, 0.04)
 
@@ -1567,7 +1574,7 @@ func _react() -> void:
 				_play("swell", 0.9)
 				_burst(e.pos, 16, Color(GREEN_DROP, 0.9), 2.0, 0.04, 36)
 			"finale_begin", "finale_phase", "keeper_stands", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "bloom", \
-			"keep", "keeper_falls", "keeper_ending", "gate_hush", "gate_open":
+			"keep", "keeper_falls", "keeper_ending", "ending", "gate_hush", "gate_open":
 				FinaleView.event(self, e)
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)
@@ -2324,12 +2331,12 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
 	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_",
 	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_",
-	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_", "chromarch": "keeper_"}
+	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_"}
 
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
-	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind) or FoeArt.handles(f.kind):
+	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind) or FoeArt.handles(f.kind) or f.kind == "chromarch":
 		return []      # the tower's foes are drawn by _paint_yellow_foe, the sea things by blue_extras.gd, until their pictures are baked
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
 	if kept.has(f):
@@ -3075,6 +3082,12 @@ func _paint_seal_placeholder(c: CanvasItem, s: Dictionary) -> void:
 
 
 func _paint_back(c: CanvasItem) -> void:
+	if stage == "final":
+		# the last hall is all its own: no village behind it (finale_art.gd)
+		FinaleArt.paint_hall(self, c, game)
+		RavenPaint.paint(self, c, game, bloom)
+		_paint_lanterns(c)
+		return
 	if _plain_stage():
 		_paint_back_plain(c)
 		return
@@ -3170,11 +3183,7 @@ func _paint_back(c: CanvasItem) -> void:
 		MovingArt.paint_hearth(self, c)
 		_paint_hearth_hall(c)
 		WickPaint.paint(self, c, game)
-	# lanterns she has lit
-	for i in game.lit + 1:
-		c.draw_texture(_texture(atlas.lantern.file),
-			_screen(float(game.lanterns[i]) + 5.0 - 17.0, float(game.lantern_y[i]) - 27.0 - 17.0),
-			RED_MOD if world == "red" else Color.WHITE)
+	_paint_lanterns(c)
 	# The axe, where it fell. Its head points away from the side she stood on (the picture has the
 	# head on the right, so it is mirrored when the head points left): she is knelt at the end of
 	# the haft, and the head lies where her hands come down.
@@ -3200,6 +3209,14 @@ func _paint_back(c: CanvasItem) -> void:
 			if g >= 2 and g < 7:
 				c.draw_rect(Rect2(gx - 2, gy, 5, 1), Color.WHITE)
 				c.draw_rect(Rect2(gx, gy - 2, 1, 5), Color.WHITE)
+
+
+## The lanterns she has lit.
+func _paint_lanterns(c: CanvasItem) -> void:
+	for i in game.lit + 1:
+		c.draw_texture(_texture(atlas.lantern.file),
+			_screen(float(game.lanterns[i]) + 5.0 - 17.0, float(game.lantern_y[i]) - 27.0 - 17.0),
+			RED_MOD if world == "red" else Color.WHITE)
 
 
 ## The Golden Sanctum's floors, walls and the ground under them, as plain blocks until its own pictures are
@@ -3796,6 +3813,8 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		return
 	if BlueExtras.is_sea(f.kind):
 		return      # drawn with the stage in _paint_blue_story: the actors' layer lifts flat shapes pale (the sheen shader)
+	if f.kind == "chromarch":
+		return      # drawn with the hall (finale_art.gd)
 	if FoeArt.handles(f.kind):
 		if true:
 			FoeArt.paint(self, c, f)
@@ -4061,7 +4080,7 @@ func _paint_flat(c: CanvasItem) -> void:
 ## What stands in front of her: dark stones and grass along the bottom edge, sliding by faster
 ## than the ground she walks on, and in Gray Hollow a few pale motes adrift close to the eye.
 func _paint_front(c: CanvasItem) -> void:
-	if art.has("fore") and world != "blue" and not level.get("tall", false):
+	if art.has("fore") and world != "blue" and stage != "final" and not level.get("tall", false):
 		var d: Dictionary = art.fore
 		var slide := float(d.slide)
 		c.draw_texture(_texture(d.file), Vector2(-roundf(eye_cam.x * slide), float(d.top) - roundf(eye_cam.y * slide)))
@@ -4505,7 +4524,7 @@ func _paint_shapes(c: CanvasItem) -> void:
 		if f.color == "" or f.state == "dead" or f.state == "gone" or not _threatens(f):
 			continue
 		var pose := _foe_pose(f)
-		if pose.is_empty() and not FoeArt.handles(f.kind):
+		if pose.is_empty() and not FoeArt.handles(f.kind) and f.kind != "chromarch":
 			continue
 		# its head is where its eye is, in the picture it has now (a drawn foe's is its full height)
 		var head := Vector2(0.0, -float(f.spec.tall))
@@ -5079,7 +5098,8 @@ func _hint() -> String:
 		return "HOLD TOWARD THE WALL.  %s KICKS OFF IT" % _key("jump")
 	if int(stuck.get("double", 0)) >= 2:
 		return "%s AGAIN IN THE AIR" % _key("jump")
-	if int(stuck.get("light", 0)) > 150:
+	var released_now: bool = stage == "final" and game.finale.mode == "release"   # nothing left to cut
+	if int(stuck.get("light", 0)) > 150 and not released_now:
 		return "%s  STRIKE" % _key("light")
 	# six cuts is a whole husk cut down by the sword alone: shown beside the next thing to cut
 	if stage == "gray" and game.has_axe and not used.has("heavy") and near_foe and int(stuck.get("cuts", 0)) >= 6:
