@@ -592,12 +592,7 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 ## kept: the Red Kingdom follows Gray Hollow, and a stage begun again is begun by the same hands.
 ## Only _begin_again() empties it.
 func _begin(stage_name: String, at := "", carry := {}) -> void:
-	if game != null:
-		for c: String in game.owned.keys():
-			if game.owned[c] and not game.lent.has(c):
-				taken[c] = true   # what she has taken travels on to the next stage (see _hub_carry)
-		for id: String in game.survivors.met.keys():
-			met[id] = true    # ... and so do the survivors she has met
+	_remember()
 	stage = stage_name
 	last_carry = carry
 	world = stage if stage == "red" or stage == "blue" or stage == "yellow" else "gray"
@@ -761,25 +756,33 @@ func _unhandled_input(event: InputEvent) -> void:
 				pressed.erase("color")
 
 
-## The card after the Red Kingdom, where one press begins the whole thing again.
+## The two cards that wait for R (START): the walk home after the Red Kingdom, and the Golden Sanctum's.
+## Every other world's card goes on by any key, or by itself (see _physics_process).
 func _last_card() -> bool:
-	return game.done and game.hub == null and (stage == "home" or stage == "yellow" or stage == "purple" or stage == "green") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
+	return game.done and game.hub == null and (stage == "home" or stage == "yellow") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
 
 
-## The whole game from its first step, as if by someone who has never played: this is the only
-## place where what she has done is forgotten.
+## Either of those cards leads on to the hub.
 func _begin_again() -> void:
-	if stage == "home" or stage == "yellow" or stage == "purple":
-		_begin("home", "", _hub_carry(""))   # a card that ends a stage leads to the hub
-		return
-	used = {}
-	_begin(stage if stage == "yellow" or stage == "purple" or stage == "green" else "gray")
+	_begin("home", "", _hub_carry(""))
 
+
+
+## What she has taken and whom she has met in the stage being played travels on to the next ones.
+func _remember() -> void:
+	if game == null:
+		return
+	for c: String in game.owned.keys():
+		if game.owned[c] and not game.lent.has(c):
+			taken[c] = true
+	for id: String in game.survivors.met.keys():
+		met[id] = true
 
 
 ## What a stage is begun with from the hub: the colors she has taken, and (for the hub itself) the
 ## departure she comes back by.
 func _hub_carry(from: String) -> Dictionary:
+	_remember()   # the carry is read before _begin runs, so this stage's gains are gathered here
 	if from == "":
 		from = depart_id   # a world ends where its way in began: she comes back at that door
 	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true}
@@ -952,7 +955,7 @@ func _physics_process(_delta: float) -> void:
 		# the last card has been read: back to Gray Hollow, as it is now
 		_begin("home", "", _hub_carry("sable_yard"))
 		return
-	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "purple" and stage != "green" and stage != "final" and (end_t > 620 or not pressed.is_empty()):
+	if game.done and end_t > 200 and stage != "home" and stage != "yellow" and stage != "final" and (end_t > 620 or not pressed.is_empty()):
 		# the drop has gone on ahead: follow it. Out of the Red Kingdom, the way home; out of any
 		# other world, the hub
 		var next := _stage_after(stage)
@@ -1556,7 +1559,7 @@ func _react() -> void:
 			"absorb":
 				absorb = 0
 				eye_red = false
-				if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green" or stage == "orange":
+				if game.bearer == null:
 					absorb_from = e.pos      # the cracked crown lens (the Matron's linen, the Keeper's veil, the Gardener's hedge, the Warden's hearth): the color leaves it as drops
 				else:
 					cloth = _cloth_points()
@@ -2072,10 +2075,10 @@ func _follow() -> void:
 	# thrown off it like sparks: each mote starts inside the cloth, sags as it crosses and never
 	# rises, and the last of them arrive as the cloth is left gray.
 	if absorb >= 0 and absorb <= Sim.ABSORB_FRAMES - RED_TRAVEL and absorb % 2 == 0:
-		if stage == "yellow" or stage == "purple" or stage == "blue" or stage == "green" or stage == "orange":
+		if game.bearer == null:
 			var at := absorb_from + Vector2(randf_range(-4.0, 4.0), randf_range(-4.0, 4.0))
 			motes.append({"pos": at, "from": at, "to": true, "life": RED_TRAVEL, "t": 0,
-				"color": GOLD if stage == "yellow" else (BLUE if stage == "blue" else (GREEN_DROP if stage == "green" else (ORANGE_SPARK if stage == "orange" else PURPLE_DROP))),
+				"color": _stage_color(),
 				"sag": randf_range(3.0, 9.0)})
 		else:
 			var from := _cloth_point()
@@ -2523,6 +2526,12 @@ func _eye_world() -> Vector2:
 	return Vector2(p.x + p.facing * float(e[0]), p.y + float(e[1]) + _lift(pose))
 
 
+## The color this stage's world holds, as its drops and her eye show it when it is taken.
+func _stage_color() -> Color:
+	return {"red": RED, "yellow": GOLD, "blue": BLUE, "green": GREEN_DROP, "orange": ORANGE_SPARK, "purple": PURPLE_DROP,
+		"purple_room": PURPLE_DROP}.get(stage, Colors.rgb(stage))
+
+
 ## Her eye is the stance readout: gray, black with the axe out, white behind the shield, and the
 ## color she wears once she has one.
 func _eye_color() -> Color:
@@ -2536,7 +2545,7 @@ func _eye_color() -> Color:
 	if p.stance != "":
 		return Colors.rgb(p.stance)
 	if p.state == "take" and eye_red:
-		return GOLD if stage == "yellow" else (BLUE if stage == "blue" else RED)  # the first of the color has crossed to her
+		return _stage_color()  # the first of the color has crossed to her
 	return GRAY_EYE
 
 
@@ -3571,9 +3580,7 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 	if BlueExtras.is_sea(f.kind):
 		return      # drawn with the stage, by blue_extras.gd
 	if FoeArt.handles(f.kind):
-		if true:
-			FoeArt.paint(self, c, f)
-		return
+		return      # drawn in shapes, on a layer with no shader (_paint_drawn_foe)
 	var pose := _foe_pose(f)
 	if pose.is_empty():
 		return
@@ -3583,7 +3590,14 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 	# flash window, so it reads as a flash and not a fill
 	if f.flash <= 6 or f.state == "dead":
 		_figure(c, pose, f.x, f.y, f.facing)
-	if f.frozen > 0 and f.state != "dead":
+
+
+## What of a foe is made of filled shapes. The sheen shader on the figures' layers paints any filled shape a flat
+## white, so these go on layers without it: under her with the Sanctum's foes, or in front of her with them.
+func _paint_drawn_foe(c: CanvasItem, f: Sim.Foe) -> void:
+	if FoeArt.handles(f.kind):
+		FoeArt.paint(self, c, f)
+	elif f.frozen > 0 and f.state != "dead" and f.state != "gone":
 		# held in ice by a blue parry: a pale blue block over it, clearing as it thaws
 		var at := _screen(f.x, f.y)
 		var tall := float(f.spec.tall)
@@ -3739,9 +3753,12 @@ func _paint_actors(c: CanvasItem) -> void:
 			_paint_foe(c, f)
 
 
-## The Sanctum's foes, over the other figures and under her; those readying a blow, and the halo,
+## Filled-shape foes (_paint_drawn_foe) and the Sanctum's, over the other figures and under her; those readying a blow, and the halo,
 ## are in front of her (`_paint_tower_front`) so that nothing she has to read is hidden behind her.
 func _paint_tower_foes(c: CanvasItem) -> void:
+	for f: Sim.Foe in game.foes:
+		if not _threatens(f) and not YELLOW_FOES.has(f.kind):
+			_paint_drawn_foe(c, f)
 	if not _in_sanctum():
 		return
 	for f: Sim.Foe in game.foes:
@@ -3750,6 +3767,9 @@ func _paint_tower_foes(c: CanvasItem) -> void:
 
 
 func _paint_tower_front(c: CanvasItem) -> void:
+	for f: Sim.Foe in game.foes:
+		if _threatens(f) and not YELLOW_FOES.has(f.kind):
+			_paint_drawn_foe(c, f)
 	if not _in_sanctum():
 		return
 	for f: Sim.Foe in game.foes:
