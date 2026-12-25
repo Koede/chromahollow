@@ -524,3 +524,14 @@ The last placeholder shapes in the cathedral are painted: the stone (floor, wall
 - **Drawn in code** (`godot/props_art.gd`): survivors, ferryman, orderlies, hub doors and stepping stones, mixed-world lanterns and exits, the Hearthwarden's hearth and heat wall, the Long Ward's troughs, linen, bed, shelves and dock; the Hospice's pipes and gates.
 - **Sound:** bosses, wakings and hazards that were silent now use existing made sounds.
 - **Still stand-in:** every sound and tune is synthesised; foes and bosses other than Gray Hollow's and the Red Kingdom's first ones are code-drawn, not sprite sheets; the Golden Sanctum's foes, light and machines are simple code shapes; basins, vessels, sluices and ice slabs are plain; glows of color coming back are flat domes. The blue world and the last keeper's hall were being done separately.
+
+## Found by playing through (2026-12-25)
+
+Every stage was run with the bot through `main.tscn` and looked at in screenshots.
+
+- **Colors were lost on leaving a world.** The hub's carry was read before the stage's gains were gathered, so a color just taken (and a survivor just met) was missing in Gray Hollow and its way was offered again. Test `tests/test_carry.gd`.
+- **Purple's and green's cards said ANY KEY and took only R**, and R after green began green again with nothing. Both now go on to the hub like the other worlds. The Sanctum's card still says R.
+- **Code-drawn foes (`foe_art.gd`) were solid white shapes**: the sheen shader on the figures' layers flattens filled shapes. They are now drawn on the layers without it (`_paint_drawn_foe` in `main.gd`), and so is the ice block on a frozen foe.
+- **The Violet Hospice wore Gray Hollow's pictures**, which ran out after a quarter of the level and left an invisible floor. It has its own baked art (`bake-worlds.js purple`).
+- Taking a leaning color raised an error every frame (the red banner's motes were used for it). Fixed.
+- The bot (`--bot`) stops at the leaning worlds' walls and stars and at the blue sluices: it does not know those pieces. In the Sanctum, coming from the Red Kingdom, it keeps wearing red and never beats the Keeper.
