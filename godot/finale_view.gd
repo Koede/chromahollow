@@ -26,7 +26,10 @@ void fragment() {
 	COLOR.rgb = mix(COLOR.rgb, vec3(gray), smoothstep(radius - 30.0, radius + 30.0, distance(pos, center)));
 }
 """
-const DRINK := 140                # streaks of color that go into her
+const REACH := 480.0              # the drain's circle starts this far out from her ...
+const DRAINED := 0.72             # ... and has closed by this much of the keeping; the last beads are still on their way
+const SEEP := 0.06                # a bead swells and drips where it was for this long
+const FLIGHT := 0.20              # ... and takes this long to reach her
 
 const LINES := {
 	"bloom": ["THE COLOR CAME HOME", "EVERY PLACE SHE HAD BEEN"],
@@ -112,48 +115,69 @@ static func _drain(m) -> void:
 	var q := drunk(m.game)
 	if q <= 0.0:
 		m.back.material = null
+		m.drink = []
 		return
+	var g = m.game
+	if m.drink.is_empty():
+		_gather(m, g)
 	if m.back.material == null:
 		var mat := ShaderMaterial.new()
 		mat.shader = Shader.new()
 		mat.shader.code = DRAIN_SHADER
 		m.back.material = mat
-	var g = m.game
-	m.back.material.set_shader_parameter("center", m._screen(g.iris.x, g.iris.y - 34.0))
-	m.back.material.set_shader_parameter("radius", lerpf(480.0, -40.0, q))
+	m.back.material.set_shader_parameter("center", m.drink_at - (m.eye_cam - m.drink_eye))
+	m.back.material.set_shader_parameter("radius", lerpf(REACH, -40.0, q / DRAINED))
 
 
-## Every color in the place running into her, out of the sky and the stones and the keeper itself.
-static func _drink(m, c: CanvasItem, g, f, k) -> void:
+## As she cuts: every piece of color where it is, when the gray reaches it, and the spot on her where it will sit.
+static func _gather(m, g) -> void:
+	m.drink_eye = m.eye_cam
+	m.drink_at = m._screen(g.iris.x, g.iris.y - 34.0)
+	var i := 0
+	for n: Array in FinaleArt.nodes(m, g):
+		var from: Vector2 = n[0]
+		var leaves := clampf((REACH - from.distance_to(m.drink_at)) / (REACH + 40.0), 0.0, 1.0) * DRAINED
+		# her shape: a head, then a coat that widens to the hem
+		var up := fposmod(float(i) * 0.618, 1.0)
+		var half := 4.0 if up > 0.78 else lerpf(9.0, 4.0, up / 0.78)
+		var spot := Vector2(roundf((fposmod(float(i) * 0.414, 1.0) * 2.0 - 1.0) * half), roundf(-3.0 - up * 55.0))
+		m.drink.append({"from": from, "col": n[1], "leaves": leaves, "spot": spot})
+		i += 1
+
+
+## Each bead swells where its color was, drips, then draws across to her and stays on her.
+static func _drink(m, c: CanvasItem, g) -> void:
 	var q := drunk(g)
-	var her: Vector2 = m._screen(g.iris.x, g.iris.y - 34.0)
-	var it: Vector2 = m._screen(k.x, k.y - 50.0)
-	var hues: Array = FinaleArt.ODD.duplicate()
-	for id in f.kit:
-		hues.append(Colors.rgb(String(id)))
-	# a glow that grows on her as it goes in, and breathes afterwards
-	var breath := 1.0 + 0.08 * sin(float(m.tick) / 20.0)
-	for i in 6:
-		var col: Color = hues[(i * 3 + m.tick / 24) % hues.size()]
-		c.draw_circle(her, (10.0 + i * 5.0) * (0.4 + 0.6 * q) * breath, Color(col, 0.11 * q))
-	if f.mode != "keep":
-		return
-	for i in DRINK:
-		var start := float(i) / float(DRINK) * 0.72
-		var u := (q - start) / 0.26
-		if u <= 0.0 or u >= 1.0:
+	var feet: Vector2 = m._screen(g.iris.x, g.iris.y)
+	var shift: Vector2 = m.eye_cam - m.drink_eye
+	for i in m.drink.size():
+		var b: Dictionary = m.drink[i]
+		var col: Color = b.col
+		var age: float = q - float(b.leaves)
+		if age <= 0.0 and q < 1.0:
 			continue
-		var from := Vector2(fposmod(float(i) * 0.618, 1.0) * m.VIEW.x, fposmod(float(i) * 0.414, 1.0) * m.VIEW.y)
-		if i % 3 == 0:
-			from = it + Vector2((i * 7) % 41 - 20, (i * 13) % 71 - 35)
-		var bend := (from + her) * 0.5 + (her - from).orthogonal() * (0.35 if i % 2 == 0 else -0.35)
-		var pts := PackedVector2Array()
-		for j in 6:
-			var w := clampf(u * u - 0.16 * float(5 - j) / 5.0, 0.0, 1.0)
-			pts.append(from.lerp(bend, w).lerp(bend.lerp(her, w), w))
-		var col: Color = hues[i % hues.size()]
-		c.draw_polyline(pts, Color(col, 0.85), 2.0)
-		c.draw_rect(Rect2(pts[5] - Vector2(1, 1), Vector2(3, 3)), col.lightened(0.5))
+		var from: Vector2 = (b.from as Vector2) - shift
+		var to: Vector2 = feet + (b.spot as Vector2) + Vector2(-3.0 * g.iris.facing, 0.0)   # her coat hangs behind her feet
+		if age < SEEP and q < 1.0:
+			var w := age / SEEP
+			c.draw_circle(from, 1.0 + 2.0 * w, col)
+			c.draw_line(from, from + Vector2(0, 7.0 * w), Color(col, 0.8), 2.0)
+			continue
+		var u := 1.0 if q >= 1.0 else clampf((age - SEEP) / FLIGHT, 0.0, 1.0)
+		if u >= 1.0:
+			# landed: a fleck of it on her, glinting in turn
+			var glint := maxf(0.0, sin(float(m.tick) / 14.0 + float(i)))
+			c.draw_rect(Rect2(to, Vector2.ONE * (2.0 if i % 5 == 0 else 1.0)), Color(col.lightened(0.4 * glint), 0.9))
+			continue
+		var bend := from.lerp(to, 0.35) + Vector2(0, 30.0 + float(i % 5) * 8.0)
+		var head := Vector2.ZERO
+		var tail := PackedVector2Array()
+		for k in 5:
+			var w := clampf(u * u - 0.12 * float(4 - k) / 4.0, 0.0, 1.0)
+			head = from.lerp(bend, w).lerp(bend.lerp(to, w), w)
+			tail.append(head)
+		c.draw_polyline(tail, Color(col, 0.7), 1.0)
+		c.draw_circle(head, 2.0, col)
 
 
 ## Everything the fight and the choice put on screen in the hall.
@@ -167,7 +191,7 @@ static func paint(m, c: CanvasItem, g) -> void:
 	if f.mode == "stand" or f.mode == "release":
 		_stand_light(m, c, g, f, k)
 	if drunk(g) > 0.0:
-		_drink(m, c, g, f, k)
+		_drink(m, c, g)
 	if f.mode == "ended" and f.ending != "keeper":
 		_bloom(m, c, g, f, k)
 		_ground_black(m, c, g, f)
