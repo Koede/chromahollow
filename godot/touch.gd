@@ -17,6 +17,7 @@ const STICK_RADIUS := 24.0
 const STICK_DEAD := 0.4           # as the controller's stick: sideways past 0.4,
 const STICK_DEAD_V := 0.6         # up or down past 0.6 (so a tilted run never turns J into a plunge)
 const GRAY_PAD := JOY_BUTTON_RIGHT_STICK
+const CHORD := -2                  # a button that stands for two color keys at once: blue and yellow, which make green
 
 ## id: [center, radius, key, color]; held while the finger is down
 const BUTTONS := {
@@ -27,13 +28,14 @@ const BUTTONS := {
 	"dodge":  [Vector2(296, 112), 11.0, KEY_SHIFT, Color(0.85, 0.85, 0.9)],
 	"red":    [Vector2(228, 18), 9.0, KEY_U, Color(0.9, 0.25, 0.25)],
 	"blue":   [Vector2(250, 18), 9.0, KEY_I, Color(0.3, 0.45, 0.95)],
-	"green":  [Vector2(272, 18), 9.0, KEY_O, Color(0.3, 0.8, 0.4)],
+	"green":  [Vector2(272, 18), 9.0, CHORD, Color(0.3, 0.8, 0.4)],
 	"yellow": [Vector2(294, 18), 9.0, KEY_P, Color(0.95, 0.85, 0.3)],
+	"shine":  [Vector2(240, 118), 9.0, KEY_E, Color(0.95, 0.85, 0.3)],   # the Golden Sanctum: held
 	"pause":  [Vector2(16, 28), 8.0, KEY_ESCAPE, Color(0.7, 0.7, 0.7)],
 	"restart": [Vector2(36, 28), 8.0, KEY_R, Color(0.7, 0.7, 0.7)],
 	"gray":   [Vector2(206, 18), 9.0, -1, Color(0.6, 0.6, 0.6)],   # the stick's click: back to gray
 }
-const LABELS := {"jump": "^", "light": "J", "heavy": "K", "parry": "L", "dodge": ">>", "pause": "II",
+const LABELS := {"jump": "^", "light": "J", "heavy": "K", "parry": "L", "shine": "E", "dodge": ">>", "pause": "II",
 	"restart": "R", "gray": "-"}
 
 var shown := false
@@ -177,6 +179,10 @@ func _button_at(pos: Vector2) -> String:
 
 func _press(id: String, down: bool) -> void:
 	var key: int = BUTTONS[id][2]
+	if key == CHORD:
+		for k: int in [KEY_I, KEY_P]:
+			_set_key(k, down)
+		return
 	if key < 0:
 		if down:
 			var e := InputEventJoypadButton.new()

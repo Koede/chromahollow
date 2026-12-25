@@ -274,5 +274,12 @@ func _init() -> void:
 		check("%s: and the stage ends at its way out" % id, g.done and seen.has("exit"))
 		print("      %s: %d frames, %d hits" % [id, frames, hits])
 
+	# ---- dying to a keeper gives it its health back, like every other boss
+	for id: String in Tertiary.OWNERS:
+		var g := Sim.new(id)
+		g.tert_boss.hp = 3
+		g._respawn()
+		check("%s: after she falls its keeper is whole again" % id, g.tert_boss.hp == int(g.tert_boss.spec.hp))
+
 	print("%d failed" % failures)
 	quit(failures)
