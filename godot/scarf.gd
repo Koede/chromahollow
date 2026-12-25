@@ -9,7 +9,9 @@ extends RefCounted
 ## and the push of her own accelerations: a jump kicks it down and then up, the top of the arc
 ## lifts it into an arch, a fast fall pulls it up over her head, a landing whips it down.
 ## The picture is drawn here in the same few grays as the baked art: an outline, a lit edge, a
-## shaded fold where the cloth turns over, and bands of color for the stripes she has won.
+## shaded fold where the cloth turns over, and a band of color for every boss she has beaten.
+
+const Colors := preload("res://colors.gd")
 
 const SEGS := 11
 const SUB := 3               # steps of the drawn curve to each length
@@ -18,9 +20,6 @@ const WIDTH0 := 3.29
 const FORK := 2.96
 const SLEW := 0.16            # the most a length may turn in one tick
 const GRAVITY := 0.31         # what a body in free fall does not feel
-const STRIPES := [Color("e5453a"), Color("3a8fee"), Color("38c066"), Color("f2c531")]
-const STRIPE_LIGHT := [Color("ee867e"), Color("8cbcf4"), Color("86d9a1"), Color("f7de86")]
-const STRIPE_SHADE := [Color("812923"), Color("1f4f86"), Color("1f6e39"), Color("8a7219")]
 const OUTLINE := Color("0c0c0c")
 const FILL := Color("bababa")
 const LIGHT := Color("f0f0f0")
@@ -157,8 +156,18 @@ func _lay(neck: Vector2, _unused: float) -> void:
 
 ## The picture: an Image holding the scarf and where its top-left corner goes on screen.
 ## shift: the move from world to screen that keeps the neck on her neck. stripes: how many bands.
-## alpha: below 1 thins it out in a dither (she is dying). flat: one color for all of it.
-func image(shift: Vector2, stripes: int, alpha: float, flat: Color) -> Dictionary:
+## colors: the color ids on it, neck to tip, one band for each boss she has beaten (GAME_DESIGN "the scarf as a trophy
+## record"). alpha: below 1 thins it out in a dither (she is dying). flat: one color for all of it.
+func image(shift: Vector2, colors: Array, alpha: float, flat: Color) -> Dictionary:
+	var tints: Array = []        # [plain, lit, shaded] for each color
+	for id: String in colors:
+		var rgb := Colors.rgb(id)
+		tints.append([rgb, rgb.lightened(0.4), rgb.darkened(0.45)])
+	# up to four are separate stripes; more move up toward the neck and close ranks, until past eight they touch
+	var count := tints.size()
+	var start := 0.28 if count <= 4 else 0.14
+	var pitch := 0.165 if count <= 4 else (0.94 - start) / count
+	var wide := 0.095 if count <= 4 else (pitch * 0.65 if count <= 8 else pitch)
 	var raw := PackedVector2Array()
 	raw.resize(SEGS + 1)
 	for i in SEGS + 1:
@@ -214,9 +223,9 @@ func image(shift: Vector2, stripes: int, alpha: float, flat: Color) -> Dictionar
 			var e1 := dn[i].lerp(dn[i + 1], s)
 			var gs := (i + s) / float(n - 1)
 			var band := -1
-			for k in 4:
-				var u0 := 0.28 + k * 0.165
-				if k < stripes and gs >= u0 and gs <= u0 + 0.095:
+			for k in count:
+				var u0 := start + k * pitch
+				if gs >= u0 and gs <= u0 + wide:
 					band = k
 			for vj in rows:
 				var v := vj / float(rows - 1)
@@ -266,7 +275,7 @@ func image(shift: Vector2, stripes: int, alpha: float, flat: Color) -> Dictionar
 			elif c >= 10:
 				var band := (c - 10) / 3
 				var kind := (c - 10) % 3
-				color = STRIPES[band] if kind == 0 else (STRIPE_LIGHT[band] if kind == 1 else STRIPE_SHADE[band])
+				color = tints[band][kind]
 			else:
 				match c:
 					2: color = LIGHT

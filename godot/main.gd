@@ -2317,6 +2317,16 @@ func _scarf_step() -> void:
 	scarf_at = here
 
 
+## The colors on her scarf: one for every boss she has beaten, in the order she beat them. A color lent for a world is not
+## one, nor is the blue before the Keeper falls. As she releases them they leave it, and at the end of a release they come
+## back onto it one at a time as the bloom spreads.
+func _scarf_colors() -> Array:
+	if stage == "final" and game.finale != null and game.finale.mode == "ended" and Epilogue.STRENGTH.has(game.finale.ending):
+		return Epilogue.in_order(taken.keys(), game.finale.released).slice(0, 1 + (game.finale.t + end_t) / 8)
+	return Epilogue.in_order(taken.keys(), game.owned.keys().filter(func(k: String) -> bool:
+		return game.owned[k] and not game.lent.has(k) and not (k == "blue" and stage == "blue" and not game.drained)))
+
+
 ## Her scarf, behind her. flat: one color for all of it (the white of a blow).
 func _paint_scarf(c: CanvasItem, pose: Array, flat_color := Color(0, 0, 0, 0)) -> void:
 	var p := game.iris
@@ -2329,7 +2339,7 @@ func _paint_scarf(c: CanvasItem, pose: Array, flat_color := Color(0, 0, 0, 0)) -
 	var alpha := 1.0
 	if p.state == "dead":
 		alpha = clampf((float(d.n) - 4.0 - k) / 26.0, 0.0, 1.0)
-	var made := scarf.image(neck - scarf.pts[0], mini(game.stripes, 4), alpha, flat_color)
+	var made := scarf.image(neck - scarf.pts[0], _scarf_colors(), alpha, flat_color)
 	# the texture has to outlive the draw call, which only runs after this function returns
 	scarf_tex = ImageTexture.create_from_image(made.image)
 	c.draw_texture(scarf_tex, made.at)
@@ -4259,6 +4269,8 @@ func _paint_over(c: CanvasItem) -> void:
 			Epilogue.paint_stay_card(self, c, FinaleView.CARD, FinaleView.FADE_IN)
 		else:
 			FinaleView.paint_end(self, c, game)
+			if game.done and Epilogue.STRENGTH.has(game.finale.ending) and end_t > FinaleView.FADE_IN:
+				Epilogue.paint_ribbon(self, c, Epilogue.in_order(taken.keys(), game.finale.released), clampf(float(end_t - FinaleView.FADE_IN) / 80.0, 0.0, 1.0))
 		if game.done and end_t > FinaleView.CARD:
 			var dark: bool = game.finale.ending == "keeper" or game.finale.ending == "ash" or game.finale.ending == "stay"
 			_words_at(c, Epilogue.count_line(record), int(VIEW.x / 2.0), 142, bone if dark else ink, 1, 0.6, Color(0, 0, 0, 0))
