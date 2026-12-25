@@ -108,6 +108,7 @@ const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
 const PropsArt := preload("res://props_art.gd")      # the survivors, ferryman, orderlies, lanterns, doors, hearth and the ward's fixtures
+const FOE_GOLD := Color(0.70, 0.50, 0.03)   # the Sanctum's foes are its own brass and gold
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
 const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
@@ -2395,7 +2396,7 @@ const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "h
 
 ## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
-	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind) or FoeArt.handles(f.kind) or f.kind == "chromarch":
+	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind) or FoeArt.handles(f.kind, stage) or f.kind == "chromarch":
 		return []      # the tower's foes are drawn by _paint_yellow_foe, the sea things by blue_extras.gd
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
 	if kept.has(f):
@@ -2406,7 +2407,7 @@ func _foe_pose(f: Sim.Foe) -> Array:
 		return _mate_pose(f)
 	match f.kind:
 		"beast":
-			var k := "beastr_" if game.has_red else "beast_"
+			var k := "beastr_" if game.has_red or stage == "red" else "beast_"
 			match f.state:
 				"tell", "skid", "toss_tell", "toss", "toss_recover", "stagger", "hit":
 					return [k + f.state, f.t]
@@ -3635,7 +3636,7 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		return      # drawn with the stage, by blue_extras.gd
 	if f.kind == "chromarch":
 		return      # drawn with the hall (finale_art.gd)
-	if FoeArt.handles(f.kind):
+	if FoeArt.handles(f.kind, stage):
 		return      # drawn in shapes, on a layer with no shader (_paint_drawn_foe)
 	var pose := _foe_pose(f)
 	if pose.is_empty():
@@ -3651,9 +3652,9 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 ## What of a foe is made of filled shapes. The sheen shader on the figures' layers paints any filled shape a flat
 ## white, so these go on layers without it: under her with the Sanctum's foes, or in front of her with them.
 func _paint_drawn_foe(c: CanvasItem, f: Sim.Foe) -> void:
-	if FoeArt.handles(f.kind):
+	if FoeArt.handles(f.kind, stage):
 		FoeArt.paint(self, c, f)
-	elif f.frozen > 0 and f.state != "dead" and f.state != "gone":
+	if f.frozen > 0 and f.state != "dead" and f.state != "gone":
 		# held in ice by a blue parry: a pale blue block over it, clearing as it thaws
 		var at := _screen(f.x, f.y)
 		var tall := float(f.spec.tall)
@@ -3673,7 +3674,7 @@ func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
 	var at := _screen(f.x, f.y)
 	var tall := float(f.spec.tall)
 	var half := maxf(float(f.spec.get("girth", 9.0)), 5.0)
-	var rim := Color(PALE_YELLOW, 0.55)
+	var rim := Color(PALE_YELLOW, 0.95)
 	var eye := PALE_YELLOW
 	if f.kind == "cog":
 		half = 12.0
@@ -3686,7 +3687,7 @@ func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		rim = Color.WHITE
 		eye = Color.WHITE
 	if f.state == "dead":
-		c.draw_rect(Rect2(at.x - half, at.y - 5.0, half * 2.0, 5.0), INK_YELLOW)
+		c.draw_rect(Rect2(at.x - half, at.y - 5.0, half * 2.0, 5.0), FOE_GOLD)
 		c.draw_rect(Rect2(at.x - half, at.y - 5.0, half * 2.0, 5.0), rim, false, 1.0)
 		return
 	var cue := f.state == "windup" or f.state == "flare" or f.state == "strike" or f.state == "beam"
@@ -3695,9 +3696,12 @@ func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
 			_paint_vigil(c, f, at)
 		"lenseye":
 			var mid := at - Vector2(0.0, tall * 0.5)
-			c.draw_circle(mid, 8.0, INK_YELLOW)
+			c.draw_circle(mid, 8.0, FOE_GOLD)
 			c.draw_arc(mid, 8.0, 0.0, TAU, 24, rim, 1.0)
 			c.draw_circle(mid, 3.5, eye)
+			for k in 8:
+				var ray := Vector2.from_angle(TAU * k / 8.0)
+				c.draw_line(mid + ray * 9.0, mid + ray * 12.0, rim, 1.0)   # a lamp's rays: it was one
 			c.draw_circle(mid, 1.5, INK_YELLOW)
 			if f.state == "flare" or f.state == "beam":
 				# the ring closes in on the eye over the frames it takes, steadily
@@ -3709,14 +3713,14 @@ func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
 			var wing := 5.0 if cue else 3.0 + (1.0 if tick % 16 < 8 else 0.0)
 			for side in [-1.0, 1.0]:
 				var w := Rect2(mid.x + (1.0 if side > 0.0 else -1.0 - wing), mid.y - 2.0, wing, 3.0)
-				c.draw_rect(w, INK_YELLOW)
+				c.draw_rect(w, FOE_GOLD)
 				c.draw_rect(w, rim, false, 1.0)
-			c.draw_rect(Rect2(mid.x - 1.0, mid.y - 3.0, 2.0, 6.0), INK_YELLOW)
+			c.draw_rect(Rect2(mid.x - 1.0, mid.y - 3.0, 2.0, 6.0), FOE_GOLD)
 			c.draw_rect(Rect2(mid.x - 0.5, mid.y - 1.5, 1.0, 1.0), eye)
 		"cog":
 			# plates: a broad body with a head set into it, its seams in the rim's tone
 			var body := Rect2(at.x - half, at.y - tall, half * 2.0, tall)
-			c.draw_rect(body, INK_YELLOW)
+			c.draw_rect(body, FOE_GOLD)
 			c.draw_rect(body, rim, false, 1.0)
 			for k in 2:
 				var y := at.y - tall + 12.0 + 12.0 * k
@@ -3732,11 +3736,14 @@ func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
 			# an acolyte: a robe that widens to the hem, a hood, a lamp for a face
 			var top := at.y - tall
 			var robe := PackedVector2Array([Vector2(at.x - 3.0, top + 8.0), Vector2(at.x + 3.0, top + 8.0), Vector2(at.x + half, at.y), Vector2(at.x - half, at.y)])
-			c.draw_colored_polygon(robe, INK_YELLOW)
-			c.draw_circle(Vector2(at.x, top + 5.0), 4.5, INK_YELLOW)
+			c.draw_colored_polygon(robe, FOE_GOLD)
+			c.draw_circle(Vector2(at.x, top + 5.0), 4.5, FOE_GOLD)
 			c.draw_polyline(PackedVector2Array([Vector2(at.x - half, at.y), Vector2(at.x - 3.0, top + 8.0), Vector2(at.x - 4.5, top + 5.0)]), rim, 1.0)
 			c.draw_polyline(PackedVector2Array([Vector2(at.x + half, at.y), Vector2(at.x + 3.0, top + 8.0), Vector2(at.x + 4.5, top + 5.0)]), rim, 1.0)
 			c.draw_circle(Vector2(at.x + f.facing * 1.5, top + 5.0), 2.0, eye)
+			# the lamplighter's wick still burning on its hood, a stole down the robe
+			c.draw_colored_polygon(PackedVector2Array([Vector2(at.x - 2.0, top + 1.0), Vector2(at.x, top - 6.0), Vector2(at.x + 2.0, top + 1.0)]), eye)
+			c.draw_line(Vector2(at.x, top + 10.0), Vector2(at.x, at.y - 2.0), rim, 2.0)
 			if cue:
 				# the censer swung out on its chain: a pale core inside a double rim of ink
 				var cen := at + Vector2(f.facing * (half + 6.0), -8.0)
@@ -4363,7 +4370,7 @@ func _paint_shapes(c: CanvasItem) -> void:
 		if f.color == "" or f.state == "dead" or f.state == "gone" or not _threatens(f):
 			continue
 		var pose := _foe_pose(f)
-		if pose.is_empty() and not FoeArt.handles(f.kind) and f.kind != "chromarch":
+		if pose.is_empty() and not FoeArt.handles(f.kind, stage) and f.kind != "chromarch":
 			continue
 		# its head is where its eye is, in the picture it has now (a drawn foe's is its full height)
 		var head := Vector2(0.0, -float(f.spec.tall))
