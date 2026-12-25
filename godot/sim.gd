@@ -658,6 +658,18 @@ const FOES := {
 static var _levels: Dictionary = {}
 
 
+## Let go of this stage. The parts that work on it hold it, and it holds them, so without this a stage left behind
+## stays in memory for good. Only for a Sim that will not be stepped again.
+func release() -> void:
+	for part: Variant in [finale, survivors, raven, swinger, veins, machines]:
+		if part != null:
+			part.sim = null
+	if tert != null:
+		tert.g = null
+	for f: Foe in foes:
+		f.partner = null
+
+
 static func level(stage_name := "gray") -> Dictionary:
 	if not _levels.has(stage_name):
 		_levels[stage_name] = JSON.parse_string(FileAccess.get_file_as_string(STAGES[stage_name]))
@@ -6304,6 +6316,20 @@ func _to_lantern() -> void:
 	p.pogoed.clear()
 	p.dash_ready = true
 	p.free = 0
+	# nothing she was in the middle of comes back with her: no hook still hauling, no cut waiting, no guard still spent
+	tow = 0
+	p.guard_bar = float(GUARD_BAR.max)
+	p.guard_push = 0.0
+	p.queued = false
+	p.queued_axe = false
+	p.queued_end = false
+	p.link = 0
+	p.chain = 0
+	p.buf_jump = 0
+	p.buf_parry = 0
+	p.buf_dodge = 0
+	p.buf_light = 0
+	p.buf_heavy = 0
 	led = false
 	p.enter("free")
 	if stage == "blue":
@@ -6390,7 +6416,7 @@ func _respawn() -> void:
 			f.stitch = false
 			f.spec = f.base.merged(f.base.blows[0], true)
 			f.color = String(f.spec.color)
-		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog" or f.kind == "vigil":
+		if f.kind == "keeper" or f.kind == "bearer" or f.kind == "cog" or f.kind == "vigil" or f.spec.get("arena_boss", false):
 			f.hp = int(f.spec.hp)
 			f.planted = false
 			f.count = 0
