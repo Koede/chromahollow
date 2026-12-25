@@ -74,5 +74,12 @@
    "w": 16,
    "top": 10
   }
+ ],
+ "survivors": [
+  {
+   "id": "smith",
+   "x": 2240,
+   "line": "EVERY BLADE WE HONED RUSTED OVERNIGHT. WE CALLED IT MERCY."
+  }
  ]
 }

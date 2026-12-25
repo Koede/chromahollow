@@ -70,7 +70,7 @@ static func event(m, e: Dictionary) -> void:
 		"keeper_falls":
 			m._play("k_fall")
 		"ending":
-			if m.stage == "final":
+			if m.stage == "final" and m.sfx.has("end_" + String(e.id)):   # walking away has no chord of its own
 				m._play("end_" + String(e.id), 1.0, 2.0)
 		"gate_hush":
 			m._play("tick", 0.5, -8.0)

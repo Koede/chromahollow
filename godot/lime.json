@@ -99,5 +99,12 @@
  "arena": [
   2300,
   2640
+ ],
+ "survivors": [
+  {
+   "id": "grafter",
+   "x": 2240,
+   "line": "CUT IT BACK AND IT LEAPS. ONCE, WE STOPPED CUTTING."
+  }
  ]
 }

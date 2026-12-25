@@ -12,13 +12,15 @@ extends RefCounted
 ##
 ## The last phase. At 1 health it stops. It stands in the hall with its arms down, waiting to see what she does:
 ##   keep     a cut at it lands (nothing glances now): she takes the color. It dies unwilling; the ending is "keeper".
+##   stay     she walks back out, past STAY_BACK west of the hall: she cannot bring herself to do either, and goes home
+##            with every color still hers. The keeper is left standing.
 ##   release  she stands beside it, still, for RELEASE_HOLD frames: her colors leave her one by one (tertiaries first,
 ##            red last, one every RELEASE_GAP frames; the one she wears goes back to gray), the keeper closes its
 ##            eyes and smiles, the bloom comes. Once the first has gone she cannot take it back.
 ##
 ## The endings (`ending_for`): by how many of the twelve colors were hers when the fight began (`colors`) -
 ##   bloom (all twelve: the true ending, the doc's release route where the world fully blooms), dawn (SOME or more), ash
-##   (fewer); keep is "keeper". All of these numbers are first guesses.
+##   (fewer); keep is "keeper", walking away is "stay". All of these numbers are first guesses.
 ##
 ## Rules only: the Sim calls `load_level`, `story` (a frame at a time, once the stage's story runs) and the hooks below
 ## (`pick`, `reel`, `guard_kill`, `damaged`, `reset`, `awake`); events go out for the view (finale_view.gd).
@@ -34,6 +36,7 @@ const SMILE := 150               # frames the keeper smiles with its eyes closed
 const FADE := 120                # ... and then fades into the first color to bloom
 const KEEP_FRAMES := 320         # frames from the cut to the keeper's end, when she keeps the color
 const END_FRAMES := 120          # frames from the last beat to `done`
+const STAY_BACK := 120.0          # how far west of the hall she must walk, leaving it standing, to have chosen to stay
 const STAND_X := 52.0            # how near she must be to the keeper to count as beside it
 const FULL := 12                 # colors for the full bloom
 const SOME := 6                  # colors for the partial one
@@ -59,7 +62,7 @@ const SPEC := {"speed": 0.5, "windup": 46, "active": 6, "recovery": 52, "stagger
 var sim                          # the Sim
 var keeper = null                # the Foe
 var arena: Array = []            # the hall [x0, x1]
-var mode := "idle"               # idle, fight, stand, release, keep, ended
+var mode := "idle"               # idle, fight, stand, release, keep, stayed, ended
 var phases: Array = []           # the phase names this fight has, in order
 var colors := 0                  # how many of the twelve were hers when the fight began
 var kit: Array = []              # ... which
@@ -68,7 +71,7 @@ var hold := 0                    # frames she has stood beside the standing keep
 var queue: Array = []            # the colors still to leave
 var leave_t := 0
 var released: Array = []         # the colors that have left
-var choice := ""                 # "" until she has chosen, then "release" or "keep"
+var choice := ""                 # "" until she has chosen, then "release", "keep" or "stay"
 var ending := ""                 # the ending, once it is known
 var t := 0                       # frames since the choice
 var taken_here := 0              # hits she took in the fight (for the view's sake)
@@ -124,6 +127,8 @@ static func phase_at(hp: int, n_phases: int) -> int:
 static func ending_for(chose: String, n_colors: int) -> String:
 	if chose == "keep":
 		return "keeper"
+	if chose == "stay":
+		return "stay"
 	if n_colors >= FULL:
 		return "bloom"
 	if n_colors >= SOME:
@@ -206,7 +211,7 @@ func damaged(f, amount: int) -> void:
 
 
 func reset(f) -> void:
-	if mode == "stand" or mode == "release" or mode == "keep" or mode == "ended":
+	if mode == "stand" or mode == "release" or mode == "keep" or mode == "stayed" or mode == "ended":
 		return   # the fight is won; she cannot lose it by falling
 	mode = "idle"
 	shown = 0
@@ -227,6 +232,11 @@ func _choose(what: String) -> void:
 	if what == "keep":
 		mode = "keep"
 		sim.events.append({"type": "keep", "pos": Vector2(keeper.x, keeper.y - 60.0)})
+		return
+	if what == "stay":
+		mode = "stayed"
+		ending = ending_for("stay", colors)
+		sim.events.append({"type": "stayed", "pos": Vector2(sim.iris.x, sim.iris.y - 40.0)})
 		return
 	mode = "release"
 	queue = []
@@ -254,6 +264,10 @@ func story() -> void:
 			_release()
 		"keep":
 			_keep()
+		"stayed":
+			t += 1
+			if t >= END_FRAMES:
+				_finish()
 		"ended":
 			t += 1
 			if t >= END_FRAMES and not sim.done:
@@ -299,6 +313,7 @@ func _stand_up() -> void:
 	mode = "stand"
 	hold = 0
 	stood_t = 0
+	sim.locked = Vector2(-1, -1)   # the way back is open: she may walk out
 	sim.events.append({"type": "keeper_stands", "pos": Vector2(f.x, f.y - 70.0), })
 
 
@@ -307,6 +322,9 @@ func _stand() -> void:
 	var f = keeper
 	stood_t += 1
 	f.facing = 1 if p.x >= f.x else -1
+	if p.x < float(arena[0]) - STAY_BACK and p.on_ground and p.state == "free":
+		_choose("stay")
+		return
 	var near: bool = absf(p.x - f.x) <= STAND_X and p.on_ground and p.state == "free" and absf(p.vx) < 0.1
 	hold = hold + 1 if near else maxi(0, hold - 2)
 	if hold == 40:

@@ -3,7 +3,8 @@ extends SceneTree
 ## world's color is hers (GAME_DESIGN: "one per world"). Run: godot --headless --path godot -s tests/test_survivors_all.gd
 
 const Sim := preload("res://sim.gd")
-const WORLDS := {"blue": "chorister", "yellow": "lamplighter", "orange": "baker", "purple": "nurse", "green": "seedkeeper"}
+const WORLDS := {"blue": "chorister", "yellow": "lamplighter", "orange": "baker", "purple": "nurse", "green": "seedkeeper",
+	"red": "drummer", "vermilion": "smith", "amber": "archivist", "lime": "grafter", "teal": "netmender", "indigo": "starkeeper", "magenta": "understudy"}
 var failures := 0
 
 
@@ -30,15 +31,19 @@ func _init() -> void:
 				met = met or (e.type == "survivor_met" and e.id == WORLDS[w])
 		check("%s: standing beside them she meets them (ground there: %s)" % [w, g.iris.y], met)
 	var carry := {"hub": true, "from": "last_tree", "has_axe": true, "met": WORLDS.values(),
-		"owned": ["red", "yellow", "blue", "green", "orange", "purple"]}
+		"owned": ["red", "yellow", "blue", "green", "orange", "purple", "vermilion", "amber", "lime", "teal", "indigo", "magenta"]}
 	var h := Sim.new("home", carry)
-	check("all five settle in the hub once their colors are hers", h.survivors.in_hub().size() == 5)
+	check("all twelve settle in the hub once their colors are hers", h.survivors.in_hub().size() == 12)
 	carry.owned = ["red", "blue"]
 	h = Sim.new("home", carry)
-	check("only blue's chorister while she owns just red and blue", h.survivors.in_hub().size() == 1)
+	check("only red's and blue's while she owns just those", h.survivors.in_hub().size() == 2)
 	var xs := {}
 	for s: Dictionary in h.survivors.settled:
 		xs[int(s.x)] = true
-	check("no two share a spot", xs.size() == 5)
+	check("no two share a spot", xs.size() == 12)
+	var short := true
+	for s: Dictionary in h.survivors.settled:
+		short = short and String(s.line).length() <= 62
+	check("every line fits the screen", short)
 	print("%d failed" % failures)
 	quit()
