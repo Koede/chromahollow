@@ -280,6 +280,67 @@ static func _floor(m, c: CanvasItem, g, ground: float) -> void:
 			c.draw_colored_polygon(PackedVector2Array([Vector2(at.x + sx, at.y + 6), Vector2(at.x + sx + 8, at.y + 6), Vector2(at.x + sx + 4, at.y + 15)]), Color("ff8a2a"))
 
 
+# ---------------------------------------------------------------------------------------------------- where the color is
+
+## Every piece of color in the picture as it stands, as [screen position, color]: what seeps off into her when she keeps it
+## (finale_view.gd). The places are the ones the drawing above uses.
+static func nodes(m, g) -> Array:
+	var out: Array = []
+	var view: Vector2 = m.VIEW
+	var ground: float = m._screen(0.0, g.ground).y
+	var f = g.finale
+	# the moons and the bands of the sky
+	for at: Vector2 in [Vector2(250, 46), Vector2(86, 34), Vector2(334, 88)]:
+		var p := Vector2(fposmod(at.x - roundf(m.eye_cam.x * 0.02) + 40.0, view.x + 80.0) - 40.0, at.y)
+		for k in 5:
+			out.append([p + Vector2.from_angle(k * 1.3) * (8.0 if k > 0 else 0.0), [Color("b6f7e8"), Color("ff3fa4"), Color("ffe14a")][int(at.x) % 3]])
+	for i in 48:
+		var u := float(i % 6) / 6.0
+		out.append([Vector2(fposmod(float(i) * 0.618, 1.0) * view.x, 6.0 + u * (ground - 70.0)),
+			[Color("7a1682"), Color("d1307a"), Color("ff7a45"), Color("ffc24a"), Color("8fe08a"), Color("7b4dff")][i % 6]])
+	# the domes and striped shafts of the two skylines
+	for layer: Array in [[0.25, 66.0, 104.0], [0.5, 118.0, 74.0]]:
+		var slide: float = layer[0]
+		var gap: float = layer[1]
+		var off := fposmod(-m.eye_cam.x * slide, gap)
+		var first := int(floor(m.eye_cam.x * slide / gap))
+		for i in range(0, int(view.x / gap) + 1):
+			var n := first + i + int(slide * 20.0)
+			var top: float = ground - (float(layer[2]) - float(posmod(n * 37, 29)))
+			var x := off + float(i) * gap + 7.0
+			out.append([Vector2(x, top - 14.0), ODD[posmod(n * 5 + 2, ODD.size())]])
+			for k in 3:
+				out.append([Vector2(x, top + 8.0 + k * 16.0), ODD[posmod(n * 3 + k, ODD.size())]])
+	# pillars and banners
+	var wx := HALL_X
+	while wx <= HALL_END:
+		var x: float = m._screen(wx, 0.0).x
+		if x > -12.0 and x < view.x + 12.0:
+			for k in 7:
+				out.append([Vector2(x - 5.0 + (k % 2) * 10.0, 14.0 + k * 24.0), ODD[(k + int(wx)) % ODD.size()]])
+		var bx: float = m._screen(wx + 90.0, 0.0).x
+		if wx + 90.0 < HALL_END and absf(wx + 90.0 - 1260.0) > 70.0 and bx > -10.0 and bx < view.x + 10.0:
+			for k in 5:
+				out.append([Vector2(bx, ground - 140.0 + k * 15.0), ODD[(k * 3 + int(wx)) % ODD.size()]])
+		wx += 180.0
+	# the floor
+	for i in 40:
+		out.append([Vector2(fposmod(float(i) * 0.381, 1.0) * view.x, ground + 4.0 + (i % 4) * 7.0), ODD[i % ODD.size()]])
+	# the window, the hoard and the keeper itself
+	if f != null and f.keeper != null:
+		var mid: Vector2 = m._screen(f.keeper.home, g.ground - 128.0)
+		var seat: Vector2 = m._screen(f.keeper.home + 46.0, g.ground)
+		var it: Vector2 = m._screen(f.keeper.x, f.keeper.y)
+		var kit := kit_of(g)
+		for i in kit.size():
+			var col := Colors.rgb(String(kit[i]))
+			out.append([mid + Vector2.from_angle(float(i) / kit.size() * TAU) * 24.0, col])
+			for k in 3:
+				out.append([Vector2(seat.x + i * 4.0 - kit.size() * 2.0, seat.y - 28.0 - k * 4.0), col])
+				out.append([it + Vector2((i - (kit.size() - 1) / 2.0) * 2.6, -12.0 - k * 16.0), col])
+	return out.filter(func(n): return n[0].x > -4.0 and n[0].x < view.x + 4.0)
+
+
 # ---------------------------------------------------------------------------------------------------- the keeper
 
 ## Where the glaive's butt and blade are (from the feet, facing right), for the pose it is in.

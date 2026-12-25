@@ -146,13 +146,13 @@ save("k_fall", x, 0.9, 0.02)
 
 # (its own random numbers, so that the sounds after it come out as they did)
 own = np.random.default_rng(31)
-n = 4.0
+n = 6.2
 t = t_(n)
-x = sum(np.sin(2 * np.pi * np.cumsum(f * (1 + 2.0 * (t / n) ** 2)) / RATE) for f in [110, 165, 220.5]) * np.clip(t / 3.2, 0, 1) ** 2 * (t < 3.3)
-for i in range(70):
-    s = 3.1 * (i / 70.0) ** 0.7
-    at(x, bell(0.4, own.uniform(500, 900) * (1 + s * 0.8), 0.09), s, 0.2 + s * 0.15)
-at(x, tone(0.7, 70, 40, 0.3, (1.0, 0.5)), 3.25, 3.0)
+x = sum(np.sin(2 * np.pi * np.cumsum(f * (1 + 2.0 * (t / n) ** 2)) / RATE) for f in [110, 165, 220.5]) * np.clip(t / 5.1, 0, 1) ** 2 * (t < 5.2)
+for i in range(110):
+    s = 5.0 * (i / 110.0) ** 0.7
+    at(x, bell(0.4, own.uniform(500, 900) * (1 + s * 0.5), 0.09), s, 0.2 + s * 0.1)
+at(x, tone(0.9, 70, 40, 0.3, (1.0, 0.5)), 5.2, 3.0)
 save("k_drink", x, 0.85, 0.02)
 
 

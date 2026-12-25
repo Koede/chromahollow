@@ -330,6 +330,9 @@ var latch_tick := 0             # frames until a spark about to go out next tick
 var tune: AudioStreamPlayer
 var wind: AudioStreamPlayer
 var hall: AudioStreamPlayer     # the last keeper's hall (finale_view.gd sets how loud)
+var drink: Array = []           # keeping the color: the beads on their way into her (finale_view.gd)
+var drink_eye := Vector2.ZERO
+var drink_at := Vector2.ZERO
 var finale_was := ""            # the keeper's state last frame, for the sound of its blows
 var field: AudioStreamPlayer
 var wind_want := 1.0
