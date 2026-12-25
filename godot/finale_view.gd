@@ -1,11 +1,12 @@
 extends RefCounted
-## What the last keeper's hall and the endings look and sound like (finale.gd has the rules).
-## Placeholder pixels, like the other worlds': the keeper borrows the Matron's clip, the hoard is a heap of colored shards,
-## the bloom is bands of color washing out from where the keeper stood. `paint` draws in the plain top layer (main.gd's
+## What the last keeper's fight and the endings look and sound like (finale.gd has the rules; finale_art.gd draws the hall,
+## the keeper, the hoard and the last pictures; tools/make_sounds_finale.py makes the sounds). The bloom is rings of color
+## washing out from where the keeper stood. `paint` draws in the plain top layer (main.gd's
 ## `_paint_over`), `paint_end` is the card after the stage, `event` the sounds and bursts. Everything is asked of the Main
 ## node `m` (for `_screen`, `_burst`, `_play`, `_words`, the tick and `end_t`) and of the Sim `g`.
 
 const Colors := preload("res://colors.gd")
+const FinaleArt := preload("res://finale_art.gd")
 
 const CARD := 900                 # frames of the end before it can be answered
 const FADE_IN := 150              # frames the ending takes to fade the hall away (or to light it)
@@ -24,38 +25,61 @@ static func event(m, e: Dictionary) -> void:
 	match String(e.type):
 		"finale_begin":
 			m.shake = maxi(m.shake, 10)
-			m._play("thud", 0.55)
+			m._play("k_wake")
 		"finale_phase":
 			m.shake = maxi(m.shake, 12)
-			m._play("bell", 0.55 + 0.06 * float(e.n), -2.0)
+			m._play("k_phase", 0.9 + 0.05 * float(e.n))
 			m._burst(e.pos, 14, Color(Colors.rgb(String(e.phase)), 0.9) if Colors.has_color(String(e.phase)) else Color(GRAY, 0.9), 2.2, 0.06, 34)
 		"keeper_stands":
-			m._play("swell", 0.5, -2.0)
+			m._play("k_still")
 			m.shake = maxi(m.shake, 6)
 		"release_hint":
 			m._play("tick", 0.6, -8.0)
 		"release_begin":
 			m._play("swell", 0.8, -2.0)
 		"color_leaves":
-			m._play("chime", 0.6 + 0.09 * float(e.n), -3.0)
+			m._play("k_leave", 0.7 + 0.07 * float(e.n))
 			m._burst(e.pos, 18, Color(Colors.rgb(String(e.color)), 0.95), 2.0, -0.03, 52)
 		"keeper_smiles":
-			m._play("swell", 1.2, -4.0)
+			m._play("k_smile")
 		"bloom":
 			m.shake = maxi(m.shake, 8)
-			m._play("swell", 1.5)
+			m._play("k_bloom", 1.0, 2.0)
 			m._burst(e.pos, 36, Color(GOLD, 0.9), 3.2, 0.0, 70)
 		"keep":
-			m._play("glance", 0.6)
+			m._play("k_take")
 			m.shake = maxi(m.shake, 10)
 		"keeper_falls":
-			m._play("crash", 0.6)
-		"keeper_ending":
-			m._play("swell", 0.5)
+			m._play("k_fall")
+		"ending":
+			if m.stage == "final":
+				m._play("end_" + String(e.id), 1.0, 2.0)
 		"gate_hush":
 			m._play("tick", 0.5, -8.0)
 		"gate_open":
 			m._play("rise", 0.6, -6.0)
+
+
+## A frame of sound that no event carries: the rush of each blow as it is thrown, and how loud the hall is.
+static func sound(m) -> void:
+	var g = m.game
+	var want := -60.0
+	var now := ""
+	if g.stage == "final" and g.finale != null and g.finale.keeper != null:
+		var f = g.finale
+		var k = f.keeper
+		now = String(k.state)
+		if f.mode == "fight":
+			want = -11.0
+		elif f.mode == "idle":
+			want = -20.0
+		elif f.mode == "stand":
+			want = -22.0
+		if now == "strike" and m.finale_was != "strike" and f.mode == "fight":
+			var blow := String(k.spec.get("name", "sweep"))
+			m._play("k_" + blow, 1.0, 0.0 if blow != "lash" else -3.0)
+	m.finale_was = now
+	m.hall.volume_db = lerpf(m.hall.volume_db, want, 0.04)
 
 
 ## Everything the fight and the choice put on screen in the hall.
@@ -64,7 +88,6 @@ static func paint(m, c: CanvasItem, g) -> void:
 		return
 	var f = g.finale
 	var k = f.keeper
-	_hoard(m, c, g, f, k)
 	if f.mode == "fight" and k.state != "gone":
 		_aura(m, c, f, k)
 	if f.mode == "stand" or f.mode == "release":
@@ -74,47 +97,24 @@ static func paint(m, c: CanvasItem, g) -> void:
 		_ground_black(m, c, g, f)
 
 
-## The heap of color she brought, one shard to a color, at the keeper's seat. It thins as the colors leave her.
-static func _hoard(m, c: CanvasItem, g, f, k) -> void:
-	var seat: Vector2 = m._screen(k.home + 46.0, g.ground)
-	var kit: Array = f.kit if not f.kit.is_empty() else []
-	if kit.is_empty():
-		for id: String in Colors.ids():
-			if g.owns(id):
-				kit.append(id)
-	for i in kit.size():
-		var id: String = kit[i]
-		if f.released.has(id):
-			continue
-		var col := Colors.rgb(id)
-		var h := 5 + (i * 7) % 9
-		var x := roundf(seat.x + float(i - kit.size() / 2) * 4.0)
-		var pulse := 0.75 + 0.25 * sin(float(m.tick) / 18.0 + float(i))
-		c.draw_rect(Rect2(x, seat.y - h, 3, h), Color(col, pulse))
-		c.draw_rect(Rect2(x, seat.y - h, 3, 1), Color(col.lightened(0.5), pulse))
-
-
 ## While it fights, a ring of motes in the color it wields, turning round it.
 static func _aura(m, c: CanvasItem, f, k) -> void:
-	var ph: String = f.phase_name()
-	var col := GRAY
-	if f.phase_name() == "prism":
-		col = Color.from_hsv(fmod(float(m.tick) / 120.0, 1.0), 0.7, 1.0)
-	elif Colors.has_color(ph):
-		col = Colors.rgb(ph)
+	var col := FinaleArt.wielded(f, m.tick)
 	var mid: Vector2 = m._screen(k.x, k.y - 46.0)
 	for i in 14:
 		var a := float(i) / 14.0 * TAU + float(m.tick) / 50.0
-		var r := 30.0 + 3.0 * sin(float(m.tick) / 11.0 + float(i))
-		c.draw_rect(Rect2(roundf(mid.x + cos(a) * r), roundf(mid.y + sin(a) * r * 1.5), 2, 2), Color(col, 0.75))
+		var r := 34.0 + 3.0 * sin(float(m.tick) / 11.0 + float(i))
+		c.draw_rect(Rect2(roundf(mid.x + cos(a) * r), roundf(mid.y + sin(a) * r * 1.4), 2, 2), Color(col, 0.75))
 
 
 ## Standing, it is waiting: a still warm light over it. Releasing, the colors she has let go rise as motes from her.
 static func _stand_light(m, c: CanvasItem, g, f, k) -> void:
 	var mid: Vector2 = m._screen(k.x, k.y - 50.0)
 	var a := 0.10 + 0.04 * sin(float(m.tick) / 30.0)
+	var floor_y: float = m._screen(0.0, g.ground).y
 	for r in range(3):
-		c.draw_rect(Rect2(mid.x - 24 + r * 6, mid.y - 44 + r * 6, 48 - r * 12, 88 - r * 12), Color(GOLD, a * 0.6))
+		var half := 34.0 - r * 9.0
+		c.draw_colored_polygon(PackedVector2Array([Vector2(mid.x - half * 0.35, 0), Vector2(mid.x + half * 0.35, 0), Vector2(mid.x + half, floor_y), Vector2(mid.x - half, floor_y)]), Color(GOLD, a * 0.45))
 	if f.mode == "stand" and f.hold > 0:
 		# the stillness: a small ring that closes as she stays
 		var frac := float(f.hold) / float(f.RELEASE_HOLD)
@@ -132,31 +132,41 @@ static func _stand_light(m, c: CanvasItem, g, f, k) -> void:
 			c.draw_rect(Rect2(roundf(from.x + (float(i) - float(f.released.size()) / 2.0) * 9.0 * ph), roundf(from.y - ph * 90.0), 2, 2), Color(col, 1.0 - ph))
 
 
-## The bloom: bands of color washing out from the keeper's place, one for each color that was hers (more of them for a fuller
-## ending), and gold over everything for the full one.
+## The bloom: rings of color washing out from the keeper's place, one for each color that was hers (more of them for a fuller
+## ending), then flowers along the floor where they have passed.
 static func _bloom(m, c: CanvasItem, g, f, k) -> void:
 	var t: float = float(f.t) + float(maxi(0, m.end_t))
 	var kit: Array = f.kit
-	var centre: Vector2 = m._screen(k.x, g.ground)
-	var cols := kit.size()
-	if cols == 0:
+	if kit.is_empty():
 		return
-	var width: float = m.VIEW.x
+	var centre: Vector2 = m._screen(k.x, g.ground - 50.0)
+	var floor_y: float = m._screen(0.0, g.ground).y
 	var full: bool = f.ending == "bloom"
-	for i in cols:
+	var lead := t * BLOOM_SPREAD * 2.0
+	for i in kit.size():
 		var col := Colors.rgb(String(kit[i]))
-		var x0 := width * float(i) / float(cols)
-		var wdt := width / float(cols)
-		var dist := absf(x0 + wdt * 0.5 - centre.x)
-		var reach := clampf((t * BLOOM_SPREAD * 2.0 - dist) / 90.0, 0.0, 1.0)
-		if reach <= 0.0:
+		var r := lead - float(i) * 26.0
+		if r <= 6.0:
 			continue
-		var strength := (0.28 if full else 0.16) * reach
-		c.draw_rect(Rect2(x0, 0, wdt, m.VIEW.y), Color(col, strength))
-		# a few of its motes in the air
+		var settle := clampf((r - 200.0) / 200.0, 0.0, 1.0)
+		c.draw_arc(centre, r, 0.0, TAU, 64, Color(col, lerpf(0.24, 0.0, settle)), 9.0)
+		c.draw_arc(centre, r + 7.0, 0.0, TAU, 64, Color(col.lightened(0.4), lerpf(0.75, 0.0, settle)), 1.0)
 		for j in 2:
 			var ph := fmod(float(m.tick) * 0.01 + float(i) * 0.21 + float(j) * 0.5, 1.0)
-			c.draw_rect(Rect2(roundf(x0 + wdt * (0.2 + 0.6 * fmod(float(i * 7 + j * 3), 5.0) / 5.0)), roundf(m.VIEW.y * (1.0 - ph)), 2, 2), Color(col.lightened(0.4), reach * (1.0 - ph)))
+			var x: float = m.VIEW.x * fposmod(float(i) * 0.618 + float(j) * 0.37, 1.0)
+			c.draw_rect(Rect2(roundf(x), roundf(m.VIEW.y * (1.0 - ph)), 2, 2), Color(col.lightened(0.4), 1.0 - ph))
+	c.draw_rect(Rect2(Vector2.ZERO, m.VIEW), Color(GOLD, (0.10 if full else 0.04) * clampf(t / 240.0, 0.0, 1.0)))
+	var n := 90 if full else 34
+	for i in n:
+		var x := roundf(fposmod(float(i) * 47.0 - m.eye_cam.x, m.VIEW.x + 8.0))
+		var grow := clampf((lead - absf(x - centre.x)) / 80.0, 0.0, 1.0)
+		if grow <= 0.0:
+			continue
+		var h := roundf((3.0 + float((i * 11) % 7)) * grow)
+		var col := Colors.rgb(String(kit[i % kit.size()]))
+		c.draw_line(Vector2(x, floor_y), Vector2(x, floor_y - h), Color(0.25, 0.3, 0.22), 1.0)
+		c.draw_rect(Rect2(x - 1, floor_y - h - 2, 3, 2), col)
+		c.draw_rect(Rect2(x, floor_y - h - 2, 1, 1), col.lightened(0.6))
 
 
 ## The black comes back with the bloom: a dark line under her feet and along the hall's floor, and the shapes taking their
@@ -186,6 +196,7 @@ static func paint_end(m, c: CanvasItem, g) -> void:
 	var ink: Color = Color(0.08, 0.07, 0.09) if light else m.bone
 	var lines: Array = LINES.get(id, ["", ""])
 	var a := clampf(float(t - FADE_IN) / 60.0, 0.0, 1.0)
+	FinaleArt.vignette(m, c, id, g.finale.kit, t, clampf(float(t - FADE_IN) / 120.0, 0.0, 1.0))
 	_eye(m, c, g, id, t)
 	if t > FADE_IN:
 		var title_col: Color = ink
@@ -211,9 +222,20 @@ static func _eye(m, c: CanvasItem, g, id: String, t: int) -> void:
 		"ash":
 			col = Color("c4c4c8")
 	var a := clampf(float(t - FADE_IN) / 80.0, 0.0, 1.0)
-	var size := 3 if id == "bloom" else 2
-	c.draw_rect(Rect2(at.x - size * 2, at.y - 1, size * 4, 2), Color(col, a * 0.25))
-	c.draw_rect(Rect2(at.x - size, at.y - size, size * 2, size * 2), Color(col, a))
+	var size := 3.0 if id == "bloom" else 2.0
+	var lid := Color(0.08, 0.07, 0.09, a) if id != "keeper" and id != "ash" else Color(m.bone, a)
+	_one_eye(c, at, size, col, lid, a)
 	if id == "bloom":
 		# a second eye beside the other, open for once
-		c.draw_rect(Rect2(at.x - size * 5, at.y - size, size * 2, size * 2), Color(col, a * clampf(float(t - FADE_IN - 120) / 80.0, 0.0, 1.0)))
+		_one_eye(c, at + Vector2(-26, 0), size, col, lid, a * clampf(float(t - FADE_IN - 120) / 80.0, 0.0, 1.0))
+
+
+static func _one_eye(c: CanvasItem, at: Vector2, size: float, col: Color, lid: Color, a: float) -> void:
+	var w := size * 3.5
+	var white := PackedVector2Array([at + Vector2(-w, 0), at + Vector2(-w * 0.4, -size * 1.5), at + Vector2(w * 0.4, -size * 1.5),
+		at + Vector2(w, 0), at + Vector2(w * 0.4, size * 1.5), at + Vector2(-w * 0.4, size * 1.5)])
+	c.draw_colored_polygon(white, Color(0.93, 0.92, 0.88, a))
+	c.draw_circle(at, size * 1.3, Color(col, a))
+	c.draw_circle(at, size * 0.55, Color(0.05, 0.04, 0.07, a))
+	white.append(white[0])
+	c.draw_polyline(white, Color(lid, lid.a * a), 1.0)
