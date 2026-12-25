@@ -66,7 +66,7 @@ func run() -> void:
 	touch(t, 2, light, false)
 
 	# every color key, and a chord of two
-	var keys := {"red": KEY_U, "blue": KEY_I, "green": KEY_O, "yellow": KEY_P}
+	var keys := {"red": KEY_U, "blue": KEY_I, "yellow": KEY_P}   # green is a chord, checked below
 	for id: String in keys:
 		touch(t, 3, Touch.BUTTONS[id][0], true)
 		check("%s button holds its key" % id, k.call(keys[id]))
@@ -90,5 +90,13 @@ func run() -> void:
 		var p: Vector2 = b[0]
 		check("%s button is inside the 320x180 view" % id, p.x - b[1] >= 0 and p.x + b[1] <= 320 and p.y - b[1] >= 0 and p.y + b[1] <= 180)
 
+	# there is no green key: the green button holds blue and yellow together
+	touch(t, 5, t._center("green"), true)
+	check("the green button holds I and P, and not the color wheel's O", k.call(KEY_I) and k.call(KEY_P) and not k.call(KEY_O))
+	touch(t, 5, t._center("green"), false)
+	check("... and lets both go", not k.call(KEY_I) and not k.call(KEY_P))
+	touch(t, 6, t._center("shine"), true)
+	check("the shine button holds E", k.call(KEY_E))
+	touch(t, 6, t._center("shine"), false)
 	print("%d failure(s)" % failures)
 	quit(1 if failures > 0 else 0)
