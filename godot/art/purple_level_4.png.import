@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bf2w0xobf8460"
-path="res://.godot/imported/red_mid_old.png-010c55ae85c2d4c0fc1dc238157d4165.ctex"
+uid="uid://cbpdy8mgv46po"
+path="res://.godot/imported/purple_level_4.png-2b24806431e89d912bf780ccf2369b62.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/red_mid_old.png"
-dest_files=["res://.godot/imported/red_mid_old.png-010c55ae85c2d4c0fc1dc238157d4165.ctex"]
+source_file="res://art/purple_level_4.png"
+dest_files=["res://.godot/imported/purple_level_4.png-2b24806431e89d912bf780ccf2369b62.ctex"]
 
 [params]
 

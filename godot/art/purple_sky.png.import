@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bivs70uc25n8r"
-path="res://.godot/imported/red_fore.png-427bc4ab17f0a30b61e59f496c3bbee3.ctex"
+uid="uid://bvx318lgp6fi8"
+path="res://.godot/imported/purple_sky.png-9bc0f900bd67af12c868dd97925ab325.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/red_fore.png"
-dest_files=["res://.godot/imported/red_fore.png-427bc4ab17f0a30b61e59f496c3bbee3.ctex"]
+source_file="res://art/purple_sky.png"
+dest_files=["res://.godot/imported/purple_sky.png-9bc0f900bd67af12c868dd97925ab325.ctex"]
 
 [params]
 
