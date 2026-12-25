@@ -129,7 +129,7 @@ static func _drain(m) -> void:
 	m.back.material.set_shader_parameter("radius", lerpf(REACH, -40.0, q / DRAINED))
 
 
-## As she cuts: every piece of color where it is, when the gray reaches it, and the spot on her where it will sit.
+## As she cuts: every piece of color where it is, when the gray reaches it, and where in her it goes.
 static func _gather(m, g) -> void:
 	m.drink_eye = m.eye_cam
 	m.drink_at = m._screen(g.iris.x, g.iris.y - 34.0)
@@ -137,38 +137,40 @@ static func _gather(m, g) -> void:
 	for n: Array in FinaleArt.nodes(m, g):
 		var from: Vector2 = n[0]
 		var leaves := clampf((REACH - from.distance_to(m.drink_at)) / (REACH + 40.0), 0.0, 1.0) * DRAINED
-		# her shape: a head, then a coat that widens to the hem
-		var up := fposmod(float(i) * 0.618, 1.0)
-		var half := 4.0 if up > 0.78 else lerpf(9.0, 4.0, up / 0.78)
-		var spot := Vector2(roundf((fposmod(float(i) * 0.414, 1.0) * 2.0 - 1.0) * half), roundf(-3.0 - up * 55.0))
+			# a place inside her for it to sink to
+		var spot := Vector2(float((i * 5) % 7 - 3), float(-16 - (i * 11) % 34))
 		m.drink.append({"from": from, "col": n[1], "leaves": leaves, "spot": spot})
 		i += 1
 
 
-## Each bead swells where its color was, drips, then draws across to her and stays on her.
+## Each bead swells where its color was, drips, then draws across to her and is taken in. Her aura is the color of the one
+## going into her now, so it turns over fast while they pour in.
 static func _drink(m, c: CanvasItem, g) -> void:
 	var q := drunk(g)
-	var feet: Vector2 = m._screen(g.iris.x, g.iris.y)
+	var feet: Vector2 = m._screen(g.iris.x, g.iris.y) + Vector2(-3.0 * g.iris.facing, 0.0)   # her coat hangs behind her feet
 	var shift: Vector2 = m.eye_cam - m.drink_eye
+	var arrived: Array = []      # [how long ago (of q), color] for those just gone in
 	for i in m.drink.size():
 		var b: Dictionary = m.drink[i]
 		var col: Color = b.col
 		var age: float = q - float(b.leaves)
-		if age <= 0.0 and q < 1.0:
+		if age <= 0.0:
+			continue
+		var since := age - SEEP - FLIGHT
+		if since >= 0.0:
+			if since < 0.05:
+				arrived.append([since, col])
+			continue
+		if q >= 1.0:
 			continue
 		var from: Vector2 = (b.from as Vector2) - shift
-		var to: Vector2 = feet + (b.spot as Vector2) + Vector2(-3.0 * g.iris.facing, 0.0)   # her coat hangs behind her feet
-		if age < SEEP and q < 1.0:
+		var to: Vector2 = feet + (b.spot as Vector2)
+		if age < SEEP:
 			var w := age / SEEP
 			c.draw_circle(from, 1.0 + 2.0 * w, col)
 			c.draw_line(from, from + Vector2(0, 7.0 * w), Color(col, 0.8), 2.0)
 			continue
-		var u := 1.0 if q >= 1.0 else clampf((age - SEEP) / FLIGHT, 0.0, 1.0)
-		if u >= 1.0:
-			# landed: a fleck of it on her, glinting in turn
-			var glint := maxf(0.0, sin(float(m.tick) / 14.0 + float(i)))
-			c.draw_rect(Rect2(to, Vector2.ONE * (2.0 if i % 5 == 0 else 1.0)), Color(col.lightened(0.4 * glint), 0.9))
-			continue
+		var u := (age - SEEP) / FLIGHT
 		var bend := from.lerp(to, 0.35) + Vector2(0, 30.0 + float(i % 5) * 8.0)
 		var head := Vector2.ZERO
 		var tail := PackedVector2Array()
@@ -177,7 +179,26 @@ static func _drink(m, c: CanvasItem, g) -> void:
 			head = from.lerp(bend, w).lerp(bend.lerp(to, w), w)
 			tail.append(head)
 		c.draw_polyline(tail, Color(col, 0.7), 1.0)
-		c.draw_circle(head, 2.0, col)
+		c.draw_circle(head, lerpf(2.5, 1.0, clampf((u - 0.7) / 0.3, 0.0, 1.0)), col)
+	var mid := feet + Vector2(0.0, -30.0)
+	if not arrived.is_empty():
+		arrived.sort_custom(func(x, y): return x[0] < y[0])
+		# among the newest few, a different one every other frame: fast, and always a color that has just gone in
+		var now: Color = arrived[(m.tick / 2) % mini(arrived.size(), 5)][1]
+		_aura_of(c, mid, now, 1.0)
+	elif q >= 1.0 and not m.drink.is_empty():
+		# all of it is in her: it still turns over, more softly
+		_aura_of(c, mid, m.drink[(m.tick / 4 * 7) % m.drink.size()].col, 0.55)
+
+
+## A soft glow standing off her shape: layers that thin outward, leaving her to be seen.
+static func _aura_of(c: CanvasItem, mid: Vector2, col: Color, strength: float) -> void:
+	for layer: Array in [[30.0, 52.0, 0.10], [24.0, 45.0, 0.13], [19.0, 39.0, 0.15], [14.0, 34.0, 0.16]]:
+		var pts := PackedVector2Array()
+		for k in 32:
+			var a := float(k) / 32.0 * TAU
+			pts.append(mid + Vector2(cos(a) * float(layer[0]), sin(a) * float(layer[1])))
+		c.draw_colored_polygon(pts, Color(col, float(layer[2]) * strength))
 
 
 ## Everything the fight and the choice put on screen in the hall.
