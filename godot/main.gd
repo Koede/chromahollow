@@ -278,6 +278,7 @@ void fragment() {
 
 # Five by seven, capitals only, so the words are made of the same pixels as everything else.
 const FONT := {
+	"(": [2, 4, 8, 8, 8, 4, 2], ")": [8, 4, 2, 2, 2, 4, 8],
 	"A": [14, 17, 17, 31, 17, 17, 17], "B": [30, 17, 17, 30, 17, 17, 30], "C": [14, 17, 16, 16, 16, 17, 14],
 	"D": [30, 17, 17, 17, 17, 17, 30], "E": [31, 16, 16, 30, 16, 16, 31], "F": [31, 16, 16, 30, 16, 16, 16],
 	"G": [14, 17, 16, 23, 17, 17, 15], "H": [17, 17, 17, 31, 17, 17, 17], "I": [14, 4, 4, 4, 4, 4, 14],
@@ -4217,20 +4218,29 @@ func _paint_pause(c: CanvasItem) -> void:
 		[NAMES.dodge[k], "HOP BACK, SLIDE, AIR DASH"]]
 	if game.has_axe:
 		rows.append([NAMES.heavy[k], "THE AXE, IN THE AIR A CHOP"])
-	if game.has_red and on_pad:
+	var more: bool = game.has_blue or game.owns("yellow") or game.owned.size() > 1
+	if more:
+		# past the first color there is no room for a row to each: the two aimed cuts share one, and so do the color keys
+		rows[3] = [NAMES.up[k] + " OR " + NAMES.down[k] + " + " + NAMES.light[k], "RISING CUT, OR A PLUNGE"]
+		rows.remove_at(4)
+		if on_pad:
+			rows.append(["RIGHT STICK", "COLORS, CLICK FOR GRAY"])
+		else:
+			var keys := PackedStringArray()
+			for hue: String in ["red", "blue", "yellow"]:
+				if game.owns(hue):
+					keys.append(NAMES[hue][0])
+			rows.append([" ".join(keys), "COLORS, TWO AT ONCE MIX" if game.owned.size() > 1 else "COLORS, AGAIN FOR GRAY"])
+		if game.owns("yellow"):
+			rows.append(["HOLD " + NAMES.shine[k], "THE SHINE: A BEAM, AT HALF SPEED"])
+		if not (on_pad and game.light != null and game.owns("yellow")):   # (there the trigger is the shine)
+			rows.append(["HOLD " + ("LT" if on_pad else "O"), "THE COLOR WHEEL, TIME SLOWS"])
+	elif game.has_red and on_pad:
 		# the stick only ever puts a color on, and its click takes it off: two rows
 		rows.append([NAMES.red[k], "RED"])
 		rows.append([NAMES.gray[k], "GRAY"])
 	elif game.has_red:
 		rows.append([NAMES.red[k], "RED, AND BACK TO GRAY"])
-	if game.has_blue and not on_pad:
-		rows.append([NAMES.blue[k], "BLUE, AND BACK TO GRAY"])
-	if game.owns("yellow") and not on_pad and rows.size() < 11:
-		rows.append([NAMES.yellow[k], "YELLOW, AND BACK TO GRAY"])
-	if game.owns("yellow") and rows.size() < 11:
-		rows.append(["HOLD " + NAMES.shine[k], "THE SHINE: A BEAM, AT HALF SPEED"])
-	if game.owned.size() > 1 and rows.size() < 11:
-		rows.append(["TWO KEYS" if not on_pad else "STICK", "A MIX" if not on_pad else "TWELVE COLORS"])
 	# the more rows, the closer they sit: ten still end (at 122) above GO ON
 	var gap := 11 if rows.size() <= 8 else (10 if rows.size() == 9 else (9 if rows.size() == 10 else 8))
 	var y := 34
