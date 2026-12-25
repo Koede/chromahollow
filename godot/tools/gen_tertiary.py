@@ -91,6 +91,18 @@ lv["foes"] = [{"kind": "mannequin", "x": 470, "facing": 1}, {"kind": "mannequin"
               {"kind": "impresario", "x": 2480, "facing": -1}]
 worlds["magenta"] = lv
 
+# each world's lingering survivor, met on the last stretch before the arena (survivors.gd)
+SURVIVORS = {
+    "vermilion": ("smith", "EVERY BLADE WE HONED RUSTED OVERNIGHT. WE CALLED IT MERCY."),
+    "amber": ("archivist", "WE SEALED WHAT WE LOVED SO IT COULD NOT CHANGE. IT DID NOT."),
+    "lime": ("grafter", "CUT IT BACK AND IT LEAPS. ONCE, WE STOPPED CUTTING."),
+    "teal": ("netmender", "THE NETS COME UP EMPTY. I MEND THEM ANYWAY."),
+    "indigo": ("starkeeper", "I COUNTED THE STARS UNTIL NO ONE WAS LEFT TO TELL."),
+    "magenta": ("understudy", "I LEARNED EVERY PART. NOBODY EVER LET ME PLAY ONE."),
+}
+for k, (sid, line) in SURVIVORS.items():
+    worlds[k]["survivors"] = [{"id": sid, "x": 2240, "line": line}]
+
 for k, lv in worlds.items():
     # the gating objects must stand in the corridor with room to cut on the approach side
     json.dump(lv, open(k + ".json", "w"), indent=1)
