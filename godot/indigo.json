@@ -129,5 +129,12 @@
    128,
    30
   ]
+ ],
+ "survivors": [
+  {
+   "id": "starkeeper",
+   "x": 2240,
+   "line": "I COUNTED THE STARS UNTIL NO ONE WAS LEFT TO TELL."
+  }
  ]
 }

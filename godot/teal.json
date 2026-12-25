@@ -97,5 +97,12 @@
    "w": 44,
    "dock": 2006
   }
+ ],
+ "survivors": [
+  {
+   "id": "netmender",
+   "x": 2240,
+   "line": "THE NETS COME UP EMPTY. I MEND THEM ANYWAY."
+  }
  ]
 }

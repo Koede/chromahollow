@@ -505,6 +505,18 @@ Built from the design doc's "Final Boss and Endings" and a voice-call steer from
 - **Guessed:** every number above (health, reels, the 150 and 110 frame holds, the thresholds 12 and 6), the keeper's four blows and the patterns, which colors count (all twelve, tertiaries too), that the gate is the Sable yard and takes 5 seconds of standing, the card texts.
 - **Not built.** Art for any of it (the keeper borrows the Matron's clip, the hall borrows Gray Hollow's picture, the creature and the shards are placeholder pixels), sounds of their own (borrowed), the hub blooming after the ending (the hub is unchanged afterwards, and the released colors stay hers in the hub), a second ending for the keep route, the cozy-stay variant, the hidden eye, a record of which endings she has seen, the walk of the keeper into the first color to bloom (it only fades). Also still open from the audit: survivors for red and the six leaning worlds, the hub gaining color as worlds are taken, and the fire dash decision.
 
+## After the ending (2026-12-25)
+
+The four things the last-keeper section left out after the fight. Tests: `tests/test_epilogue.gd`, `tests/test_survivors_all.gd`. All first guesses; placeholder pixels.
+
+- **She stays** (the doc's cozy, incomplete ending). Once the keeper stands, the way back is open. Walking 120 px out past the hall's west end is a third choice beside keep and release (`finale.gd`, mode `stayed`). She keeps her colors, the card says SHE COULD NOT DO IT, and in Gray Hollow the survivors she has met sit round a fire by the yard and speak one at a time. Striking the keeper is still the new-keeper ending.
+- **The village afterwards** (`epilogue.gd`). After bloom, dawn or ash the colors come back to Gray Hollow at once: every dome at full, bands on the sky, flowers, petals and a black line underfoot, at full, 0.6 or 0.3 strength. After keeping it the village is gray, with color only around her. She still has her colors in the hub after a release, as before.
+- **The record.** The endings seen are saved to `user://endings.json`. A candle stands for each at x 2444 in Gray Hollow, with "N OF 5 ENDINGS SEEN" beside them and on each ending card. It is the first thing the game saves; the village's state still lasts only for the session.
+- **Survivors** for red (on the siege road, x 2405) and the six leaning worlds (x 2240, before the arena), who settle in the hub like the others. Names and lines are placeholders.
+- **A fix on the way:** the blue world's chorister and any survivor in a leaning world were never drawn (their backdrops returned early).
+
+Still not built: art and sound for these, the walk of the keeper into the first color to bloom, secrets that reopen in earlier levels.
+
 ## The raven and color's return (2026-12-22)
 
 Two items from the audit list (companion, and the hub and earlier worlds gaining color), built in new files with small hooks so the endings work does not collide. All numbers and looks are first guesses.
