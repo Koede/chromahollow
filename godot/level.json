@@ -45,7 +45,14 @@
       {"id": "chorister", "world": "blue", "x": 260, "line": "I RING THE JETTY BELL NOW. THE WATER ANSWERS KINDLY."},
       {"id": "lamplighter", "world": "yellow", "x": 1400, "line": "THE LIGHT IN THE FIELD IS MINE. IT FALLS WHERE IT IS WANTED."},
       {"id": "baker", "world": "orange", "x": 2900, "line": "BREAD AGAIN. IT BURNS A LITTLE. IT IS WELCOME TO."},
-      {"id": "nurse", "world": "purple", "x": 700, "line": "THE WARD IS QUIET. SOMEONE HAS TO SIT WITH THE WINDOWS."}
+      {"id": "nurse", "world": "purple", "x": 700, "line": "THE WARD IS QUIET. SOMEONE HAS TO SIT WITH THE WINDOWS."},
+      {"id": "drummer", "world": "red", "x": 1065, "line": "I AM LEARNING A QUIET SONG. STOP ME IF IT MARCHES."},
+      {"id": "smith", "world": "vermilion", "x": 3000, "line": "I MEND HINGES NOW. SMALL THINGS THAT OPEN."},
+      {"id": "archivist", "world": "amber", "x": 1640, "line": "NOTHING ON MY SHELF IS SEALED. TAKE IT DOWN IF YOU LIKE."},
+      {"id": "grafter", "world": "lime", "x": 2640, "line": "THE BEDS BY THE WALL ARE MINE. STEP AROUND THE SHOOTS."},
+      {"id": "netmender", "world": "teal", "x": 150, "line": "THE LAKE GIVES A LITTLE BACK EVERY MORNING."},
+      {"id": "starkeeper", "world": "indigo", "x": 420, "line": "SIT. I WILL TELL YOU HOW MANY THERE ARE."},
+      {"id": "understudy", "world": "magenta", "x": 950, "line": "THERE IS A SHOW TONIGHT. ONE SEAT IS YOURS."}
     ],
     "departures": [
       {"id": "jetty", "kind": "ferry", "x0": 46, "x1": 76,

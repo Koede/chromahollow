@@ -101,6 +101,7 @@ const WickPaint := preload("res://wick_paint.gd")
 const HomeAccents := preload("res://home_accents.gd")
 const FinaleView := preload("res://finale_view.gd")   # the last keeper's hall, the choice and the endings (finale.gd)
 const Bloom := preload("res://bloom.gd")             # color coming back: how far (view state)
+const Epilogue := preload("res://epilogue.gd")       # after the ending: the village, the last card, the record
 const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
 const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
@@ -373,6 +374,8 @@ var end_t := 0
 var met := {}                # the survivors she has met (survivors.gd): kept from stage to stage like `taken`
 var bloom := {}               # how far each color she has taken has come back, 0 to 1 (bloom.gd): kept from stage to stage
 var taken := {}               # every color she has taken so far this game: kept from stage to stage
+var epilogue := ""            # the ending she has seen this game, or "": Gray Hollow shows it
+var record: Array = []        # every ending ever seen (epilogue.gd saves it)
 var last_carry := {}          # what the stage now in play was begun with (a restart begins it the same way)
 var title_t := 0
 var fade_in := 0              # frames of the dark still lifting after a hand-over
@@ -497,6 +500,8 @@ func _ready() -> void:
 			start_colors.append("yellow")
 		elif a == "--orange":
 			start_colors.append_array(["red", "yellow", "orange"])  # red and yellow open the way, the Hearthwarden gives the rest
+		elif a.begins_with("--ending="):
+			start_carry["epilogue"] = a.substr(9)   # Gray Hollow as this ending left it (with --hub)
 		elif a.begins_with("--colors="):
 			for c: String in a.substr(9).split(",", false):
 				start_colors.append(c)
@@ -512,6 +517,11 @@ func _ready() -> void:
 			start_x = float(a.substr(4))
 		elif a.begins_with("--open="):
 			start_open = a.substr(7).split(",")
+	record = Epilogue.load_record()
+	if start_carry.has("epilogue"):
+		epilogue = String(start_carry.epilogue)
+		if Epilogue.shows_color(epilogue):
+			start_bloom = 1.0
 	_begin(start_stage, start_at, start_carry)
 	if start_bloom >= 0.0:
 		for c: String in game.owned.keys():
@@ -774,6 +784,7 @@ func _begin_again() -> void:
 		_begin("home", "", _hub_carry(""))   # a card that ends a stage leads to the hub
 		return
 	used = {}
+	epilogue = ""
 	_begin(stage if stage == "yellow" or stage == "purple" or stage == "green" else "gray")
 
 
@@ -783,7 +794,7 @@ func _begin_again() -> void:
 func _hub_carry(from: String) -> Dictionary:
 	if from == "":
 		from = depart_id   # a world ends where its way in began: she comes back at that door
-	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true}
+	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true, "epilogue": epilogue}
 
 
 ## The stage that follows this one when it ends of itself (not at a card): Gray Hollow into the Red
@@ -1569,6 +1580,14 @@ func _react() -> void:
 			"finale_begin", "finale_phase", "keeper_stands", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "bloom", \
 			"keep", "keeper_falls", "keeper_ending", "gate_hush", "gate_open":
 				FinaleView.event(self, e)
+			"stayed":
+				_play("swell", 0.4, -6.0)
+			"ending":
+				epilogue = String(e.id)
+				record = Epilogue.remember(record, epilogue)
+				if Epilogue.shows_color(epilogue):
+					for id: String in taken:
+						bloom[id] = 1.0   # the colors she let go are all back at once
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)
 				said = {"text": String(e.line), "x": e.pos.x, "y": e.pos.y, "t": 0}
@@ -2793,6 +2812,7 @@ func _paint_back_plain(c: CanvasItem) -> void:
 		var e := _screen(game.exit_x, game.ground)
 		c.draw_rect(Rect2(e.x - 6, e.y - 30, 12, 30), Color(col, 0.35))
 	_paint_tertiary(c)
+	_paint_survivors_here(c)
 
 
 ## The flat placeholder ground, for a stage without baked pictures (the debug room).
@@ -3117,6 +3137,7 @@ func _paint_back(c: CanvasItem) -> void:
 				if i <= game.lit:
 					c.draw_texture(_texture(atlas.lantern.file), at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
 					c.draw_rect(Rect2(at.x - 2, at.y - 27, 4, 4), Color(0.7, 0.85, 1.0))
+			_paint_survivors_here(c)
 			return
 		if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
 			# once the red is back, the middle distance is stained too, coming in as the old blood spreads
@@ -3144,10 +3165,13 @@ func _paint_back(c: CanvasItem) -> void:
 		WorldArt.paint_level(self, c)
 	else:
 		c.draw_texture(_texture(art.level.file), _screen(0.0, float(art.level.top)))
-	BloomPaint.paint(self, c, game, bloom)
+	var gray_village := game.hub != null and not Epilogue.shows_color(epilogue)
+	if not gray_village:
+		BloomPaint.paint(self, c, game, bloom)
 	if stage == "home":
 		_paint_home(c)
 		if game.hub != null:
+			Epilogue.paint_hub(self, c, game, epilogue, game.owned.keys().filter(func(k: String) -> bool: return game.owned[k]), record)
 			_paint_hub(c)
 	# the ways that are shut, or have been cut open
 	for s: Dictionary in game.seals:
@@ -3161,10 +3185,8 @@ func _paint_back(c: CanvasItem) -> void:
 	if game.veins != null:
 		_paint_veins(c)
 	_paint_tertiary(c)
-	if stage != "green" and stage != "home" and game.survivors != null:
-		var tint: Color = {"blue": BLUE, "yellow": GOLD, "orange": ORANGE_SPARK, "purple": PURPLE_DROP}.get(stage, bone)
-		for s: Dictionary in game.survivors.here:
-			_paint_survivor(c, float(s.x), tint)  # the world's lingering survivor (green's is drawn with its stage)
+	if stage != "green":
+		_paint_survivors_here(c)   # green's is drawn with its stage
 	RavenPaint.paint(self, c, game, bloom)
 	if stage == "orange":
 		MovingArt.paint_hearth(self, c)
@@ -3327,7 +3349,7 @@ func _paint_hub(c: CanvasItem) -> void:
 	var ground := game.ground
 	var pale := Color(bone, 0.9)
 	for s: Dictionary in game.survivors.in_hub():
-		_paint_survivor(c, float(s.x), {"green": GREEN_DROP, "orange": ORANGE_SPARK, "blue": BLUE, "yellow": GOLD, "purple": PURPLE_DROP}.get(String(s.world), pale))
+		_paint_survivor(c, float(s.x), Colors.rgb(String(s.world)))
 	for d: Dictionary in hub.deps:
 		if hub.world_of(game, d) == "" and String(d.phase) != "gone":
 			continue
@@ -3394,6 +3416,8 @@ func _paint_hub_door(c: CanvasItem, d: Dictionary, tint: Color) -> void:
 
 func _paint_home(c: CanvasItem) -> void:
 	var h: Dictionary = atlas.home
+	if game.hub != null and not Epilogue.shows_color(epilogue):
+		return   # she kept every color: the village has none
 	c.draw_texture(_texture(h.accents.file), _screen(0.0, float(h.accents.top)))
 	HomeAccents.paint(self, c, game)   # the green and the orange, once they are hers
 	if game.owns("blue") and atlas.has("home_blue"):
@@ -4231,7 +4255,13 @@ func _paint_over(c: CanvasItem) -> void:
 	elif stage == "orange":
 		_paint_end_orange(c)
 	elif stage == "final":
-		FinaleView.paint_end(self, c, game)
+		if game.finale.ending == "stay":
+			Epilogue.paint_stay_card(self, c, FinaleView.CARD, FinaleView.FADE_IN)
+		else:
+			FinaleView.paint_end(self, c, game)
+		if game.done and end_t > FinaleView.CARD:
+			var dark: bool = game.finale.ending == "keeper" or game.finale.ending == "ash" or game.finale.ending == "stay"
+			_words_at(c, Epilogue.count_line(record), int(VIEW.x / 2.0), 142, bone if dark else ink, 1, 0.6, Color(0, 0, 0, 0))
 	else:
 		_paint_end_home(c)
 	if fade_in > 0:
@@ -4704,6 +4734,15 @@ func _paint_end_home(c: CanvasItem) -> void:
 ## both have come), the vines up the faces, the Gardener's brambles and her last bed.
 ## The ropes over the Overgrowth's gaps: a branch always, and the rope while its vine holds (swing.gd). Whoever
 ## is swinging hangs on it, so it is drawn to her hands.
+## The world's lingering survivor, in the color of their people.
+func _paint_survivors_here(c: CanvasItem) -> void:
+	if stage == "home" or game.survivors == null:
+		return
+	var tint: Color = Colors.rgb(stage) if Colors.has_color(stage) else bone
+	for s: Dictionary in game.survivors.here:
+		_paint_survivor(c, float(s.x), tint)
+
+
 ## A survivor, as a placeholder: a hooded figure with a pale eye and a small lamp in their hand, in the color of their
 ## people. Stooped and still, turned toward her; it breathes.
 func _paint_survivor(c: CanvasItem, x: float, tint: Color) -> void:

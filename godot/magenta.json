@@ -94,5 +94,12 @@
    "w": 14,
    "top": 10
   }
+ ],
+ "survivors": [
+  {
+   "id": "understudy",
+   "x": 2240,
+   "line": "I LEARNED EVERY PART. NOBODY EVER LET ME PLAY ONE."
+  }
  ]
 }
