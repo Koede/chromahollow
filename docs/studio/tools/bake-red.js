@@ -1,5 +1,6 @@
 // Bakes the Red Kingdom's figures: node bake-red.js   (the stage itself is painted by bake-red-stage.js)
 // War beasts, the bolt thrower, the banner bearer, the beast keeper, and Iris with her first stripe.
+// After baking beastr_ or thrower_, run godot/tools/redden_foes.py: it turns their dark ink red.
 // Clip lengths match the timings in godot/sim.gd, one frame per game tick.
 const B=require("./bake-lib")();
 const {S,sel,pix,atlas,bake,bakeFrames,packFrames,makeClip,poseOf,Z}=B;
