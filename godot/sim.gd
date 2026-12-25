@@ -658,6 +658,18 @@ const FOES := {
 static var _levels: Dictionary = {}
 
 
+## Let go of this stage. The parts that work on it hold it, and it holds them, so without this a stage left behind
+## stays in memory for good. Only for a Sim that will not be stepped again.
+func release() -> void:
+	for part: Variant in [finale, survivors, raven, swinger, veins, machines]:
+		if part != null:
+			part.sim = null
+	if tert != null:
+		tert.g = null
+	for f: Foe in foes:
+		f.partner = null
+
+
 static func level(stage_name := "gray") -> Dictionary:
 	if not _levels.has(stage_name):
 		_levels[stage_name] = JSON.parse_string(FileAccess.get_file_as_string(STAGES[stage_name]))

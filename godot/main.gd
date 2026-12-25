@@ -624,6 +624,8 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 	bone = PALE_RED if world == "red" else (PALE_YELLOW if world == "yellow" else Color(String(atlas.colors.bone)))
 	ink = INK_RED if world == "red" else (INK_YELLOW if world == "yellow" else Color(String(atlas.colors.ink)))
 	hall_lit = []
+	if game != null:
+		game.release()
 	game = Sim.new(stage, carry)
 	game.set_hollow(hollow)
 	game.world = rhythm_world
