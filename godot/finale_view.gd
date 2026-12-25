@@ -14,6 +14,20 @@ const BLOOM_SPREAD := 0.9         # px a frame that the bloom spreads outward fr
 const GRAY := Color("9a9a9e")
 const GOLD := Color("ffe9a8")
 
+## Keeping it: the color leaves the stage layer (the kingdom and the keeper) from the edges inward, toward her.
+const DRAIN_SHADER := """
+shader_type canvas_item;
+uniform vec2 center;
+uniform float radius;
+varying vec2 pos;
+void vertex() { pos = VERTEX; }
+void fragment() {
+	float gray = dot(COLOR.rgb, vec3(0.299, 0.587, 0.114)) * 0.75;
+	COLOR.rgb = mix(COLOR.rgb, vec3(gray), smoothstep(radius - 30.0, radius + 30.0, distance(pos, center)));
+}
+"""
+const DRINK := 140                # streaks of color that go into her
+
 const LINES := {
 	"bloom": ["THE COLOR CAME HOME", "EVERY PLACE SHE HAD BEEN"],
 	"dawn": ["SOME OF IT CAME HOME", "THE REST IS STILL OUT THERE"],
@@ -48,6 +62,7 @@ static func event(m, e: Dictionary) -> void:
 			m._burst(e.pos, 36, Color(GOLD, 0.9), 3.2, 0.0, 70)
 		"keep":
 			m._play("k_take")
+			m._play("k_drink", 1.0, 1.0)
 			m.shake = maxi(m.shake, 10)
 		"keeper_falls":
 			m._play("k_fall")
@@ -79,7 +94,66 @@ static func sound(m) -> void:
 			var blow := String(k.spec.get("name", "sweep"))
 			m._play("k_" + blow, 1.0, 0.0 if blow != "lash" else -3.0)
 	m.finale_was = now
+	_drain(m)
 	m.hall.volume_db = lerpf(m.hall.volume_db, want, 0.04)
+
+
+## How much of the kingdom she has drunk, 0 to 1: it runs while the keeper comes apart, and stays.
+static func drunk(g) -> float:
+	if g.stage != "final" or g.finale == null:
+		return 0.0
+	var f = g.finale
+	if f.mode == "keep":
+		return clampf(float(f.t) / float(f.KEEP_FRAMES - 10), 0.0, 1.0)
+	return 1.0 if f.mode == "ended" and f.ending == "keeper" else 0.0
+
+
+static func _drain(m) -> void:
+	var q := drunk(m.game)
+	if q <= 0.0:
+		m.back.material = null
+		return
+	if m.back.material == null:
+		var mat := ShaderMaterial.new()
+		mat.shader = Shader.new()
+		mat.shader.code = DRAIN_SHADER
+		m.back.material = mat
+	var g = m.game
+	m.back.material.set_shader_parameter("center", m._screen(g.iris.x, g.iris.y - 34.0))
+	m.back.material.set_shader_parameter("radius", lerpf(480.0, -40.0, q))
+
+
+## Every color in the place running into her, out of the sky and the stones and the keeper itself.
+static func _drink(m, c: CanvasItem, g, f, k) -> void:
+	var q := drunk(g)
+	var her: Vector2 = m._screen(g.iris.x, g.iris.y - 34.0)
+	var it: Vector2 = m._screen(k.x, k.y - 50.0)
+	var hues: Array = FinaleArt.ODD.duplicate()
+	for id in f.kit:
+		hues.append(Colors.rgb(String(id)))
+	# a glow that grows on her as it goes in, and breathes afterwards
+	var breath := 1.0 + 0.08 * sin(float(m.tick) / 20.0)
+	for i in 6:
+		var col: Color = hues[(i * 3 + m.tick / 24) % hues.size()]
+		c.draw_circle(her, (10.0 + i * 5.0) * (0.4 + 0.6 * q) * breath, Color(col, 0.11 * q))
+	if f.mode != "keep":
+		return
+	for i in DRINK:
+		var start := float(i) / float(DRINK) * 0.72
+		var u := (q - start) / 0.26
+		if u <= 0.0 or u >= 1.0:
+			continue
+		var from := Vector2(fposmod(float(i) * 0.618, 1.0) * m.VIEW.x, fposmod(float(i) * 0.414, 1.0) * m.VIEW.y)
+		if i % 3 == 0:
+			from = it + Vector2((i * 7) % 41 - 20, (i * 13) % 71 - 35)
+		var bend := (from + her) * 0.5 + (her - from).orthogonal() * (0.35 if i % 2 == 0 else -0.35)
+		var pts := PackedVector2Array()
+		for j in 6:
+			var w := clampf(u * u - 0.16 * float(5 - j) / 5.0, 0.0, 1.0)
+			pts.append(from.lerp(bend, w).lerp(bend.lerp(her, w), w))
+		var col: Color = hues[i % hues.size()]
+		c.draw_polyline(pts, Color(col, 0.85), 2.0)
+		c.draw_rect(Rect2(pts[5] - Vector2(1, 1), Vector2(3, 3)), col.lightened(0.5))
 
 
 ## Everything the fight and the choice put on screen in the hall.
@@ -92,6 +166,8 @@ static func paint(m, c: CanvasItem, g) -> void:
 		_aura(m, c, f, k)
 	if f.mode == "stand" or f.mode == "release":
 		_stand_light(m, c, g, f, k)
+	if drunk(g) > 0.0:
+		_drink(m, c, g, f, k)
 	if f.mode == "ended" and f.ending != "keeper":
 		_bloom(m, c, g, f, k)
 		_ground_black(m, c, g, f)
