@@ -731,6 +731,11 @@ func _url_has_touch() -> bool:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	# a card that says ANY KEY means any: not only the ones the game is played with
+	if game.done and not paused and event.is_pressed() and not event.is_echo() \
+			and ((event is InputEventKey and event.physical_keycode != KEY_ESCAPE and event.physical_keycode != KEY_F11) \
+			or (event is InputEventJoypadButton and event.button_index != JOY_BUTTON_START)) and not _last_card():
+		pressed["any"] = true
 	if event is InputEventKey and event.pressed and not event.echo:
 		var code: Key = event.physical_keycode
 		on_pad = false
@@ -784,15 +789,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				pressed.erase("color")
 
 
-## The two cards that wait for R (START): the walk home after the Red Kingdom, and the Golden Sanctum's.
+## The cards that say R (START): the walk home after the Red Kingdom, the Golden Sanctum's, and the last one of all.
 ## Every other world's card goes on by any key, or by itself (see _physics_process).
 func _last_card() -> bool:
-	return game.done and game.hub == null and (stage == "home" or stage == "yellow") and end_t > (HOME_CARD if stage == "home" else YELLOW_CARD)
+	var at: int = {"home": HOME_CARD, "yellow": YELLOW_CARD, "final": FinaleView.CARD}.get(stage, -1)
+	return game.done and game.hub == null and at >= 0 and end_t > at
 
 
-## Either of those cards leads on to the hub.
+## Any of those cards leads on to the hub. From the last keeper's she comes back by the yard she left.
 func _begin_again() -> void:
-	_begin("home", "", _hub_carry(""))
+	_begin("home", "", _hub_carry("sable_yard" if stage == "final" else ""))
 
 
 
