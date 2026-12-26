@@ -5,6 +5,7 @@ extends SceneTree
 ## Run: godot --headless --path godot -s tests/test_yellow_art.gd
 
 const Sim := preload("res://sim.gd")
+const FoeArt := preload("res://foe_art.gd")
 var failures := 0
 
 
@@ -116,6 +117,20 @@ func run() -> void:
 	check("in the Sanctum the pale and the dark are yellows", m.bone == consts.PALE_YELLOW and m.ink == consts.INK_YELLOW)
 	check("her light there is yellow, and the view shader lays it on her", m._sheened() and m._sheen() == consts.YELLOW_SHEEN)
 	check("no shadows until the Keeper falls", m._no_shadows())
+	# the Keeper's picture says what the rules say: a raised staff is the slam, open plates can be cut
+	var sheet: Dictionary = m.atlas.clips["foe_vigil"]
+	var keeper: Sim.Foe = m.game.vigil
+	var was: String = keeper.state
+	var shows := func(state: String, t: int, anim: String) -> bool:
+		keeper.state = state
+		keeper.t = t
+		var i := FoeArt.frame_of(sheet, keeper, 0, "yellow") - int(sheet.anim[anim][0])
+		return i >= 0 and i < int(sheet.anim[anim][1])
+	check("the Keeper raises its staff only for a slam", shows.call("slam_windup", 30, "windup") and shows.call("halo_windup", 30, "rest") and shows.call("fire", 10, "rest"))
+	check("its plates are open only when it can be cut", shows.call("stagger", 5, "stagger") and shows.call("slam_recover", 1, "stagger")
+		and shows.call("slam_recover", int(keeper.spec.open) + 1, "rest") and shows.call("halo_recover", 5, "rest") and shows.call("beam_recover", 5, "rest"))
+	keeper.state = was
+	keeper.t = 0
 	m._update_halls()
 	var start_lit: Array = m.hall_lit.duplicate()
 	# a hall's light follows its own lamps: light the Reflectory's sockets and only its hall brightens

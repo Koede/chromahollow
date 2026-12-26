@@ -56,19 +56,23 @@ static func frame_of(d: Dictionary, f: Sim.Foe, tick: int, stage := "") -> int:
 	var t := float(f.t)
 	var clock := tick + int(f.home)      # no two of them move in step
 	match f.state:
-		"windup", "drop_tell", "tell", "toss_tell", "slam_windup", "halo_windup", "flare":
+		"halo_windup", "halo_recover", "beam_recover", "fire":
+			# the Vigil Keeper's raised staff is its slam, and its open plates are when it can be cut: the halo and
+			# the beam show neither (their cues are the rings drawn over it)
+			return _cycle(a, "rest", clock / 14)
+		"windup", "drop_tell", "tell", "toss_tell", "slam_windup", "flare":
 			# up quickly and held there, so the blow to come can be read
 			var key: String = {"drop_tell": "tell", "tell": "tell", "toss_tell": "toss_tell"}.get(f.state, "windup")
 			return _at(a, "windup", t / maxf(float(spec.get(key, 21)) * 0.6, 1.0))
 		"again":
 			return _at(a, "windup", 0.4 + t / maxf(float(spec.get("again", 20)), 1.0))
-		"strike", "toss", "slam", "fire", "beam", "crush":
+		"strike", "toss", "slam", "beam", "crush":
 			return _at(a, "strike", t / 8.0)
 		"fall":
 			return _at(a, "strike", 0.0)
 		"charge":
 			return _cycle(a, "walk", f.t / 3)
-		"recover", "toss_recover", "halo_recover", "beam_recover":
+		"recover", "toss_recover":
 			return _at(a, "recover", t / maxf(float(spec.get("toss_recover" if f.state == "toss_recover" else "recovery", 20)), 1.0))
 		"skid":
 			return _at(a, "recover", t / maxf(float(spec.get("skid", 30)), 1.0))
@@ -240,7 +244,7 @@ static func _sanctum(m, c: CanvasItem, f: Sim.Foe, at: Vector2, mark: Vector2, h
 			if f.state == "slam_windup" or f.state == "slam":
 				c.draw_circle(mark, 3.0, Color(1.0, 0.97, 0.7))
 			if f.state == "halo_windup":
-				c.draw_arc(at + Vector2(f.facing * 26.0, -44.0), 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.5), 2.0)
+				c.draw_arc(at + Vector2(f.facing * 20.0, -44.0), 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.5), 2.0)
 
 
 ## A length of cloth let go, running out ahead.
