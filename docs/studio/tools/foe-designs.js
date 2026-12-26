@@ -81,7 +81,7 @@ module.exports=function(T){
       for(let i=0;i<3;i++)k.limb("tunic",[[J.sh[0]-J.w*.5+i*J.w*.5,J.sh[1]+12],[(i-1)*14,-8]],1.4,2.4,{sw:0})},
     weapon:"fist",weaponO:{r:8,m:"cloak"},rest:[13,30,1],up:[-2,-20,-1.9],out:[34,34,.7],farHand:[-7,34]});
 
-  /* ------------------------------------------------------------------ the Amber Hearth: fed well on ovens with nobody to feed */
+  /* ------------------------------------------------------------------ the Ember Hearth: fed well on ovens with nobody to feed */
   const baker=o=>Object.assign({world:"orange",build:"round",head:"cap",bodyM:"tunic",armM:"tunic",legM:"pants",belt:false,stride:5,legW:3,neck:1,shoulder:.68},o);
   const apron=(k,J)=>{const cy=lerp(J.sh[1],J.hip[1],.6);k.poly("wrap",[[J.sh[0]*.6-J.w*.45,cy-6],[J.sh[0]*.6+J.w*.65,cy-6],[J.w*.85,cy+10],[J.w*.2,J.hip[1]+5],[-J.w*.5,cy+10]],{sw:1.6});
     k.limb("boot",[[-J.w,cy-6],[J.w,cy-7]],.8,.8,{sw:0})};

@@ -6,7 +6,7 @@ extends RefCounted
 
 const Light := preload("res://light.gd")   # the Golden Sanctum's beams, mirrors and sockets
 const Colors := preload("res://colors.gd")
-const Flame := preload("res://flame.gd")                      # the Amber Hearth: wicks and fires
+const Flame := preload("res://flame.gd")                      # the Ember Hearth: wicks and fires
 const HearthMachines := preload("res://hearth_machines.gd")  # ... and what the flame works: gates, heat grates, tinder
 const Veins := preload("res://veins.gd")       # the Violet Hospice: red and blue flows, sluices, valves, throats and gates
 const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: what each does, and the level objects they work on
@@ -20,7 +20,7 @@ const Machines := preload("res://machines.gd")   # what a lit socket wakes: gate
 const HOME_STOP := 30.0          # how near the red cloth she stops, on the walk home (on either side of it)
 const STAGES := {"gray": "res://level.json", "red": "res://red.json", "home": "res://level.json",
 	"blue": "res://blue.json", "parkour": "res://parkour.json",  # debug only: a movement gauntlet, never reached from play
-	"orange": "res://orange.json",    # the Amber Hearth
+	"orange": "res://orange.json",    # the Ember Hearth
 	"yellow": "res://yellow.json",    # the Golden Sanctum
 	"yellow_room": "res://yellow_room.json",    # its debug room: one lamp, one mirror, one socket, one gate
 	"purple": "res://purple.json",
@@ -366,7 +366,7 @@ const FOES := {
 	"acolyte": {"speed": 0.7, "windup": 34, "active": 6, "recovery": 34, "stagger": 50, "reach": 40.0,
 		"range": 32.0, "rest": 20, "hp": 8, "damage": 1, "sight": 130.0, "hit_stun": 14, "tall": 40.0, "die": 40,
 		"cue": 21, "lands": 2, "poise": 70, "color": "yellow"},
-	# The Amber Hearth's foes (design doc section 7); every parryable blow is orange, so white, red or
+	# The Ember Hearth's foes (design doc section 7); every parryable blow is orange, so white, red or
 	# yellow answers it. `fire` says where its fire lands when the blow ends unparried (it lights a
 	# soot patch there): "end" at the tip of the swing, "here" where it stands, "jet" along the whole jet.
 	# The tender: a keeper with a brazier on a chain; the swing ends in a small fire on the floor.
@@ -558,7 +558,7 @@ const FOES := {
 		"blows": [{"name": "slam", "color": "blue", "windup": 56, "active": 8, "recovery": 66, "reach": 76.0},
 			{"name": "wave", "color": "blue", "windup": 46, "active": 6, "recovery": 54, "reach": 0.0, "damage": 0, "lands": 0, "release": "wave"},
 			{"name": "tears", "color": "blue", "windup": 46, "active": 6, "recovery": 60, "reach": 0.0, "damage": 0, "lands": 0, "release": "tears"}]},
-	# The Hearthwarden, the Amber Hearth's boss (the plan's orange section; the design doc is not in the repo, so every number
+	# The Hearthwarden, the Ember Hearth's boss (the plan's orange section; the design doc is not in the repo, so every number
 	# is a first guess). Like the Matron it glances every blow off except while it reels, and it reels from any parry that an
 	# orange blow allows: white 50 frames, yellow 60, red 70. Its blows are orange (a parry in white, red or yellow answers
 	# them, never blue), each glinting 23 frames before it lands: the poker (high), the ladle (a pour of fire along the floor,
@@ -801,7 +801,7 @@ class Foe extends Actor:
 	var reform := 0           # the blue world's puzzle husks: frames after its death that it rises again, or 0
 	var frozen := 0           # frames it is still held in ice by a blue parry
 	var bruise := 0           # frames it still carries a purple mark: the next hit on it deals double and clears it
-	var feed := ""            # the Amber Hearth: the wick that feeds it (cut, it gutters)
+	var feed := ""            # the Ember Hearth: the wick that feeds it (cut, it gutters)
 	var fed_cut := false
 	var fed_seen: Array = []  # the cuts in its feed it has guttered for
 	var poison := 0           # ticks of poison it still has to take (green)
@@ -951,7 +951,7 @@ var rowing := false              # the ferryman is rowing her out from the dock
 var row_t := 0
 var lesson := {}                 # the bell-ringer's wordless lesson: {x, bell, puddle [x0, x1], t (-1 not begun), rx, water 0..1, ice 0..1}
 var flooded := false             # the arena is flooded (the third phase)
-var hearthwarden: Foe = null     # the Amber Hearth's boss (orange only)
+var hearthwarden: Foe = null     # the Ember Hearth's boss (orange only)
 var warden_on := false           # ... the fight has begun
 var warden_done := false         # ... and it has fallen
 var warden_t := -1               # frames since it fell
@@ -1017,7 +1017,7 @@ var light: Light = null            # its lamps, mirrors, sockets and beams; only
 var wick_hold := {}                 # the shine's hold on each wick end, in frames
 var echoes: Array = []              # orange: echo hits waiting to land {t, foe, dmg}
 var trails: Array = []              # orange: lines of flame on the ground {x0, x1, y, t, burnt}
-var flame: Flame = null            # the Amber Hearth's wicks and fires (orange only)
+var flame: Flame = null            # the Ember Hearth's wicks and fires (orange only)
 var hearth: HearthMachines = null   # the gates, grates and tinder the flame works (orange only)
 var bakers: Array = []              # {node, at}: the baker lights this wick end when she comes by (orange only)
 var drops: Array = []               # {node, edge, s, dir, n, gap}: a hanging bowl that, once lit, lets wickrunners down onto a wick
@@ -1880,7 +1880,7 @@ func _find_kind(kind: String) -> Foe:
 	return null
 
 
-## The Amber Hearth: an empty road for now (no foes, no art of its own: it borrows Gray Hollow's
+## The Ember Hearth: an empty road for now (no foes, no art of its own: it borrows Gray Hollow's
 ## picture as a backdrop, as the parkour course does). Everything it will hold is built in slices
 ## on top of this one (docs: the orange world design document, section 12). The way in needs red
 ## and yellow (`route_open("orange")`); orange itself is the Hearthwarden's gift (`grant("orange")`),
@@ -1916,7 +1916,7 @@ func _setup_orange(lv: Dictionary) -> void:
 	keeper.enter("gone")
 
 
-## A foe of the Amber Hearth from a level entry {kind, x, facing?, feed?, roam?}.
+## A foe of the Ember Hearth from a level entry {kind, x, facing?, feed?, roam?}.
 func add_hearth_foe(d: Dictionary) -> Foe:
 	var kind := String(d.kind)
 	var roam := 200.0 if kind == "hearth_hound" else (60.0 if kind == "bellows" else 80.0)
@@ -1931,7 +1931,7 @@ func add_hearth_foe(d: Dictionary) -> Foe:
 	return f
 
 
-## The Amber Hearth's own rules, a frame at a time. (So far: the flame. Slices add the machines,
+## The Ember Hearth's own rules, a frame at a time. (So far: the flame. Slices add the machines,
 ## the foes and the boss here.)
 func _story_orange() -> void:
 	_story_hearthwarden()
@@ -4883,7 +4883,7 @@ func _jet_hits(f: Foe) -> void:
 	_hurt(int(f.spec.damage), f.facing * 3.0, Vector2(p.x, p.y - 22.0), f.kind)
 
 
-## A foe of the Amber Hearth whose blow has ended without being turned aside leaves a fire on the
+## A foe of the Ember Hearth whose blow has ended without being turned aside leaves a fire on the
 ## floor (40 frames) where it fell; on a soot patch it lights the wick. A parried blow never gets here.
 func _foe_fire(f: Foe) -> void:
 	var how := String(f.spec.get("fire", ""))

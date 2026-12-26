@@ -1,5 +1,5 @@
 extends SceneTree
-## The Hearthwarden, the Amber Hearth's boss (sim.gd, FOES["hearthwarden"], _warden_*, _story_hearthwarden, _take_orange;
+## The Hearthwarden, the Ember Hearth's boss (sim.gd, FOES["hearthwarden"], _warden_*, _story_hearthwarden, _take_orange;
 ## bot.gd _fight_warden): its blows and their cue, the glance that turns everything aside but a reel, the reels a parry
 ## opens (white 50, yellow 60, red 70), the breath no shield turns, the draught cord a red slash cuts to starve it, its
 ## three phases, the echo and the ember orange gives a cut on it, its reset, the taking of orange and the way out, and the
@@ -196,7 +196,7 @@ func _init() -> void:
 	# --- its spec and its hall ---
 	var g0 := fresh_game()
 	var w0 := g0.hearthwarden
-	check("the Amber Hearth ends with the Hearthwarden in a hall at its far end",
+	check("the Ember Hearth ends with the Hearthwarden in a hall at its far end",
 		w0 != null and g0.arena.size() == 2 and g0.arena[0] < w0.x and w0.x < g0.arena[1] and g0.arena[1] <= g0.width)
 	check("it has 84 health", w0.hp == 84)
 	var blows: Array = Sim.FOES["hearthwarden"].blows
