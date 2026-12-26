@@ -141,7 +141,7 @@ func _init() -> void:
 	check("each stone shows once she stands on the last, and then the door is open", o.hub.dep("court_embers").phase == "open" and o.platforms.size() == base + 5)
 	put(o, 3405.0, 20.0)
 	wait(o, 40)
-	check("the door takes her to the Amber Hearth", o.depart == "orange" and o.done)
+	check("the door takes her to the Ember Hearth", o.depart == "orange" and o.done)
 
 	# the ledges she can stand on really are reachable by jumping
 	check("the first stone is a jump from the ground", 150.0 - float(lv.hub.departures[2].stones[0][1]) < 55.0)

@@ -1,5 +1,5 @@
 extends RefCounted
-## The Amber Hearth's flame: fire that travels along wicks. Rules only (no nodes, no drawing), so
+## The Ember Hearth's flame: fire that travels along wicks. Rules only (no nodes, no drawing), so
 ## the bot and the tests can run it with the rest of sim.gd. Design: the orange world document,
 ## section 5. Every number is a first guess from there.
 ##
@@ -155,7 +155,7 @@ func step() -> void:
 			if n.timer <= 0:
 				n.lit = false
 				events.append({"type": "out", "node": n.id})
-	# a hearthstone feeds its own wick for good (the main beacon's, in the Amber Hearth): a cut, or a room put back, only delays it
+	# a hearthstone feeds its own wick for good (the main beacon's, in the Ember Hearth): a cut, or a room put back, only delays it
 	for e: Edge in edges.values():
 		if e.relay and e.a.lit and not e.b.lit and e.fronts.is_empty():
 			e.ash.clear()

@@ -1,7 +1,7 @@
 class_name WorldArt
 extends RefCounted
 ## The baked pictures of the nine worlds that used to be drawn as flat placeholders: the six leaning
-## mixed colors' worlds, the Verdant Overgrowth, the Amber Hearth and the Violet Hospice. Each has a sky, a far layer, a
+## mixed colors' worlds, the Verdant Overgrowth, the Ember Hearth and the Violet Hospice. Each has a sky, a far layer, a
 ## middle layer and the level itself (art/<world>_*.png), painted by docs/studio/tools/bake-worlds.js
 ## from the world's own json. main.gd calls these from its backdrop code; what moves or changes in
 ## play (rust, combs, curtains, springs, barges, stars, vines, seeds, wicks, gates) is still drawn
