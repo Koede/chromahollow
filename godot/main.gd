@@ -2626,6 +2626,9 @@ func _mate_pose(f: Sim.Foe) -> Array:
 func _mark_world(f: Sim.Foe, fallback: Vector2) -> Vector2:
 	if f == null:
 		return fallback
+	# two cues the rules put off the weapon: the halo in the Vigil Keeper's hand, and a dropper's rope
+	if f.state == "halo_windup" or f.state == "drop_tell":
+		return fallback
 	var pose := _foe_pose(f)
 	if pose.is_empty():
 		return fallback
