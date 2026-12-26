@@ -559,3 +559,11 @@ Against `GAME_DESIGN.md`, still not built: secrets that reopen in earlier levels
 ## Saving (2026-12-25)
 
 Asked for by Forest after the QA passes. `godot/save.gd`, tests in `tests/test_save.gd`. Guessed: resuming at the start of the stage rather than at the last lantern (restoring a half-played stage's gates, water and fallen bosses is a larger job), that the game continues by itself with no title menu, and the pause card's hold for a new game.
+
+## Foes redrawn (2026-12-26)
+
+Asked for by Forest: "overhaul odd looking enemies". Read as the flat code-drawn ones, which looked out of place beside the baked pixel art.
+
+- Every foe that was drawn in code, the other worlds' husks and the Sanctum's five are now baked sheets in the art guide's renderer, each in its world's color (`docs/studio/tools/bake-foes.js`; who wears and carries what is in `foe-designs.js`). One sheet per foe: rest, walk, windup, strike, recover, stagger, die and tumbling.
+- `godot/foe_art.gd` picks the frame from the foe's state and draws what leaves the body (jets, the bandage strip, the tendril, drips, stars, the Sanctum's lenses). No rule, size or timing changed.
+- The sea creatures, the Red Kingdom's beast, thrower and bearer, Gray Hollow's husk and keeper and the last keeper are as they were.

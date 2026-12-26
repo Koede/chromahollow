@@ -102,7 +102,7 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - It has been played by the bot and by tests, not yet by a person. Every number (jump heights, enemy timing, health) is a first guess.
 - No controller has been tried; the controller column above is written, not tested.
 - Sound and music are generated placeholders. Nobody has listened to them yet.
-- Many foes and bosses are drawn in code, not from sprite sheets.
+- The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
 - Secrets that reopen in earlier levels once a color is back are not in.
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.
