@@ -109,7 +109,6 @@ const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
 const PropsArt := preload("res://props_art.gd")      # the survivors, ferryman, orderlies, lanterns, doors, hearth and the ward's fixtures
-const FOE_GOLD := Color(0.70, 0.50, 0.03)   # the Sanctum's foes are its own brass and gold
 const YELLOW_FOES := ["acolyte", "cog", "lenseye", "moth", "vigil"]
 const LIGHT_BEAM := Color("fff0a0")   # a puzzle beam, and a socket that is lit
 const LIGHT_DARK := Color("5a4a20")   # a socket that is dark, a lamp that is off, a shut shutter
@@ -2514,17 +2513,9 @@ func _loop(clip: String, offset := 0) -> Array:
 	return [clip, (tick + offset) % int(atlas.clips[clip].n)]
 
 
-const PLACEHOLDER_CLIPS := {"pike": "husk_", "bulwark": "keeper_", "hookman": "husk_", "dropper": "husk_",
-	"scrambler": "husk_", "warden": "keeper_", "lieutenant": "keeper_",
-	"stitcher": "husk_", "bandager": "keeper_", "gurney": "husk_", "drop": "husk_", "clot": "keeper_", "matron": "keeper_",
-	"thorn": "husk_", "creeper": "keeper_", "sporecap": "husk_", "gardener": "keeper_",
-	"mourner": "husk_", "pallbearer": "keeper_", "weeper": "keeper_", "hearthwarden": "keeper_"}
-
-
-## Which picture of a foe to show: [clip, frame], or nothing at all.
 func _foe_pose(f: Sim.Foe) -> Array:
-	if YELLOW_FOES.has(f.kind) or BlueExtras.is_sea(f.kind) or FoeArt.handles(f.kind, stage) or f.kind == "chromarch":
-		return []      # the tower's foes are drawn by _paint_yellow_foe, the sea things by blue_extras.gd
+	if BlueExtras.is_sea(f.kind) or f.kind == "chromarch":
+		return []      # the sea things are drawn by blue_extras.gd
 	# while a parry's hit-stop lasts, the one she parried stays as it was when the shield met it
 	if kept.has(f):
 		return kept[f]
@@ -2532,6 +2523,9 @@ func _foe_pose(f: Sim.Foe) -> Array:
 		return []
 	if f.kind == "sable" and (f.state.begins_with("v_") or f.state.begins_with("intro_")):
 		return _mate_pose(f)
+	var sheet := FoeArt.sheet_of(f.kind, stage)
+	if sheet != "":
+		return [sheet, FoeArt.frame_of(atlas.clips[sheet], f, tick, stage)]
 	match f.kind:
 		"beast":
 			var k := "beastr_" if game.has_red or stage == "red" else "beast_"
@@ -2560,16 +2554,6 @@ func _foe_pose(f: Sim.Foe) -> Array:
 					return _hold("bearerg_die" if (absorb >= 0 or game.has_red) else "bearer_die", f.t)
 			return _loop("bearer_walk") if f.moving else _loop("bearer_rest")
 	var k := f.kind + "_"
-	if not atlas.clips.has(k + "rest"):
-		# the red's new foes have no pictures of their own yet: a pike stands in a husk's, a
-		# bulwark in the keeper's (placeholders until their sheets are drawn)
-		k = PLACEHOLDER_CLIPS.get(f.kind, "husk_")
-		if (f.state == "again" or f.state == "drop_tell") and not atlas.clips.has(k + "again"):
-			return [k + "windup", f.t]
-		if f.state == "fall":
-			return _pick(k + "launched", tick % 16, k + "stagger", 8)
-		if f.state == "crush":
-			return [k + "strike", f.t]
 	if f.kind == "keeper" and f.hp * 2 <= int(f.spec.hp) and atlas.clips.has("keeperc_rest"):
 		# half down, its bell is split from the rim to the crown: the same pictures with that bell.
 		# (By its health, not by _cracked(): it falls with the split bell too.)
@@ -3756,15 +3740,10 @@ func _threatens(f: Sim.Foe) -> bool:
 
 
 func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
-	if YELLOW_FOES.has(f.kind):
-		_paint_yellow_foe(c, f)
-		return
 	if BlueExtras.is_sea(f.kind):
 		return      # drawn with the stage, by blue_extras.gd
 	if f.kind == "chromarch":
 		return      # drawn with the hall (finale_art.gd)
-	if FoeArt.handles(f.kind, stage):
-		return      # drawn in shapes, on a layer with no shader (_paint_drawn_foe)
 	var pose := _foe_pose(f)
 	if pose.is_empty():
 		return
@@ -3773,14 +3752,15 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 	# the flat white silhouette is shortened to the single frame right on the hit, not the whole
 	# flash window, so it reads as a flash and not a fill
 	if f.flash <= 6 or f.state == "dead":
-		_figure(c, pose, f.x, f.y, f.facing)
+		# each world's people stand and go in their own way
+		var sway := FoeArt.sway(f, stage, tick)
+		_figure(c, pose, f.x + sway.x, f.y + sway.y, f.facing)
 
 
-## What of a foe is made of filled shapes. The sheen shader on the figures' layers paints any filled shape a flat
-## white, so these go on layers without it: under her with the Sanctum's foes, or in front of her with them.
+## What of a foe is drawn in shapes over its picture: jets, cloth, drips, lenses and the ice. The sheen shader on the
+## figures' layers paints any filled shape a flat white, so these go on layers without it: under her, or in front of her.
 func _paint_drawn_foe(c: CanvasItem, f: Sim.Foe) -> void:
-	if FoeArt.handles(f.kind, stage):
-		FoeArt.paint(self, c, f)
+	FoeArt.paint_effects(self, c, f)
 	if f.frozen > 0 and f.state != "dead" and f.state != "gone":
 		# held in ice by a blue parry: a pale blue block over it, clearing as it thaws
 		var at := _screen(f.x, f.y)
@@ -3788,166 +3768,6 @@ func _paint_drawn_foe(c: CanvasItem, f: Sim.Foe) -> void:
 		var a := 0.5 if f.frozen > 30 else 0.5 * f.frozen / 30.0
 		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, tall), Color(BLUE.r, BLUE.g, BLUE.b, a))
 		c.draw_rect(Rect2(at.x - 10.0, at.y - tall, 20.0, 1.0), Color(0.85, 0.95, 1.0, a + 0.3))
-
-
-## The Golden Sanctum's foes before they have pictures: ink silhouettes with one pale eye, as the husks
-## are, each with a pale rim so that it reads in a dead hall as well as a lit one. An acolyte is a robed
-## figure with a lamp for a face, a cog a broad plated one, a lens-eye a single brass eye (its cue is a
-## ring that closes in over the frames before the beam), a moth two small wings (they spread wide for its
-## cue). Pale for a moment when it is struck, and dim while blind. Nothing here blinks: no cue is a flicker.
-func _paint_yellow_foe(c: CanvasItem, f: Sim.Foe) -> void:
-	if f.state == "gone":
-		return
-	var at := _screen(f.x, f.y)
-	var tall := float(f.spec.tall)
-	var half := maxf(float(f.spec.get("girth", 9.0)), 5.0)
-	var rim := Color(PALE_YELLOW, 0.95)
-	var eye := PALE_YELLOW
-	if f.kind == "cog":
-		half = 12.0
-	elif f.kind == "acolyte":
-		half = 7.0
-	if f.dazzle > 0:
-		rim = Color(PALE_YELLOW, 0.25)     # blinded: its eye is out
-		eye = Color(PALE_YELLOW, 0.2)
-	if f.flash > 6:
-		rim = Color.WHITE
-		eye = Color.WHITE
-	if f.state == "dead":
-		c.draw_rect(Rect2(at.x - half, at.y - 5.0, half * 2.0, 5.0), FOE_GOLD)
-		c.draw_rect(Rect2(at.x - half, at.y - 5.0, half * 2.0, 5.0), rim, false, 1.0)
-		return
-	var cue := f.state == "windup" or f.state == "flare" or f.state == "strike" or f.state == "beam"
-	if f.kind == "acolyte" or f.kind == "cog":
-		at.x += roundf(sin(float(tick + int(f.home)) / 30.0))     # slow, ritual, a lamp swung in an empty hall
-	match f.kind:
-		"vigil":
-			_paint_vigil(c, f, at)
-		"lenseye":
-			var mid := at - Vector2(0.0, tall * 0.5)
-			c.draw_circle(mid, 8.0, FOE_GOLD)
-			c.draw_arc(mid, 8.0, 0.0, TAU, 24, rim, 1.0)
-			c.draw_circle(mid, 3.5, eye)
-			for k in 8:
-				var ray := Vector2.from_angle(TAU * k / 8.0)
-				c.draw_line(mid + ray * 9.0, mid + ray * 12.0, rim, 1.0)   # a lamp's rays: it was one
-			c.draw_circle(mid, 1.5, INK_YELLOW)
-			if f.state == "flare" or f.state == "beam":
-				# the ring closes in on the eye over the frames it takes, steadily
-				var grow := 1.0 - clampf(float(f.t) / float(Sim.CUE), 0.0, 1.0) if f.state == "flare" else 0.0
-				c.draw_arc(mid, 9.0 + 9.0 * grow, 0.0, TAU, 28, Color(INK_YELLOW, 0.9), 3.0)
-				c.draw_arc(mid, 9.0 + 9.0 * grow, 0.0, TAU, 28, PALE_YELLOW, 1.0)
-		"moth":
-			var mid := at - Vector2(0.0, tall * 0.5)
-			var wing := 10.0 if cue else 7.0 + roundf(sin(float(tick) / 7.0) * 2.0)
-			for side: float in [-1.0, 1.0]:
-				var pts := PackedVector2Array([mid, mid + Vector2(side * wing, -7.0), mid + Vector2(side * (wing + 1.0), -1.0), mid + Vector2(side * wing * 0.7, 5.0)])
-				c.draw_colored_polygon(pts, FOE_GOLD)
-				pts.append(mid)
-				c.draw_polyline(pts, rim, 1.0)
-				c.draw_circle(mid + Vector2(side * wing * 0.65, -3.0), 1.5, eye)            # an eyespot
-				c.draw_polyline(PackedVector2Array([mid + Vector2(side, -4.0), mid + Vector2(side * 3.0, -9.0), mid + Vector2(side * 6.0, -10.0)]), rim, 1.0)
-			c.draw_rect(Rect2(mid.x - 1.5, mid.y - 4.0, 3.0, 9.0), FOE_GOLD)
-			c.draw_rect(Rect2(mid.x - 0.5, mid.y - 2.5, 1.0, 1.0), eye)
-		"cog":
-			# plates: a broad body with a head set into it, its seams in the rim's tone
-			var body := Rect2(at.x - half, at.y - tall, half * 2.0, tall)
-			c.draw_rect(body, FOE_GOLD)
-			c.draw_rect(body, rim, false, 1.0)
-			for k in 2:
-				var y := at.y - tall + 12.0 + 12.0 * k
-				c.draw_line(Vector2(body.position.x + 2.0, y), Vector2(body.end.x - 2.0, y), Color(rim, 0.5), 1.0)
-			var lit_eye := eye if f.awake else Color(eye, 0.25)
-			c.draw_rect(Rect2(at.x - 2.0 + f.facing * 4.0, at.y - tall + 5.0, 4.0, 2.0), lit_eye)
-			# clockwork still turning for nobody: a gear in the chest, a chimney, a wound key in the back
-			var gear := Vector2(at.x, at.y - 12.0)
-			var turn := float(tick) / 20.0 if f.awake else 0.0
-			c.draw_arc(gear, 6.0, 0.0, TAU, 14, rim, 1.0)
-			for k in 6:
-				var spoke := Vector2.from_angle(turn + TAU * k / 6.0)
-				c.draw_line(gear + spoke * 2.0, gear + spoke * 8.0, rim, 1.0)
-			c.draw_rect(Rect2(at.x - f.facing * 7.0 - 2.0, at.y - tall - 7.0, 4.0, 7.0), FOE_GOLD)
-			c.draw_rect(Rect2(at.x - f.facing * 7.0 - 2.0, at.y - tall - 7.0, 4.0, 7.0), rim, false, 1.0)
-			var key := Vector2(at.x - f.facing * (half + 5.0), at.y - 30.0)
-			c.draw_line(key + Vector2(f.facing * 5.0, 0.0), key, rim, 1.0)
-			c.draw_arc(key, 3.0, 0.0, TAU, 8, rim, 1.0)
-			if f.awake and f.state == "windup":
-				# steam: a ring that opens behind it, the cue for its blow
-				var puff := clampf(float(f.t) / 18.0, 0.0, 1.0)
-				c.draw_arc(at + Vector2(-f.facing * (half + 2.0), -tall + 8.0), 2.0 + 4.0 * puff, 0.0, TAU, 14, Color(INK_YELLOW, 0.9), 3.0)
-				c.draw_arc(at + Vector2(-f.facing * (half + 2.0), -tall + 8.0), 2.0 + 4.0 * puff, 0.0, TAU, 14, PALE_YELLOW, 1.0)
-		_:
-			# an acolyte: a robe that widens to the hem, a hood, a lamp for a face
-			var top := at.y - tall
-			# bowed under a halo of its own lamp, the robe belled out, sleeves hanging to the floor
-			var d := float(f.facing)
-			var robe := PackedVector2Array([Vector2(at.x - 3.0, top + 10.0), Vector2(at.x + d * 2.0, top + 8.0), Vector2(at.x + 6.0, top + 18.0), Vector2(at.x + half + 3.0, at.y), Vector2(at.x, at.y - 3.0), Vector2(at.x - half - 3.0, at.y), Vector2(at.x - 6.0, top + 18.0)])
-			c.draw_colored_polygon(robe, FOE_GOLD)
-			robe.append(robe[0])
-			c.draw_polyline(robe, rim, 1.0)
-			var head := Vector2(at.x + d * 4.0, top + 7.0)
-			c.draw_arc(head + Vector2(-d * 3.0, -4.0), 8.0, 0.0, TAU, 20, Color(eye, 0.7), 1.0)
-			c.draw_circle(head, 4.5, FOE_GOLD)
-			c.draw_arc(head, 4.5, 0.0, TAU, 14, rim, 1.0)
-			c.draw_line(head + Vector2(d * 0.0, 0.0), head + Vector2(d * 3.0, 1.0), INK_YELLOW, 1.0)   # eyes shut in prayer
-			# the lamplighter's wick still burning on its hood, a stole down the robe
-			var sway := roundf(sin(float(tick) / 9.0))
-			c.draw_colored_polygon(PackedVector2Array([head + Vector2(-2.0, -4.0), head + Vector2(sway, -12.0), head + Vector2(2.0, -4.0)]), eye)
-			c.draw_line(Vector2(at.x, top + 13.0), Vector2(at.x, at.y - 4.0), rim, 2.0)
-			c.draw_polyline(PackedVector2Array([Vector2(at.x - d * 3.0, top + 13.0), Vector2(at.x - d * 8.0, top + 24.0), Vector2(at.x - d * 6.0, at.y - 4.0)]), INK_YELLOW, 2.0)
-			if cue:
-				# the censer swung out on its chain: a pale core inside a double rim of ink
-				var cen := at + Vector2(f.facing * (half + 6.0), -8.0)
-				c.draw_circle(cen, 4.5, INK_YELLOW)
-				c.draw_circle(cen, 3.0, PALE_YELLOW)
-				c.draw_arc(cen, 4.5, 0.0, TAU, 14, INK_YELLOW, 1.0)
-
-
-## The Vigil Keeper before it has pictures: a tall gilded figure on its dais, a chest lens (a ring flares round it
-## before the beam), a crown lens above (the weak point, bright while it can be reached) and a staff whose head glints.
-## A reeling one is dimmed and bowed; its plates are bright only while a blade can bite.
-func _paint_vigil(c: CanvasItem, f: Sim.Foe, at: Vector2) -> void:
-	var tall := float(f.spec.tall)
-	var half := float(f.spec.girth)
-	var open: bool = f.state == "stagger" or f.state == "reel" or (f.state == "slam_recover" and f.t <= int(f.spec.open))
-	var gold := Color(0.62, 0.48, 0.04) if not open else Color(1.0, 0.86, 0.2)   # the one saturated yellow in the world: dull while it glances blows, bright while it can be cut
-	if f.flash > 6:
-		gold = Color.WHITE
-	# the dais
-	c.draw_rect(Rect2(at.x - 30.0, at.y - 3.0, 60.0, 3.0), Color(0.55, 0.42, 0.18))
-	# (the actors' layer flattens whatever is filled to one tone, so the figure is drawn as lines)
-	var body := Rect2(at.x - half, at.y - tall, half * 2.0, tall - 3.0)
-	c.draw_rect(body, gold, false, 1.0)
-	if open:
-		c.draw_rect(body.grow(-3.0), gold, false, 1.0)       # plates open: a second line inside, the whole figure brighter
-	c.draw_line(Vector2(body.position.x + 3.0, body.position.y + 8.0), Vector2(body.end.x - 3.0, body.position.y + 8.0), gold, 1.0)
-	# the chest lens and its ring
-	var chest := at - Vector2(0.0, Sim.VIGIL_CHEST)
-	c.draw_circle(chest, 4.0, Color(1.0, 0.95, 0.6))
-	if f.state == "fire":
-		var shot: Dictionary = game.vigil_shot(f)
-		if not shot.is_empty() and int(shot.eta) > 0:
-			var grow := 1.0 - float(shot.eta) / float(Sim.CUE)
-			c.draw_arc(chest, 5.0 + 9.0 * grow, 0.0, TAU, 24, Color(1.0, 0.94, 0.55, 0.9), 1.0)
-	# rays about its head and a long vestment: a lighthouse of a keeper
-	for k in 9:
-		var ray := Vector2.from_angle(PI + PI * k / 8.0)
-		var head_at := at - Vector2(0.0, Sim.VIGIL_CROWN)
-		c.draw_line(head_at + ray * 9.0, head_at + ray * (13.0 + 3.0 * (k % 2)), gold, 1.0)
-	for side: float in [-1.0, 1.0]:
-		c.draw_polyline(PackedVector2Array([at + Vector2(side * half, -tall + 10.0), at + Vector2(side * (half + 8.0), -24.0), at + Vector2(side * (half + 12.0), -3.0)]), gold, 1.0)
-	# the crown lens: the weak point
-	var crown := at - Vector2(0.0, Sim.VIGIL_CROWN)
-	c.draw_circle(crown, 4.0, Color(1.0, 1.0, 0.85) if open else Color(0.9, 0.7, 0.2))
-	c.draw_arc(crown, 6.0, 0.0, TAU, 16, Color(1.0, 0.9, 0.5, 0.7), 1.0)
-	# the staff: raised for a slam, and it glints at the head while it winds up
-	var raised: bool = f.state == "slam_windup" or f.state == "slam"
-	var top := at + Vector2(f.facing * (half + 6.0), -tall - (8.0 if raised else -10.0))
-	c.draw_line(at + Vector2(f.facing * (half + 6.0), -4.0), top, Color(0.8, 0.62, 0.2), 2.0)
-	if raised:
-		c.draw_circle(top, 3.0, Color(1.0, 0.97, 0.7))
-	if f.state == "halo_windup":
-		c.draw_arc(at + Vector2(f.facing * 20.0, -44.0), 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.5), 2.0)
 
 
 ## The Keeper's halo, rolling on the floor.
@@ -3970,33 +3790,24 @@ func _paint_actors(c: CanvasItem) -> void:
 	for h: Dictionary in game.herd:
 		_figure(c, _herd_pose(h), h.x, h.y, h.facing)
 	for f: Sim.Foe in game.foes:
-		if not _threatens(f) and not YELLOW_FOES.has(f.kind):
+		if not _threatens(f):
 			_paint_foe(c, f)
 
 
-## Filled-shape foes (_paint_drawn_foe) and the Sanctum's, over the other figures and under her; those readying a blow, and the halo,
+## What is drawn over the foes' pictures (_paint_drawn_foe), over the other figures and under her; those readying a blow, and the halo,
 ## are in front of her (`_paint_tower_front`) so that nothing she has to read is hidden behind her.
 func _paint_tower_foes(c: CanvasItem) -> void:
 	for f: Sim.Foe in game.foes:
-		if not _threatens(f) and not YELLOW_FOES.has(f.kind):
+		if not _threatens(f):
 			_paint_drawn_foe(c, f)
-	if not _in_sanctum():
-		return
-	for f: Sim.Foe in game.foes:
-		if YELLOW_FOES.has(f.kind) and not _threatens(f):
-			_paint_yellow_foe(c, f)
 
 
 func _paint_tower_front(c: CanvasItem) -> void:
 	for f: Sim.Foe in game.foes:
-		if _threatens(f) and not YELLOW_FOES.has(f.kind):
+		if _threatens(f):
 			_paint_drawn_foe(c, f)
-	if not _in_sanctum():
-		return
-	for f: Sim.Foe in game.foes:
-		if YELLOW_FOES.has(f.kind) and _threatens(f):
-			_paint_yellow_foe(c, f)
-	_paint_halo(c)
+	if _in_sanctum():
+		_paint_halo(c)
 
 
 ## The Golden Sanctum, or the small room that tests it.
@@ -4019,7 +3830,7 @@ func _paint_hero(c: CanvasItem) -> void:
 			var alpha := 0.6 * (1.0 - float(dash_settle_t) / float(DASH_SETTLE_FRAMES))
 			_sprite(c, a[0], a[1], _screen(a[2], a[3]), a[4], _light_side(a[2], a[3]), Color(1, 1, 1, alpha))
 	for f: Sim.Foe in game.foes:
-		if _threatens(f) and not YELLOW_FOES.has(f.kind):
+		if _threatens(f):
 			_paint_foe(c, f)
 	for b: Sim.Bolt in game.bolts:
 		_sprite(c, "bolt", 0, _screen(b.x, b.y), 1 if b.vx > 0.0 else -1, 1 if b.vx > 0.0 else -1)
@@ -4543,9 +4354,9 @@ func _paint_shapes(c: CanvasItem) -> void:
 		if f.color == "" or f.state == "dead" or f.state == "gone" or not _threatens(f):
 			continue
 		var pose := _foe_pose(f)
-		if pose.is_empty() and not FoeArt.handles(f.kind, stage) and f.kind != "chromarch":
+		if pose.is_empty() and f.kind != "chromarch":
 			continue
-		# its head is where its eye is, in the picture it has now (a drawn foe's is its full height)
+		# its head is where its eye is, in the picture it has now (the last keeper's is its full height)
 		var head := Vector2(0.0, -float(f.spec.tall))
 		if not pose.is_empty():
 			var d: Dictionary = atlas.clips[pose[0]]
