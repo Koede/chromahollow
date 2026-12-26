@@ -1,5 +1,5 @@
 extends RefCounted
-## What the Amber Hearth's flame works: gates and drawbridges fed by a lit brazier, heat grates on a
+## What the Ember Hearth's flame works: gates and drawbridges fed by a lit brazier, heat grates on a
 ## cycle, and tinder that only burns. Rules only; sim.gd stands the walls and does the hurting.
 ## Design: the orange world document, section 5. Numbers are first guesses from there.
 ##

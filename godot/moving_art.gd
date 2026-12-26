@@ -2,7 +2,7 @@ class_name MovingArt
 extends RefCounted
 ## The pieces that move or change in play, drawn in code in each world's own colors where main.gd used to lay down flat
 ## rectangles: the mixed colors' rust walls, honeycomb, curtains, springs, mooring rings, barges and stars (tertiary.gd), the
-## Overgrowth's vines and seeds, and the Amber Hearth's gates, drawbridges, heat grates and tinder (hearth_machines.gd).
+## Overgrowth's vines and seeds, and the Ember Hearth's gates, drawbridges, heat grates and tinder (hearth_machines.gd).
 ## Each is a few layers (a dark body, a seam or texture, a lit edge) so it reads against the baked backdrop, and the state it
 ## is in is plain at a glance: open or shut, dry or lit, flaring or dark. All painted in the stage layer (flat shapes drawn
 ## in the actors' layer are lifted pale by the sheen shader).
@@ -282,7 +282,7 @@ static func paint_seed(m, c: CanvasItem, sd: Dictionary, soil: Color, drop_blue:
 		c.draw_rect(Rect2(o.x + 6, o.y - 9 - bob, 3, 3), drop_gold)
 
 
-# ---------------------------------------------------------------- the Amber Hearth
+# ---------------------------------------------------------------- the Ember Hearth
 
 static func paint_hearth(m, c: CanvasItem) -> void:
 	var hm = m.game.hearth

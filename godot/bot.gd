@@ -46,8 +46,8 @@ var tears_dodged := 0
 var vein_beat := 0       # counts the frames she stands at a seam, so that her cuts come every sixth
 var spot := ""           # the mirror she stands at the spot for (within a few px is near enough, once there)
 var waited := 0          # frames she has stood off a cog that does not come on (it is held at the edge of its ground)
-var seen_fire := {}      # the frame the Amber Hearth's bot first saw each wick burning
-var plan_color := ""     # the color the Amber Hearth's plan wants her in just now ("" for her own)
+var seen_fire := {}      # the frame the Ember Hearth's bot first saw each wick burning
+var plan_color := ""     # the color the Ember Hearth's plan wants her in just now ("" for her own)
 var vigil_mode := "timing"   # the Vigil Keeper: "timing" parries its blows and counters; "mirrors" never swings at it,
 						# turns the left pair of mirrors and lets its own beam find its crown (and parries the halo)
 
@@ -783,7 +783,7 @@ func _plan(g: Sim, out: Dictionary) -> bool:
 	return false
 
 
-## The Amber Hearth's rooms, by the level's `hearth_plan`. An entry runs while she is between its `at` and its
+## The Ember Hearth's rooms, by the level's `hearth_plan`. An entry runs while she is between its `at` and its
 ## `past`: its actions in order, the first one not yet done. A `shine` stands at `stand`, faces the way it
 ## says in yellow and holds her beam until its wick has had fire on it (`edge`); a `wait` stands where it
 ## says until the brazier `wait` burns (and the gate `gate`, if it names one, lets her through). Returns

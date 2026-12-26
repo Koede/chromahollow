@@ -1,5 +1,5 @@
 extends SceneTree
-## Checks for the orange world (the Amber Hearth): the stage's plumbing and, as the slices
+## Checks for the orange world (the Ember Hearth): the stage's plumbing and, as the slices
 ## land, the flame system, the machines and the foes. Kept apart from test_sim.gd so it merges
 ## cleanly beside the other worlds' checks.
 ## Run: godot --headless --path godot -s tests/test_orange.gd
@@ -60,7 +60,7 @@ func _init() -> void:
 	bare_level()
 	# ---- slice 0: plumbing (the stance itself is the shared color input: docs/colors.md, test_colors.gd)
 	fresh()
-	check("the Amber Hearth loads: a 5,160 px road with a lantern at the head of each station",
+	check("the Ember Hearth loads: a 5,160 px road with a lantern at the head of each station",
 		g.width == 5160.0 and g.lanterns.size() == 8 and g.lanterns[7] == 4200)
 	check("she begins in white and gray: no stance, and red and yellow, the way in, are hers",
 		g.iris.stance == "" and g.route_open("orange"))
@@ -96,7 +96,7 @@ func _init() -> void:
 		for e: Dictionary in gb.events:
 			lit_seen += 1 if e.type == "lantern" else 0
 			bad += 1 if (e.type == "fell" or e.type == "death") else 0
-	check("the bot walks the Amber Hearth from lantern to far end (%d frames), lights %d of 7 lanterns, no fall or death" % [gb.frame, lit_seen],
+	check("the bot walks the Ember Hearth from lantern to far end (%d frames), lights %d of 7 lanterns, no fall or death" % [gb.frame, lit_seen],
 		gb.iris.x >= gb.width - 60.0 and lit_seen == 7 and bad == 0)
 
 	# ---- slice 1: the flame core
@@ -498,7 +498,7 @@ func _stance_tests() -> void:
 	check("... a blue shield does not", not Colors.blow_matches("blue", "orange"))
 
 
-## The Amber Hearth with one foe awake beside her, facing her. Returns the game.
+## The Ember Hearth with one foe awake beside her, facing her. Returns the game.
 func foe_game(kind: String, gap := 30.0, wear := "") -> Sim:
 	var s := Sim.new("orange")
 	s.grant("red")
