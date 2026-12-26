@@ -6,7 +6,7 @@ extends RefCounted
 ##   green   ivy along each roof's edge and down its gable, sprigs at the foot of the lantern posts, and the last
 ##           tree (where the way to the Overgrowth begins) leafed again, the vines on it moving in the wind
 ##   orange  a lit window in each house, a warm halo round the lanterns, embers drifting up from the chimney
-##           and a little way above the court where the way to the Amber Hearth begins
+##           and a little way above the court where the way to the Ember Hearth begins
 ##
 ## Everything here is placeholder pixels like the hub's own paint; `paint` takes the Main node (for `_screen` and
 ## the tick), the canvas and the Sim.

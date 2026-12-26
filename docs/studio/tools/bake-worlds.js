@@ -1,6 +1,6 @@
 // Paints nine worlds that had flat placeholder art: node bake-worlds.js [world ...]
 //   the six leaning mixed colors (vermilion, amber, lime, teal, indigo, magenta), the Verdant Overgrowth
-//   (green), the Amber Hearth (orange) and the Violet Hospice (purple). Each gets four pictures, laid out from the world's own json:
+//   (green), the Ember Hearth (orange) and the Violet Hospice (purple). Each gets four pictures, laid out from the world's own json:
 //     sky    a gradient with the world's sign in it
 //     far    the horizon, in haze
 //     mid    what stands behind the road

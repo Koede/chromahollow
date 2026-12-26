@@ -1,5 +1,5 @@
 extends RefCounted
-## Drawing the Amber Hearth's wicks (flame.gd keeps the rules; this only reads them): every cord from end to end
+## Drawing the Ember Hearth's wicks (flame.gd keeps the rules; this only reads them): every cord from end to end
 ## in tan with its cut gaps left bare, burnt spans as dark ash, soot patches as black smudges, a front as a bright
 ## head with a glowing tail and sparks, the warning glow that comes before a front reaches a junction, a brazier
 ## or a gap, wick ends as small knots, junctions as dots and braziers as bowls that blaze while they are lit.

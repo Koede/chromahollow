@@ -11,7 +11,7 @@ extends Node2D
 ##                     the blue world: crossing, font, twins, well, culvert, step, stair, weep, cistern,
 ##                     veil, bearers, choir, belfry, undercroft, altar)
 ##   --x=1100          and stand her there; --open=font,twins opens the blue world's sluice gates
-##   --stage=orange    the Amber Hearth (the road, then the Hearthwarden's hall); --at=steps, kilns, market, table, hearth
+##   --stage=orange    the Ember Hearth (the road, then the Hearthwarden's hall); --at=steps, kilns, market, table, hearth
 ##   --orange          wear orange from the start (red and yellow within 6 frames, U and P)
 ##   --bot             let it play itself
 ##
@@ -122,7 +122,7 @@ const STAGE_TITLE := {"gray": ["GRAY HOLLOW", ""], "red": ["THE RED KINGDOM", ""
 	"teal": ["THE TEAL LAGOON", ""], "indigo": ["THE INDIGO OBSERVATORY", ""], "magenta": ["THE MAGENTA THEATRE", ""],
 	"yellow": ["THE GOLDEN SANCTUM", ""], "yellow_room": ["THE GOLDEN SANCTUM", ""],
 	"blue": ["THE DROWNED CATHEDRAL", ""],
-	"orange": ["THE AMBER HEARTH", ""],
+	"orange": ["THE EMBER HEARTH", ""],
 	"purple": ["THE VIOLET HOSPICE", ""],
 	"green": ["THE VERDANT OVERGROWTH", ""], "final": ["THE LAST KEEPER", ""]}
 const VAULT_NUDGE := 4.0      # the most the view moves her vault's hand-plant to meet the corner
@@ -1741,7 +1741,7 @@ func _react() -> void:
 				_play("whoosh", 1.0 + 0.1 * float(e.dir), -2.0)
 			"swing_drop":
 				_play("lash", 0.8, -4.0)
-			# ---- the Amber Hearth's wicks and fires
+			# ---- the Ember Hearth's wicks and fires
 			"flame_lit":
 				_play("whump", 1.0)
 			"flame_light", "flame_soot_lit":
@@ -4523,7 +4523,7 @@ func _paint_end_orange(c: CanvasItem) -> void:
 	_paint_eye(c)
 	if end_t > 250:
 		var a := clampf((end_t - 250) / 60.0, 0.0, 1.0)
-		_words(c, "THE AMBER HEARTH", 58, ORANGE_SPARK, 2, a)
+		_words(c, "THE EMBER HEARTH", 58, ORANGE_SPARK, 2, a)
 		_words(c, "ANY KEY", 156, bone, 1, 0.5 * clampf((end_t - 340) / 60.0, 0.0, 1.0))
 
 
