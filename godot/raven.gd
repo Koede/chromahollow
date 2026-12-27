@@ -116,6 +116,11 @@ func _spot() -> Dictionary:
 				if s.has("perch"):
 					best.perch = Vector2(float(s.perch[0]), float(s.perch[1]) - 4.0)
 				best_d = d
+	for s: Dictionary in sim.secrets.calls:   # in the hub: the way back to a world with one of them in it
+		var d := absf(s.x - p.x)
+		if not seen.has(s.id) and d < best_d:
+			best = {"id": String(s.id), "x": s.x}
+			best_d = d
 	return best
 
 
@@ -154,6 +159,9 @@ func step() -> void:
 			seen[s.id] = true
 	for s: Dictionary in sim.secrets.here:   # ... and a secret, once she has stood at it with the color to open it
 		if absf(p.x - s.x) <= SEEN_X and absf(p.y - s.floor) <= SEEN_Y and p.on_ground and sim.secrets.openable(s):
+			seen[s.id] = true
+	for s: Dictionary in sim.secrets.calls:
+		if absf(p.x - s.x) <= SEEN_X and absf(p.y - s.floor) <= SEEN_Y and p.on_ground:
 			seen[s.id] = true
 	if absf(p.vx) < 0.1 and p.on_ground:
 		still += 1

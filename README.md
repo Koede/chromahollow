@@ -79,12 +79,27 @@ Some places in worlds she already knows open only to a color she took elsewhere,
 
 In Gray Hollow, once it is the hub: the first cottage's red door by the ruins (red, the third cut), the water at the foot of the bell tower (blue, any cut), and the dark window of the last house before the field (yellow, any cut).
 
+### Going back
+
+A finished world is not offered again as a new one, but its color wakes the way back to it. In Gray Hollow, wearing gray, the ways lead to new worlds as before; wearing a finished world's color:
+
+| Wearing | The way back |
+| --- | --- |
+| Red | Stand still on the ground at the last tree: the spark rises and goes ahead |
+| Blue, purple | Wait at the end of the jetty: the ferryman comes with a lantern of that color |
+| Yellow | The shaft of light in the field, and its stair |
+| Orange | The embers across the court |
+| Green | The vine up the last tree |
+
+The world is quiet: its keeper is gone, what she solved is still solved, and ordinary foes are back. She goes home by the far end, or by standing still for three seconds where she came in (once she has been away from it).
+
 ## How it is put together
 
 - `godot/sim.gd`: the rules, with no drawing. Tuning numbers are at the top.
 - `godot/level.json`, `godot/red.json`: the stages: walls, ledges, pits, who stands where.
 - `godot/main.gd`: drawing, camera, sound, input.
 - `godot/secrets.gd`, `godot/secrets_paint.gd`: the reopening secrets, their rules and their look. A level lists its own under `secrets`.
+- `godot/quiet.gd`: a finished world on her return, and the way home from it.
 - `godot/bot.gd`: plays all three stages by simple rules. The tests use it to prove each can be finished.
 - `godot/art/`, `godot/audio/`: generated. Do not edit by hand.
 

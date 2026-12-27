@@ -14,6 +14,9 @@ extends RefCounted
 ##   art       how it is drawn
 ##
 ## It opens once and for good: opening it is finding it.
+##
+## In Gray Hollow `calls` lists the ways back (hub.gd) to a finished world that has one she could open now, so that the
+## raven and a few specks can say which trip is worth making.
 
 const CUT_REACH := 40.0
 const THIRD_REACH := 64.0
@@ -23,6 +26,7 @@ const LONG_AGO := 100000  # the age of one that was open before she came in
 
 var g: Variant
 var here: Array = []      # this level's: {id, needs, how, x, floor, art, open, t (frames since it opened)}
+var calls: Array = []     # {id, world, x, floor}: the ways back to a world with something new for her
 var found := {}           # id -> true for every secret she has found, in every world
 
 
@@ -40,6 +44,20 @@ func load_level(entries: Array, carry: Dictionary) -> void:
 		s.open = found.has(s.id)
 		s.t = LONG_AGO
 		here.append(s)
+
+
+## In the hub: which finished worlds have a secret she could open now, and where the way back to each begins. The places
+## are read from the worlds' own level files.
+func call_home(hub: Variant) -> void:
+	calls.clear()
+	for d: Dictionary in hub.deps:
+		for w: String in d.get("back", []):
+			if not g.owns(w):
+				continue
+			for s: Dictionary in g.level(w).get("secrets", []):
+				if not found.has(s.id) and s.needs.all(func(c: String) -> bool: return g.owns(c)):
+					calls.append({"id": "back_" + w, "world": w, "x": hub.foot_x(d), "floor": g.ground})
+					break
 
 
 ## Can she open it now? Only then does anything point to it.

@@ -589,3 +589,16 @@ The full plan is the Claude Doc "Chroma Hollow: the reopening secrets": 23 of th
 - **Gray Hollow.** The first cottage's red door (red, third cut): the bell's missing piece now leans at the tower's foot. The water in the lane by the tower (blue, any cut): it freezes, and the ice shows the belfry with its bell. The last house's dark window (yellow, any cut): a candle and a table set for one.
 
 Guessed: the places, how near she must stand, and all the pictures.
+
+### Piece 2: the way back and the quiet worlds (2026-12-27)
+
+`godot/hub.gd` (`back` on a departure, the new `spark` kind), `godot/quiet.gd`, `tests/test_back.gd`. This replaces the earlier guess that a world she has taken is not offered again.
+
+- **The color she wears picks the way.** A departure lists the finished worlds it leads `back` to. Wearing one of those colors wins over a new world at the same spot; gray, or any other color, leaves the departure as it was. She always arrives in Gray Hollow in gray, so nothing sends her straight back.
+- **Changing color on the way.** The ferryman is sent for again. A path keeps its end while she is up on it, and is decided again on the ground; with nowhere left to go it is taken up. (Before, a path whose world changed could keep its steps and lose its door.)
+- **The Red Kingdom** had no way out of the village, so it has one of its own: she stands still on the ground at the last tree in red, and the spark rises and goes ahead.
+- **Quiet.** `quiet.gd` settles a world: the keeper gone, gates, lifts, basins, hearths and vines as she left them, the field's waves not fought again. It is a flag in the carry (`visit`), so closing the game mid-visit does not bring the keeper back. The drained Cathedral could not be walked from its beginning, so on her return its water is still and full, with the ice she laid holding over the basins and in steps up the high walls (`quiet.ledges` in `blue.json`), and the ferryman puts her down past the crossing.
+- **Home** is by the far end, or by standing still for three seconds where she came in, once she has been 90 px away from it. Both skip the world's card, the kneeling and the walk home, and bring her to the spot in the village she left from.
+- **The raven** in Gray Hollow lands at the way back to a world that has a secret she could open now, with a few specks of the color to wear.
+
+Guessed: choosing by the color she wears, the lantern's color for the ferryman's two rides, all waits and distances, and the ice steps.
