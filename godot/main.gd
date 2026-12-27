@@ -734,6 +734,8 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 		game.gates[gate] = true
 	for c: String in start_colors:
 		game.grant(c)
+	if game.hub != null and not start_colors.is_empty():
+		game.secrets.call_home(game.hub)   # which worlds are worth going back to, now that she has them
 	saved_at = {"stage": stage_name, "carry": carry}
 	_write_save()
 	pressed.clear()
@@ -1754,6 +1756,12 @@ func _react() -> void:
 			"straw":
 				_play("rustle", 0.8, -2.0)
 				_burst(e.pos, 5, Color("c79a4e"), 1.4, 0.08, 20)
+			"bell_home":
+				# the whole bell: from its tower, softer the farther off she is; the first time it is heard in any world
+				var far := absf(game.iris.x - SecretsPaint.TOWER_X) if stage == "home" else 900.0
+				_play("bell", 0.75, -5.0 if e.first else -7.0 - minf(far / 180.0, 11.0))
+				if e.first:
+					_play("swell", 0.8, -4.0)
 			"home_sound":   # what she has found, at home (secrets.gd)
 				match String(e.what):
 					"beat":
@@ -4779,7 +4787,7 @@ func _paint_eye(c: CanvasItem) -> void:
 
 
 func _paint_hud(c: CanvasItem) -> void:
-	# five marks: how many blows she can still take
+	# five marks, or six: how many blows she can still take
 	for i in game.max_hp():
 		var r := Rect2(6 + i * 7, 6, 5, 5)
 		c.draw_rect(Rect2(r.position + Vector2(1, 1), r.size), ink)

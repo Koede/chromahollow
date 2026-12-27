@@ -47,6 +47,7 @@ func chain(g: Sim, color: String, x: float, y: float, facing: int, cuts := 3) ->
 func _init() -> void:
 	gray_hollow()
 	raven_in_the_village()
+	the_bell()
 	await saving()
 	print("%d failed" % failures)
 	quit(1 if failures > 0 else 0)
@@ -129,6 +130,56 @@ func raven_in_the_village() -> void:
 	check("from the roofs it goes down into the lane by the tower to show the water", down)
 
 
+## Every id there is, read from the level files.
+func every() -> Array:
+	var ids: Array = Sim.level("gray").hub.secrets.map(func(s: Dictionary) -> String: return s.id)
+	for w: String in Sim.Quiet.WORLDS:
+		ids.append_array(Sim.level(w).get("secrets", []).map(func(s: Dictionary) -> String: return s.id))
+	return ids
+
+
+## Three clean parries: what her health is after them.
+func mended(g: Sim, hp: int) -> int:
+	g.iris.hp = hp
+	for i in Sim.PARRIES_TO_HEAL:
+		g._count_parry(null)
+	return g.iris.hp
+
+
+func the_bell() -> void:
+	var all := every()
+	var once := {}
+	for id: String in all:
+		once[id] = true
+	check("the levels hold %d secrets, no two of one name" % Sim.Secrets.COUNT, all.size() == Sim.Secrets.COUNT and once.size() == all.size())
+	var most := all.slice(1)
+	for t: Array in [[most, 5, false], [all, 6, true]]:
+		var g := hub(ALL, t[0])
+		var tolls := 0
+		for i in 3200:
+			g.step({})
+			tolls += g.events.filter(func(e: Dictionary) -> bool: return e.type == "bell_home").size()
+		check("with %d found she has %d hits and the bell %s" % [t[0].size(), t[1], "tolls" if t[2] else "is silent"],
+			g.max_hp() == t[1] and g.iris.hp == t[1] and (tolls >= 2) == t[2] and (tolls == 0) != t[2])
+		check("... parries mend her up to that and no further", mended(g, t[1] - 1) == t[1] and mended(g, t[1]) == t[1])
+		g = Sim.new("red", {"hub": true, "visit": true, "owned": ALL, "from": "jetty", "has_axe": true, "found": t[0]})
+		check("... out in the worlds too", g.max_hp() == t[1] and g.iris.hp == t[1])
+		g = Sim.new("final", {"hub": true, "owned": ALL, "has_axe": true, "found": t[0]})
+		check("... and before the last keeper", g.max_hp() == t[1] and g.iris.hp == t[1])
+		g.set_hollow(true)
+		check("... but Hollow mode stays at three", g.max_hp() == 3 and g.iris.hp == 3 and mended(g, 2) == 2)
+	var last := hub(ALL, most)
+	last.iris.hp = 2
+	last.secrets.open(last.secrets.get_secret(all[0]))
+	check("the last one found, the bell is heard at once and she has one hit more", last.max_hp() == 6 and last.iris.hp == 3
+		and last.events.any(func(e: Dictionary) -> bool: return e.type == "bell_home" and e.first))
+	last = hub(ALL, most)
+	last.set_hollow(true)
+	last.iris.hp = 2
+	last.secrets.open(last.secrets.get_secret(all[0]))
+	check("... though in Hollow mode it mends nothing", last.iris.hp == 2)
+
+
 func open_game() -> Node2D:
 	var m: Node2D = load("res://main.tscn").instantiate()
 	root.add_child(m)
@@ -154,6 +205,17 @@ func saving() -> void:
 	m._begin("red", "", {})
 	m._begin("home", "", m._hub_carry(""))
 	check("... and through another world", m.game.secrets.get_secret("gray_window").open)
+	m.free()
+
+	m = await open_game()
+	m._load_game()
+	for id: String in every():
+		m.found[id] = true
+	m._begin("home", "", m._hub_carry(""))
+	m._write_save()
+	m.free()
+	m = await open_game()
+	check("the sixth hit is there after the game is closed", m._load_game() and m.game.max_hp() == 6 and m.game.iris.hp == 6)
 	m.free()
 
 	# a save from before there were secrets

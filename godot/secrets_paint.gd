@@ -23,6 +23,8 @@ const IRON := Color("8f8f98")
 const VIOLET := Color("b06be0")
 const INK := Color("1c0a0c")
 
+const TOWER_X := 1240.0   # the bell tower, and the yoke in its belfry
+const YOKE_Y := -162.0
 const RISE := 110         # frames what she found stays in sight before it goes home
 const PLAY := 380         # frames the shadow play runs
 const NEAR := 130.0       # how near she is before the mark of its color shows
@@ -76,7 +78,10 @@ static func paint(m, c: CanvasItem, g, gray: bool) -> void:
 				"stage":
 					_stage(m, c, o, s)
 			if g.secrets.openable(s):
-				_specks(m, c, o + Vector2(0.0, -18.0), s.needs[0], absf(g.iris.x - s.x) < NEAR, gray)
+				var at := o + Vector2(0.0, -52.0 if s.how == "resin" else -18.0)
+				if s.has("lens"):
+					at = m._screen(float(s.lens[0]), float(s.lens[1]))
+				_specks(m, c, at, s.needs[0], absf(g.iris.x - s.x) < NEAR, gray)
 	if g.hub != null:
 		for s: Dictionary in g.secrets.calls:   # the color to wear, at the way back to a world with something new in it
 			_specks(m, c, m._screen(s.x, s.floor - 20.0), s.world, absf(g.iris.x - s.x) < NEAR, gray)
@@ -941,7 +946,9 @@ static func _seat(c: CanvasItem, foot: Vector2, a: float, gray: bool) -> void:
 
 static func _home(m, c: CanvasItem, g, gray: bool) -> void:
 	var f: Dictionary = g.secrets.found
-	if f.has("gray_door"):
+	if g.secrets.whole():
+		_bell(m, c, m._screen(TOWER_X, YOKE_Y), int(g.secrets.toll_t), gray)
+	elif f.has("gray_door"):
 		# the missing piece of the bell, leaning at the foot of the tower it fell from
 		var at: Vector2 = m._screen(1246.0, g.ground)
 		_shard(c, at, 1.0, gray)
@@ -1039,6 +1046,29 @@ static func _home(m, c: CanvasItem, g, gray: bool) -> void:
 	if f.has("purple_stage"):
 		_seat(c, m._screen(932.0, g.ground), 1.0, gray)
 		_seat(c, m._screen(918.0, g.ground), 1.0, gray)
+
+
+## The bell, whole and home. Where it was cracked the seam is gold. It swings for a while after each toll.
+static func _bell(m, c: CanvasItem, yoke: Vector2, t: int, gray: bool) -> void:
+	var swing := 0.0
+	if t < 260:
+		swing = sin(float(t) / 9.0) * 4.0 * (1.0 - float(t) / 260.0)
+	var rows := [3, 5, 7, 8, 8, 9, 9, 10, 10, 11, 12, 14, 15]
+	for r in rows.size():
+		var w: int = rows[r]
+		var x := yoke.x - floorf(w / 2.0) + roundf(swing * float(r + 2) / 14.0)
+		_px(c, x, yoke.y + 2 + r, w, 1, PALE if r < 11 else PALE.lightened(0.3), gray)
+		_px(c, x, yoke.y + 2 + r, 1 + w / 5, 1, Color.WHITE, gray)
+		_px(c, x + w - 1 - w / 4, yoke.y + 2 + r, 1 + w / 4, 1, PALE.darkened(0.4), gray)
+		if r > 4:
+			_px(c, x + w / 2 + [0, 1, 1, 0, 1, 2, 1, 2][r - 5], yoke.y + 2 + r, 1, 1, GILT, gray)
+	_px(c, yoke.x - 1 + roundf(swing * 1.4), yoke.y + 15, 3, 2, INK, gray)     # the clapper
+	_px(c, yoke.x - 2, yoke.y, 4, 3, INK, gray)
+	if t < 90:   # its ring, going out over the roofs
+		for k in 2:
+			var q := float(t - k * 16)
+			if q > 0.0:
+				c.draw_arc(yoke + Vector2(0, 9), 12.0 + q * 1.6, 0.0, TAU, 40, _tone(Color(GILT, 0.35 * (1.0 - q / 90.0)), gray), 1.0)
 
 
 ## The archivist's shelf: two boards, open to anyone.
