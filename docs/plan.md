@@ -602,3 +602,13 @@ Guessed: the places, how near she must stand, and all the pictures.
 - **The raven** in Gray Hollow lands at the way back to a world that has a secret she could open now, with a few specks of the color to wear.
 
 Guessed: choosing by the color she wears, the lantern's color for the ferryman's two rides, all waits and distances, and the ice steps.
+
+### Piece 3: the Red Kingdom's four (2026-12-27)
+
+`docs/studio/tools/gen-red-field.js` lists them, `tests/test_secrets_worlds.gd` asks each the same questions. Three new ways to open one: `flame` (the axe's line of flame lies across it), `ovation` (the fourth landed cut in a row falls on its dummy) and `behind` (a sealed way that has to be cut open first; it stands open once what is behind it is found).
+
+- **The shed, 2470.** The brazier burns and shows a pair of drumsticks: at home a drum stands by the drummer, who taps a soft beat when she is near. The cairn breaks on a blunted spearhead, which hangs on a board by the smith.
+- **The playbill, 2920.** A straw dummy stands by the door for one who has magenta. A cut that reaches it counts toward the ovation as one on a foe does. The bill is whole, a shadow play runs once on a cloth over the door (the tall one kneels, the crown comes down, they bow together), and the bill is pinned up by the understudy.
+- **The watch tower's foot, 2304.** The third purple cut opens a field infirmary that mends her fully, then and once on every later visit; not in Hollow mode, where nothing mends. Its lamp hangs at the nurse's house.
+
+Guessed: what the shadow play shows, where the dummy stands, the once a visit, and all the pictures.

@@ -1746,8 +1746,16 @@ func _react() -> void:
 				found[e.id] = true
 				_write_save()   # kept at once: closing the game here does not shut it again
 				_play("chime", 1.35, -2.0)
-				_play({"door": "seal", "ice": "glance", "window": "kindle"}.get(e.art, "swell"), 1.1, -4.0)
+				_play({"door": "seal", "ice": "glance", "window": "kindle", "brazier": "whump", "cairn": "crunch", "playbill": "applause",
+					"infirmary": "creak"}.get(e.art, "swell"), 1.1, -4.0)
 				_burst(e.pos, 12, Color(Colors.rgb(e.color), 0.9), 1.6, 0.03, 34)
+			"straw":
+				_play("rustle", 0.8, -2.0)
+				_burst(e.pos, 5, Color("c79a4e"), 1.4, 0.08, 20)
+			"home_sound":   # what she has found, at home (secrets.gd)
+				match String(e.what):
+					"beat":
+						_play("thud", 1.5, -14.0)
 			"raven_flap":
 				_play("wing", 1.0 + 0.05 * float(tick % 3), -9.0)
 			"raven_land":

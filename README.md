@@ -79,6 +79,8 @@ Some places in worlds she already knows open only to a color she took elsewhere,
 
 In Gray Hollow, once it is the hub: the first cottage's red door by the ruins (red, the third cut), the water at the foot of the bell tower (blue, any cut), and the dark window of the last house before the field (yellow, any cut).
 
+In the Red Kingdom, three of them behind doors the red slash opens: the shed on the siege road holds a cold brazier (orange, the axe's line of flame) and a cairn (vermilion, the third cut); the torn playbill on the field has a straw dummy by it (magenta, four landed cuts in a row); and the foot of the watch tower is a seam (purple, the third cut).
+
 ### Going back
 
 A finished world is not offered again as a new one, but its color wakes the way back to it. In Gray Hollow, wearing gray, the ways lead to new worlds as before; wearing a finished world's color:
@@ -126,5 +128,5 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
-- Of the secrets that reopen once a color is back, only Gray Hollow's three are in (see "The reopening secrets" in `docs/plan.md`).
+- Of the secrets that reopen once a color is back, only Gray Hollow's three and the Red Kingdom's four are in (see "The reopening secrets" in `docs/plan.md`).
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.
