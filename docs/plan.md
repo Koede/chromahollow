@@ -567,3 +567,25 @@ Asked for by Forest: "overhaul odd looking enemies". Read as the flat code-drawn
 - Every foe that was drawn in code, the other worlds' husks and the Sanctum's five are now baked sheets in the art guide's renderer, each in its world's color (`docs/studio/tools/bake-foes.js`; who wears and carries what is in `foe-designs.js`). One sheet per foe: rest, walk, windup, strike, recover, stagger, die and tumbling.
 - `godot/foe_art.gd` picks the frame from the foe's state and draws what leaves the body (jets, the bandage strip, the tendril, drips, stars, the Sanctum's lenses). No rule, size or timing changed.
 - The sea creatures, the Red Kingdom's beast, thrower and bearer, Gray Hollow's husk and keeper and the last keeper are as they were.
+
+## The reopening secrets
+
+The full plan is the Claude Doc "Chroma Hollow: the reopening secrets": 23 of them in seven worlds, built in seven pieces. Decided by Forest on 2026-12-27:
+
+| Question | Decision |
+| --- | --- |
+| What a secret gives | A keepsake that goes home to Gray Hollow. All 23 found raises five hits to six |
+| How she gets back to a finished world | A different way for each color, each like the way she first reached it |
+| What a finished world is like | Quiet: no boss, solved things stay solved, ordinary foes are back |
+| How many | All 23, with no stop in between |
+| The window in Gray Hollow | A table set for one |
+
+### Piece 1: the found list and Gray Hollow's three (2026-12-27)
+
+`godot/secrets.gd` holds the rules, `godot/secrets_paint.gd` the look, `tests/test_secrets.gd` the checks. A level lists its own under `secrets` (Gray Hollow under `hub.secrets`); the keys are described at the top of `secrets.gd`.
+
+- **Opening is finding.** The move opens it once, adds its id to `found`, and the save is written at once. `found` travels in the carry beside the colors. It is optional in the save, so older saves load, and the version stays 1.
+- **The raven** shows a secret only while she owns its color and has not found it, and leaves it be once she has stood there. A secret can name the raven's `perch`, so it can land under a roof or down in the lane.
+- **Gray Hollow.** The first cottage's red door (red, third cut): the bell's missing piece now leans at the tower's foot. The water in the lane by the tower (blue, any cut): it freezes, and the ice shows the belfry with its bell. The last house's dark window (yellow, any cut): a candle and a table set for one.
+
+Guessed: the places, how near she must stand, and all the pictures.

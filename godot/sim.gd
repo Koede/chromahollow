@@ -13,6 +13,7 @@ const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: w
 const Swinger := preload("res://swing.gd")      # ropes grown from vines to swing over a gap (green)
 const Raven := preload("res://raven.gd")   # the companion: a raven that mostly guides, and never speaks
 const Survivors := preload("res://survivors.gd")   # the lingering survivor of each color, met in the world and settled in the hub
+const Secrets := preload("res://secrets.gd")     # places that open to a color taken elsewhere, and what she has found in them
 const Finale := preload("res://finale.gd")       # the last keeper and the endings
 const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
@@ -1038,6 +1039,7 @@ var swinger: Swinger = null       # the ropes she swings from over the Overgrowt
 var tert: Tertiary = null          # what the leaning mixed colors do and the level objects they work on (tertiary.gd)
 var lent := {}                     # colors she wears here but has not taken: they do not leave the stage with her
 var tert_boss: Foe = null          # the keeper of a leaning mixed color's world
+var secrets: Secrets = null         # the reopening secrets of this level, and every one she has found (secrets.gd)
 var finale: Finale = null          # the last keeper and the endings (finale.gd); only in the final stage does it do anything
 var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
 var depart := ""                   # the world she is leaving the hub for, once she has chosen
@@ -1115,6 +1117,11 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		grant(c)
 	if stage == "home" and carry.get("hub", false):
 		_setup_hub(lv, carry)
+	secrets = Secrets.new(self)
+	if hub != null:
+		secrets.load_level(lv.hub.get("secrets", []), carry)
+	else:
+		secrets.load_level([] if stage == "home" else lv.get("secrets", []), carry)
 
 
 func _setup_gray(lv: Dictionary) -> void:
@@ -4135,6 +4142,7 @@ func _iris_hits() -> void:
 	if is_rend():
 		_rend_opens_seams()
 	tert.cut_active()
+	secrets.cut_active()
 	if is_bloom():
 		_touch_seeds("bloom")
 	elif p.state == "light" and not p.aloft and p.stance == "blue":
@@ -7772,6 +7780,7 @@ func step(input: Dictionary = {}) -> void:
 	_physics()
 	swinger.grab()
 	survivors.step()
+	secrets.step()
 	raven.step()
 	_iris_hits()
 	for f: Foe in foes:

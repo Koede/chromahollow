@@ -73,11 +73,18 @@ A short walk back into Gray Hollow, still gray except for small red accents: roo
 
 Five hits of health; every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
 
+### Secrets
+
+Some places in worlds she already knows open only to a color she took elsewhere, with a move she already has. Once she owns the color, a few specks of it gather at the spot and the raven goes and sits by it; before that nothing shows. Each holds one small thing, which goes home to Gray Hollow, and what she has found is saved the moment she finds it.
+
+In Gray Hollow, once it is the hub: the first cottage's red door by the ruins (red, the third cut), the water at the foot of the bell tower (blue, any cut), and the dark window of the last house before the field (yellow, any cut).
+
 ## How it is put together
 
 - `godot/sim.gd`: the rules, with no drawing. Tuning numbers are at the top.
 - `godot/level.json`, `godot/red.json`: the stages: walls, ledges, pits, who stands where.
 - `godot/main.gd`: drawing, camera, sound, input.
+- `godot/secrets.gd`, `godot/secrets_paint.gd`: the reopening secrets, their rules and their look. A level lists its own under `secrets`.
 - `godot/bot.gd`: plays all three stages by simple rules. The tests use it to prove each can be finished.
 - `godot/art/`, `godot/audio/`: generated. Do not edit by hand.
 
@@ -104,5 +111,5 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
-- Secrets that reopen in earlier levels once a color is back are not in.
+- Of the secrets that reopen once a color is back, only Gray Hollow's three are in (see "The reopening secrets" in `docs/plan.md`).
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.

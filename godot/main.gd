@@ -105,6 +105,7 @@ const Bloom := preload("res://bloom.gd")             # color coming back: how fa
 const Epilogue := preload("res://epilogue.gd")       # after the ending: the village, the last card, the record
 const Save := preload("res://save.gd")               # the saved game
 const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
+const SecretsPaint := preload("res://secrets_paint.gd")  # the reopening secrets (secrets.gd) and what they send home
 const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
@@ -382,6 +383,7 @@ var drawn := {}               # the picture each foe had when the last step ende
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
 var met := {}                # the survivors she has met (survivors.gd): kept from stage to stage like `taken`
+var found := {}              # the secrets she has found (secrets.gd): kept from stage to stage like `taken`
 var bloom := {}               # how far each color she has taken has come back, 0 to 1 (bloom.gd): kept from stage to stage
 var taken := {}               # every color she has taken so far this game: kept from stage to stage
 var epilogue := ""            # the ending she has seen this game, or "": Gray Hollow shows it
@@ -559,6 +561,8 @@ func _load_game() -> bool:
 		taken[String(c)] = true
 	for id: Variant in d.met:
 		met[String(id)] = true
+	for id: Variant in d.get("found", []):   # a save from before there were secrets has no list
+		found[String(id)] = true
 	for c: String in d.bloom:
 		bloom[c] = float(d.bloom[c])
 	epilogue = String(d.get("epilogue", ""))
@@ -575,7 +579,8 @@ func _load_game() -> bool:
 func _write_save() -> void:
 	if not saving or saved_at.is_empty():
 		return
-	Save.write({"stage": saved_at.stage, "carry": saved_at.carry, "taken": taken.keys(), "met": met.keys(), "bloom": bloom,
+	Save.write({"stage": saved_at.stage, "carry": saved_at.carry, "taken": taken.keys(), "met": met.keys(),
+		"found": found.keys(), "bloom": bloom,
 		"epilogue": epilogue, "depart": depart_id, "hollow": hollow, "shapes": shapes, "favorites": wheel.favorites}, save_path)
 
 
@@ -617,6 +622,7 @@ func _new_game() -> void:
 		game = null   # or what she had would be gathered again as the next stage begins
 	taken = {}
 	met = {}
+	found = {}
 	bloom = {}
 	used = {}
 	epilogue = ""
@@ -703,6 +709,9 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 ## Only _begin_again() empties it.
 func _begin(stage_name: String, at := "", carry := {}) -> void:
 	_remember()
+	for id: String in carry.get("found", []):
+		found[id] = true
+	carry = carry.merged({"found": found.keys()}, true)   # found is found, also when a stage is begun again
 	stage = stage_name
 	last_carry = carry
 	world = stage if stage == "red" or stage == "blue" or stage == "yellow" else "gray"
@@ -906,6 +915,8 @@ func _remember() -> void:
 			taken[c] = true
 	for id: String in game.survivors.met.keys():
 		met[id] = true
+	for id: String in game.secrets.found.keys():
+		found[id] = true
 
 
 ## What a stage is begun with from the hub: the colors she has taken, and (for the hub itself) the
@@ -1723,6 +1734,12 @@ func _react() -> void:
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)
 				said = {"text": String(e.line), "x": e.pos.x, "y": e.pos.y, "t": 0}
+			"secret":
+				found[e.id] = true
+				_write_save()   # kept at once: closing the game here does not shut it again
+				_play("chime", 1.35, -2.0)
+				_play({"door": "seal", "ice": "glance", "window": "kindle"}.get(e.art, "swell"), 1.1, -4.0)
+				_burst(e.pos, 12, Color(Colors.rgb(e.color), 0.9), 1.6, 0.03, 34)
 			"raven_flap":
 				_play("wing", 1.0 + 0.05 * float(tick % 3), -9.0)
 			"raven_land":
@@ -3175,6 +3192,7 @@ func _paint_back(c: CanvasItem) -> void:
 	if game.veins != null:
 		_paint_veins(c)
 	_paint_tertiary(c)
+	SecretsPaint.paint(self, c, game, gray_village)
 	if stage != "green":
 		_paint_survivors_here(c)   # green's is drawn with its stage
 	RavenPaint.paint(self, c, game, bloom)
