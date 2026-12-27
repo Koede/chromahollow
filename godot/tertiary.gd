@@ -221,11 +221,18 @@ func landed(f: Variant, amount: int, heavy: bool, move: String, at: Vector2) -> 
 				g.events.append({"type": "lull", "pos": at, "foe": f.kind})
 		"magenta":
 			if not heavy and (move == "cut" or move == "air"):
-				flourish += 1
-				flourish_t = 0
-				if flourish % FLOURISH_EVERY == 0:
-					g.events.append({"type": "ovation", "n": flourish, "pos": at})
+				if flourish_on(at):
 					_ovation(f)
+
+
+## One more landed cut in a row, on a foe or on a dummy of straw (secrets.gd). Returns whether it is an ovation.
+func flourish_on(at: Vector2) -> bool:
+	flourish += 1
+	flourish_t = 0
+	if flourish % FLOURISH_EVERY != 0:
+		return false
+	g.events.append({"type": "ovation", "n": flourish, "pos": at})
+	return true
 
 
 func _ovation(f: Variant) -> void:

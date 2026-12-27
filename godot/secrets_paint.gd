@@ -17,6 +17,14 @@ const WARM := Color("ffc15a")
 const FLAME := Color("ffe9a8")
 const WOOD := Color("4a3326")
 
+const HOLE := Color("020203")
+const EMBER := Color("ff8a2a")
+const IRON := Color("8f8f98")
+const VIOLET := Color("b06be0")
+const INK := Color("1c0a0c")
+
+const RISE := 110         # frames what she found stays in sight before it goes home
+const PLAY := 380         # frames the shadow play runs
 const NEAR := 130.0       # how near she is before the mark of its color shows
 
 
@@ -31,6 +39,14 @@ static func paint(m, c: CanvasItem, g, gray: bool) -> void:
 					_ice(m, c, o, s, gray)
 				"window":
 					_window(m, c, o, s, gray)
+				"brazier":
+					_brazier(m, c, o, s, g)
+				"cairn":
+					_cairn(c, o, s)
+				"playbill":
+					_playbill(m, c, o, s, g)
+				"infirmary":
+					_infirmary(m, c, o, s)
 			if g.secrets.openable(s):
 				_specks(m, c, o + Vector2(0.0, -18.0), s.needs[0], absf(g.iris.x - s.x) < NEAR, gray)
 	if g.hub != null:
@@ -62,6 +78,29 @@ static func _specks(m, c: CanvasItem, at: Vector2, color: String, near: bool, gr
 		m._shape(c, at + Vector2(0.0, -24.0), color)
 
 
+## What she found lifts out of its place and is gone: how high it is by now, and how much of it is still there.
+static func _lift(s: Dictionary) -> float:
+	return clampf(float(s.t) / RISE, 0.0, 1.0) * 22.0
+
+
+static func _fade(s: Dictionary) -> float:
+	return clampf((1.0 - float(s.t) / RISE) / 0.4, 0.0, 1.0)
+
+
+static func _glow(m, c: CanvasItem, at: Vector2, col: Color, strength: float, gray: bool, size := 5) -> void:
+	var a := strength * (0.9 + 0.1 * sin(float(m.tick) / 9.0) * sin(float(m.tick) / 23.0))
+	for r in 3:
+		var w := float(size + r * 7)
+		_px(c, at.x - w, at.y - w * 0.8, w * 2.0, w * 1.6, Color(col, a / 3.0), gray)
+
+
+static func _fire(m, c: CanvasItem, at: Vector2, u: float) -> void:
+	for i in 5:
+		var h := roundf((3.0 + 5.0 * absf(sin(float(m.tick) / 7.0 + float(i) * 1.9))) * u * (1.0 if i == 2 else 0.7))
+		_px(c, at.x - 3 + i, at.y - h, 1, h, EMBER if i % 2 == 0 else WARM, false)
+	_px(c, at.x - 1, at.y - 2, 2, 2, FLAME, false)
+
+
 # ---------------------------------------------------------------- Gray Hollow
 
 ## The first cottage's red door (its shut door is in the baked accents): it stands open on the dark, and what hung
@@ -77,10 +116,9 @@ static func _door(m, c: CanvasItem, o: Vector2, s: Dictionary, gray: bool) -> vo
 	var leaf := roundf(lerpf(8.0, 2.0, u))   # the leaf swings in, and is seen edge on
 	_px(c, o.x - 4, o.y - 15, leaf, 15, DOOR.lerp(DOOR_DARK, u), gray)
 	_px(c, o.x + 1, o.y - 13, 1, 2, PALE.darkened(0.4), gray)   # an empty hook
-	if s.t < 110:
+	if s.t < RISE:
 		# the piece of the bell, lifting out of the dark before it goes
-		var v := clampf(float(s.t) / 110.0, 0.0, 1.0)
-		_shard(c, Vector2(o.x + 1.0, o.y - 6.0 - v * 22.0), 1.0 - maxf(0.0, v - 0.6) / 0.4, gray)
+		_shard(c, Vector2(o.x + 1.0, o.y - 6.0 - _lift(s)), _fade(s), gray)
 
 
 static func _shard(c: CanvasItem, at: Vector2, a: float, gray: bool) -> void:
@@ -158,6 +196,167 @@ static func _window(m, c: CanvasItem, o: Vector2, s: Dictionary, gray: bool) -> 
 		_px(c, x + 9, y + 2 + (int(m.tick) / 11) % 2, 1, 2, FLAME, gray)
 
 
+# ---------------------------------------------------------------- the Red Kingdom
+
+## The shed's cold brazier (its picture is the open door's). Burning, it shows a pair of drumsticks hung on the back wall.
+static func _brazier(m, c: CanvasItem, o: Vector2, s: Dictionary, g) -> void:
+	if not s.open or not g.secrets.reachable(s):
+		return
+	var u := clampf(float(s.t) / 30.0, 0.0, 1.0)
+	_glow(m, c, o + Vector2(2, -16), EMBER, 0.3 * u, false)
+	_fire(m, c, o + Vector2(0, -11), u)
+	if s.t < RISE:
+		_sticks(c, o + Vector2(9, -26.0 - _lift(s) * 0.6), _fade(s) * u, false)
+	else:
+		_px(c, o.x + 6, o.y - 30, 1, 1, IRON, false)   # the two nails they hung from
+		_px(c, o.x + 12, o.y - 30, 1, 1, IRON, false)
+
+
+static func _sticks(c: CanvasItem, at: Vector2, a: float, gray: bool) -> void:
+	for i in 8:
+		_px(c, at.x - 4 + i, at.y - 4 + i, 1, 1, Color(PALE, a), gray)
+		_px(c, at.x + 3 - i, at.y - 4 + i, 1, 1, Color(PALE.darkened(0.25), a), gray)
+	_px(c, at.x - 5, at.y - 5, 2, 2, Color(Color.WHITE, a), gray)
+	_px(c, at.x + 3, at.y - 5, 2, 2, Color(Color.WHITE, a), gray)
+
+
+## The cairn in the same shed: broken, its stones lie about, and what was laid under it is free.
+static func _cairn(c: CanvasItem, o: Vector2, s: Dictionary) -> void:
+	if not s.open:
+		return
+	_px(c, o.x - 3, o.y - 15, 9, 15, HOLE, false)
+	for k: Array in [[-4, 2, 3], [0, 3, 4], [5, 2, 2]]:
+		_px(c, o.x + k[0], o.y - k[1], k[2], k[1], Color("6a6a70"), false)
+		_px(c, o.x + k[0], o.y - k[1], k[2], 1, IRON, false)
+	if s.t < RISE:
+		_spear(c, o + Vector2(1, -6.0 - _lift(s)), _fade(s), false)
+
+
+## A spearhead whose point has been hammered flat.
+static func _spear(c: CanvasItem, at: Vector2, a: float, gray: bool) -> void:
+	for r: Array in [[-2, 4], [-3, 6], [-3, 6], [-3, 6], [-2, 5], [-2, 4], [-1, 3], [-1, 2]]:
+		_px(c, at.x + r[0], at.y - 8, r[1], 1, Color(IRON, a), gray)
+		_px(c, at.x + r[0], at.y - 8, 1, 1, Color(Color.WHITE, a), gray)
+		at.y += 1.0
+	_px(c, at.x - 1, at.y - 8, 2, 5, Color(WOOD.lightened(0.15), a), gray)
+
+
+## The torn bill behind the field's door, and the straw dummy by it, there for one who has the color of shows. Once she has
+## played to it the bill is whole, and a show in shadows runs, once, on a cloth over the door.
+static func _playbill(m, c: CanvasItem, o: Vector2, s: Dictionary, g) -> void:
+	if g.owns(s.needs[0]) or s.open:
+		_dummy(m, c, m._screen(s.dummy, s.floor), s)
+	if not s.open or not g.secrets.reachable(s):
+		return
+	_bill(c, o + Vector2(0, -24), false)
+	if s.t < PLAY:
+		_shadows(m, c, o + Vector2(0, -58), int(s.t))
+
+
+static func _bill(c: CanvasItem, at: Vector2, gray: bool) -> void:
+	_px(c, at.x - 7, at.y - 9, 14, 19, PALE, gray)
+	_px(c, at.x - 5, at.y - 7, 10, 1, INK, gray)
+	_px(c, at.x - 4, at.y - 5, 8, 8, DOOR_DARK, gray)      # two figures hand in hand
+	_px(c, at.x - 3, at.y - 2, 2, 5, INK, gray)
+	_px(c, at.x + 1, at.y - 4, 2, 7, INK, gray)
+	_px(c, at.x - 1, at.y, 2, 1, INK, gray)
+	_px(c, at.x - 5, at.y + 5, 10, 1, INK, gray)
+	_px(c, at.x - 3, at.y + 7, 6, 1, INK, gray)
+
+
+static func _dummy(m, c: CanvasItem, o: Vector2, s: Dictionary) -> void:
+	var straw := Color("c79a4e")
+	var lean := roundf(sin(float(s.straw) / 3.0) * float(s.straw) / 6.0)
+	_px(c, o.x - 1, o.y - 14, 2, 14, WOOD, false)
+	_px(c, o.x - 4, o.y - 1, 8, 1, WOOD.darkened(0.3), false)
+	_px(c, o.x - 11 + lean, o.y - 29, 22, 2, WOOD, false)
+	for i in 3:   # the ends of its sleeves
+		_px(c, o.x - 12 + lean, o.y - 31 + i * 2, 2, 1, straw, false)
+		_px(c, o.x + 10 + lean, o.y - 31 + i * 2, 2, 1, straw, false)
+	for r in 18:
+		var w := 9 if r < 14 else 7
+		_px(c, o.x - floorf(w / 2.0) + lean * (1.0 - float(r) / 26.0), o.y - 31 + r, w, 1, straw if r % 5 != 4 else straw.darkened(0.45), false)
+	_px(c, o.x - 3 + lean, o.y - 24, 6, 1, DOOR_DARK, false)
+	_px(c, o.x - 4 + lean, o.y - 40, 8, 8, straw.lightened(0.2), false)
+	_px(c, o.x - 4 + lean, o.y - 40, 8, 1, straw.darkened(0.35), false)
+	_px(c, o.x - 2 + lean, o.y - 37, 1, 1, INK, false)
+	_px(c, o.x + 1 + lean, o.y - 37, 1, 1, INK, false)
+	_px(c, o.x - 2 + lean, o.y - 34, 4, 1, INK, false)
+
+
+## The show: a tall one with a crown and a small one with a scarf. The crown comes off, and they take their bow together.
+static func _shadows(m, c: CanvasItem, at: Vector2, t: int) -> void:
+	var u := minf(clampf(float(t) / 24.0, 0.0, 1.0), clampf(float(PLAY - t) / 24.0, 0.0, 1.0))
+	var h := roundf(38.0 * u)
+	var top := at.y - 24.0
+	_px(c, at.x - 38, top - 2, 76, 2, WOOD, false)
+	_px(c, at.x - 36, top, 72, h, Color("e9c9a0"), false)
+	_px(c, at.x - 24, top, 48, h, Color("f6dfb8"), false)
+	_px(c, at.x - 36, top + h, 72, 1, DOOR_DARK, false)
+	if u < 1.0:
+		return
+	var foot := top + 36.0
+	var step := (t / 8) % 2
+	var girl := at.x - 32.0 + clampf(float(t - 40) / 90.0, 0.0, 1.0) * 28.0
+	var bow := 5.0 if t > 290 and t < 340 else 0.0
+	# the tall one kneels as she comes, and the crown is down
+	var down := clampf(float(t - 150) / 50.0, 0.0, 1.0)
+	var tall := 24.0 - 7.0 * down + (7.0 if t > 250 else 0.0) - bow
+	var kx := at.x + 13.0
+	_px(c, kx - 4, foot - tall, 9, tall, INK, false)
+	_px(c, kx - 6, foot - tall * 0.45, 13, tall * 0.45, INK, false)
+	_px(c, kx - 3 - bow * 0.6, foot - tall - 5, 6, 5, INK, false)
+	var cy := lerpf(foot - tall - 8.0, foot - 3.0, down)
+	var cx := kx + 11.0 * down
+	_px(c, cx - 3, cy + 1, 7, 2, INK, false)
+	for i in 3:
+		_px(c, cx - 3 + i * 3, cy - 1, 1, 2, INK, false)
+	_px(c, girl - 2, foot - 13 + bow, 5, 13 - bow, INK, false)
+	_px(c, girl - 3, foot - 6, 7, 6, INK, false)
+	_px(c, girl - 2 + bow * 0.6, foot - 18 + bow, 5, 5, INK, false)
+	if t < 130:
+		_px(c, girl - 2 + step * 3, foot - 1, 2, 1, Color("f6dfb8"), false)
+	for i in 8:   # her scarf
+		_px(c, girl - 3 - i, foot - 12 + bow + roundf(sin(float(m.tick) / 8.0 + float(i) * 0.7)), 1, 2, DOOR_DARK, false)
+	if t > 250:   # hand in hand
+		_px(c, girl + 3, foot - 9 + bow, kx - girl - 6, 1, INK, false)
+
+
+## Bare planks at the watch tower's foot. Open: a cot, a rolled bandage and a lamp, where someone was once made well.
+static func _infirmary(m, c: CanvasItem, o: Vector2, s: Dictionary) -> void:
+	if not s.open:
+		return
+	var u := clampf(float(s.t) / 24.0, 0.0, 1.0)
+	var w := roundf(38.0 * u)
+	var x := o.x + 21.0 - floorf(w / 2.0)
+	_px(c, x - 1, o.y - 41, w + 2, 41, Color(VIOLET, 0.7 if s.t < 60 else 0.25), false)
+	_px(c, x, o.y - 40, w, 40, Color("150a10"), false)
+	if u < 1.0:
+		return
+	var l := o.x + 2.0
+	_glow(m, c, Vector2(l + 28, o.y - 28), VIOLET, 0.3, false, 4)
+	_px(c, l + 3, o.y - 9, 22, 2, PALE.darkened(0.5), false)      # the cot, its blanket turned down
+	_px(c, l + 3, o.y - 12, 6, 3, PALE, false)
+	_px(c, l + 9, o.y - 11, 16, 3, PALE.darkened(0.2), false)
+	_px(c, l + 12, o.y - 11, 2, 3, DOOR, false)
+	_px(c, l + 4, o.y - 7, 1, 7, WOOD, false)
+	_px(c, l + 23, o.y - 7, 1, 7, WOOD, false)
+	_px(c, l + 4, o.y - 27, 14, 1, WOOD, false)                    # a shelf: two jars and a roll
+	_px(c, l + 5, o.y - 31, 3, 4, IRON.darkened(0.2), false)
+	_px(c, l + 10, o.y - 30, 3, 3, VIOLET.darkened(0.3), false)
+	_px(c, l + 14, o.y - 29, 4, 2, PALE, false)
+	_px(c, l + 28, o.y - 40, 1, 8, IRON.darkened(0.4), false)
+	if s.t < RISE:
+		_ward_lamp(m, c, Vector2(l + 28, o.y - 32.0 - _lift(s) * 0.3), _fade(s), false)
+
+
+static func _ward_lamp(m, c: CanvasItem, at: Vector2, a: float, gray: bool) -> void:
+	_px(c, at.x - 1, at.y, 3, 1, Color(IRON, a), gray)
+	_px(c, at.x - 2, at.y + 1, 5, 6, Color(VIOLET.darkened(0.25), a), gray)
+	_px(c, at.x - 1, at.y + 2 + (int(m.tick) / 13) % 2, 3, 4, Color(Color("f0d8ff"), a), gray)
+	_px(c, at.x - 2, at.y + 7, 5, 1, Color(IRON.darkened(0.3), a), gray)
+
+
 # ---------------------------------------------------------------- what has gone home
 
 static func _home(m, c: CanvasItem, g, gray: bool) -> void:
@@ -166,3 +365,31 @@ static func _home(m, c: CanvasItem, g, gray: bool) -> void:
 		# the missing piece of the bell, leaning at the foot of the tower it fell from
 		var at: Vector2 = m._screen(1246.0, g.ground)
 		_shard(c, at, 1.0, gray)
+	if f.has("red_brazier"):
+		# a drum by the drummer's place, turned up to sit on, with the sticks across it
+		var d: Vector2 = m._screen(1044.0, g.ground)
+		_px(c, d.x - 7, d.y - 10, 14, 10, DOOR_DARK, gray)
+		_px(c, d.x - 7, d.y - 11, 14, 2, PALE, gray)
+		_px(c, d.x - 7, d.y - 2, 14, 1, PALE.darkened(0.4), gray)
+		for i in 7:
+			_px(c, d.x - 7 + i * 2, d.y - 9 + (i % 2) * 6, 1, 2, PALE.darkened(0.3), gray)
+		var tap := 1.0 if g.frame % g.secrets.BEAT_GAP < 6 else 0.0
+		for i in 9:
+			_px(c, d.x - 4 + i, d.y - 12 - floorf(i / 3.0) - (tap if i > 3 else 0.0), 1, 1, Color.WHITE if i == 0 else PALE.darkened(0.15), gray)
+			_px(c, d.x + 3 - i, d.y - 12 - floorf(i / 3.0), 1, 1, Color.WHITE if i == 0 else PALE.darkened(0.3), gray)
+	if f.has("red_cairn"):
+		# the smith's wall: two posts, a plank, and the one blade there that will not cut
+		var w: Vector2 = m._screen(3022.0, g.ground)
+		_px(c, w.x - 11, w.y - 28, 2, 28, WOOD.darkened(0.2), gray)
+		_px(c, w.x + 9, w.y - 28, 2, 28, WOOD.darkened(0.2), gray)
+		_px(c, w.x - 12, w.y - 27, 24, 15, WOOD, gray)
+		_px(c, w.x - 12, w.y - 27, 24, 1, WOOD.lightened(0.25), gray)
+		_px(c, w.x - 12, w.y - 20, 24, 1, WOOD.darkened(0.35), gray)
+		_spear(c, w + Vector2(0, -17), 1.0, gray)
+	if f.has("red_playbill"):
+		_bill(c, m._screen(988.0, g.ground - 26.0), gray)
+	if f.has("red_infirmary"):
+		var l: Vector2 = m._screen(712.0, g.ground - 30.0)
+		_glow(m, c, l + Vector2(0, 5), VIOLET, 0.35, gray, 4)
+		_px(c, l.x - 6, l.y - 1, 7, 1, IRON.darkened(0.3), gray)
+		_ward_lamp(m, c, l, 1.0, gray)
