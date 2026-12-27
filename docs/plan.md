@@ -16,7 +16,7 @@ Updated 2026-12-09. The design doc is `Chroma_Hollow_GDD.pdf`; your art picks ar
 | Color in the village | No one there knows of it, so the red flash is the first color anyone has seen |
 | Stance swaps | You swap stances in combat, and it feeds combos (the doc had this as Proposed) |
 | Sound for now | Placeholder bell and hit sounds and a short training tune, made by Claude |
-| Health and death | Five hits. Every third clean parry gives one back. If you fall, you return to the last lantern you lit and lose nothing |
+| Health and death | Five hits, six once all 23 secrets are found (2026-12-27). Every third clean parry gives one back. If you fall, you return to the last lantern you lit and lose nothing |
 | Getting to know Sable | The village is longer (2026-12-13: a shore lane of a low wall and two sheds before the roofs, so more of the run is the two of them side by side) and opens with Iris and Sable together: a rooftop race where Sable does each move first and waits at the hard spots, then a quiet moment side by side on the bell tower roof, looking at the moon. Sable then fights the field husks beside her, and they walk on to the yard for training (2026-12-09) |
 | The Red Kingdom's look | Monochrome red, as Gray Hollow is monochrome gray, with no gray anywhere in it except Iris: ground, sky, backdrops, foreground, beasts, engines and every figure but Iris are all in a ramp from near-black blood to pale rose; Iris stays gray, lit by the red environment with a red sheen, with red accents (war banners, red hints on the war beasts, red cloth and stains) before the boss. The banner bearer is fully red, the brightest and most saturated red in the world, as the thief of it all (settled by the user 2026-12-09: Iris gray with red sheen, everything else painted red) |
 | Taking the red | Liberating the red restores it to the base kingdom. The Red Kingdom itself stays red, and the old blood still shows across the field (2026-12-09) |
@@ -642,3 +642,10 @@ Guessed: the paintings, the slab's height, that a foe's beam may still light the
 - **Hospice.** The dome (five stars, 2120 to 2254): a painted night sky, which the starkeeper copies on a board. The ward curtain (1700): a puppet stage; a second seat stands by the understudy.
 
 Guessed in both: where the stars stand, how near the stitcher must be to the curtain (170 px), and all the pictures.
+
+### Piece 7: the bell and the sixth hit (2026-12-27)
+
+- **All 23 found** (`Secrets.COUNT`; a test counts them in the level files). Wherever she is, the bell is heard at once and she has one hit more. In Gray Hollow it hangs whole in the tower, its crack a seam of gold, and tolls a moment after she comes home and then about every 25 seconds, softer the farther off she is. The piece that leaned at the tower's foot is part of it again.
+- **The sixth hit** is `Sim.max_hp()`: the marks on screen, what a lantern gives back and what a parry can mend all follow it. It is worked out from what she has found, so it needs nothing new in the save. It carries into the last keeper's fight.
+- **Hollow mode stays at three hits.** Nobody has decided this; it was read from the mode's own rule.
+- **Sound.** Every opening, the straw dummy, the drummer's beat, the chorister's hum and the bell have a sound, all borrowed from those the game already had. Nobody has listened to them.

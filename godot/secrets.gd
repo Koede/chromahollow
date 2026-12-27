@@ -25,9 +25,13 @@ extends RefCounted
 ##
 ## It opens once and for good: opening it is finding it.
 ##
+## When all COUNT are found the bell is whole and hangs in its tower again: it is heard wherever she is, she can take a
+## sixth hit from then on (Sim.max_hp), and it tolls now and then in the village.
+##
 ## In Gray Hollow `calls` lists the ways back (hub.gd) to a finished world that has one she could open now, so that the
 ## raven and a few specks can say which trip is worth making.
 
+const COUNT := 23
 const CUT_REACH := 40.0
 const THIRD_REACH := 64.0
 const BEHIND := 12.0      # how far past it she may stand and still reach it
@@ -40,12 +44,16 @@ const STAND_X := 34.0
 const STRAW_SWAY := 24    # frames the dummy rocks after a cut
 const BEAT_GAP := 96      # Gray Hollow: frames between the drummer's soft beats ...
 const HUM_GAP := 540      # ... and between the chorister's hums
+const TOLL_FIRST := 110   # frames after she comes home before the whole bell tolls ...
+const TOLL_GAP := 1500    # ... and between one toll and the next
+const TOLL_SWING := 260   # how long it swings after one
 const HEAR_X := 170.0     # ... and how near she hears it
 const LONG_AGO := 100000  # the age of one that was open before she came in
 
 var g: Variant
 var here: Array = []      # this level's: {id, needs, how, x, floor, art, open, t (frames since it opened)}
 var calls: Array = []     # {id, world, x, floor}: the ways back to a world with something new for her
+var toll_t := LONG_AGO    # frames since the bell last tolled
 var found := {}           # id -> true for every secret she has found, in every world
 
 
@@ -123,6 +131,16 @@ func open(s: Dictionary) -> void:
 	g.events.append({"type": "secret", "id": s.id, "color": s.needs[0], "art": s.art, "pos": Vector2(s.x, s.floor - 18.0)})
 	if s.get("mends", false):
 		_mend(s)
+	if whole():
+		if not g.hollow:   # there nothing mends, and there is no sixth
+			g.iris.hp = mini(g.iris.hp + 1, g.max_hp())
+		toll_t = 0
+		g.events.append({"type": "bell_home", "first": true})
+
+
+## Every one of them found.
+func whole() -> bool:
+	return found.size() >= COUNT
 
 
 func _mend(s: Dictionary) -> void:
@@ -221,6 +239,10 @@ func _met(s: Dictionary) -> bool:
 
 ## The small sounds of what has gone home, for when she is near them.
 func _at_home() -> void:
+	toll_t += 1
+	if whole() and toll_t > TOLL_SWING and g.frame % TOLL_GAP == TOLL_FIRST:
+		toll_t = 0
+		g.events.append({"type": "bell_home", "first": false})
 	if found.has("red_brazier") and g.frame % BEAT_GAP == 0:
 		_hear("beat", "drummer")
 	if found.has("blue_songbook") and g.frame % HUM_GAP == HUM_GAP / 2:

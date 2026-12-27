@@ -1126,6 +1126,7 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		secrets.call_home(hub)
 	else:
 		secrets.load_level([] if stage == "home" else lv.get("secrets", []), carry)
+	iris.hp = max_hp()
 	if carry.get("visit", false) and Quiet.WORLDS.has(stage):
 		quiet = Quiet.new(self, String(carry.get("from", "")))
 		quiet.begin(lv)
@@ -6276,8 +6277,11 @@ func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 			events.append({"type": "death"})
 
 
+## Five hits, and a sixth once every secret is found and the bell is back in its tower (secrets.gd). Hollow mode has its own.
 func max_hp() -> int:
-	return HOLLOW_HP if hollow else MAX_HP
+	if hollow:
+		return HOLLOW_HP
+	return MAX_HP + (1 if secrets != null and secrets.whole() else 0)
 
 
 ## Hollow mode on or off. Her health is kept as it is, but never above what the mode allows.
@@ -6291,7 +6295,7 @@ func _count_parry(f: Foe) -> void:
 	heal_count += 1
 	if heal_count >= PARRIES_TO_HEAL:
 		heal_count = 0
-		if not hollow and iris.hp < MAX_HP:
+		if not hollow and iris.hp < max_hp():
 			iris.hp += 1
 			events.append({"type": "heal"})
 	if f != null and f.kind == "sable" and training == "on":

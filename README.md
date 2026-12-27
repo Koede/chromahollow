@@ -71,11 +71,11 @@ The blue world, after the Red Kingdom (`godot/blue.json`, 10,700 px). The ferrym
 
 A short walk back into Gray Hollow, still gray except for small red accents: roofs and doors, the bell tower's rope and a torn flag on it, washing across the lanes, flowers in the grass, berries on the last tree. She comes in where the spark was, at the far right end of Gray Hollow, and walks left the whole way home: past the yard, the ruins and the court, then up the village itself (its roofs, and the bell tower, climbed the same way she once wall-clung it with Sable) to a red cloth now tied on the tower, where they once sat. No fighting, no words: she stops, the cloth moves in the wind, and the last card comes.
 
-Five hits of health; every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
+Five hits of health, and a sixth once every secret is found (three in Hollow mode, always); every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
 
 ### Secrets
 
-Some places in worlds she already knows open only to a color she took elsewhere, with a move she already has. Once she owns the color, a few specks of it gather at the spot and the raven goes and sits by it; before that nothing shows. Each holds one small thing, which goes home to Gray Hollow, and what she has found is saved the moment she finds it.
+Some places in worlds she already knows open only to a color she took elsewhere, with a move she already has. Once she owns the color, a few specks of it gather at the spot and the raven goes and sits by it; before that nothing shows. Each holds one small thing, which goes home to Gray Hollow, and what she has found is saved the moment she finds it. There are 23; with all of them found the bell hangs whole in its tower again, tolls now and then, and gives her a sixth hit.
 
 In Gray Hollow, once it is the hub: the first cottage's red door by the ruins (red, the third cut), the water at the foot of the bell tower (blue, any cut), and the dark window of the last house before the field (yellow, any cut).
 
@@ -134,5 +134,5 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
-- Of the secrets that reopen once a color is back, the 23 are in, but not yet what finding them all gives (see "The reopening secrets" in `docs/plan.md`).
+- The 23 reopening secrets are checked by tests and by pictures of each one, not by a person playing them; what each holds and how it looks is a first guess.
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.
