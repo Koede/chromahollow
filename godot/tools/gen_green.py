@@ -41,6 +41,10 @@ seeds.append({"id": "s1", "x": 2420, "base": G, "top": G})
 swings = [{"id": "s1", "x": 2510, "y": G - 120, "len": 110}]
 
 # The Overgrowth's survivor: the seedkeeper, last of the green people, past the fourth wall and before the garden.
+# the reopening secrets (godot/secrets.gd): a branch no jump reaches without a spring, and a ring on the pit's far lip
+secrets = [
+    {"id": "green_nest", "needs": ["lime"], "how": "stand", "x": 2800, "floor": -14, "perch": [2782, -14], "art": "nest"},
+    {"id": "green_can", "needs": ["teal"], "how": "third", "x": 2620, "floor": 150, "art": "can"}]
 survivors = [{"id": "seedkeeper", "x": 5020,
               "line": "THEY CUT US BACK TO THE ROOT. THE ROOT REMEMBERS. GO ON AND LET IT GROW."}]
 
@@ -74,10 +78,10 @@ lv = {
             "grows; green's own third cut is both), then the Gardener's garden and the way out over the last cliff.",
     "name": "THE VERDANT OVERGROWTH",
     "width": WIDTH, "ground": G, "top": -200, "light": 1,
-    "solids": solids, "platforms": [],
+    "solids": solids, "platforms": [[2766, -14, 68]],
     "pits": [[2420, 2600]],
     "lanterns": [40, 900, 1900, 2380, 3400, 4400, 5100, 5800],
-    "seeds": seeds, "swings": swings, "survivors": survivors,
+    "secrets": secrets, "seeds": seeds, "swings": swings, "survivors": survivors,
     "arena": list(ARENA), "bed": BED, "exit": EXIT,
     "foes": foes,
 }

@@ -1747,7 +1747,9 @@ func _react() -> void:
 				_write_save()   # kept at once: closing the game here does not shut it again
 				_play("chime", 1.35, -2.0)
 				_play({"door": "seal", "ice": "glance", "window": "kindle", "brazier": "whump", "cairn": "crunch", "playbill": "applause",
-					"infirmary": "creak"}.get(e.art, "swell"), 1.1, -4.0)
+					"infirmary": "creak", "lens": "kindle", "moth": "clink", "view": "swell", "garden": "seal",
+					"choir": "rustle", "chapel": "chime", "gallery": "swell", "rowboat": "gush",
+					"nest": "wing", "can": "chain", "hatch": "crash", "honey": "clink", "dome": "swell", "stage": "applause"}.get(e.art, "swell"), 1.1, -4.0)
 				_burst(e.pos, 12, Color(Colors.rgb(e.color), 0.9), 1.6, 0.03, 34)
 			"straw":
 				_play("rustle", 0.8, -2.0)
@@ -1756,6 +1758,8 @@ func _react() -> void:
 				match String(e.what):
 					"beat":
 						_play("thud", 1.5, -14.0)
+					"hum":
+						_play("lullaby", 0.75, -13.0)
 			"raven_flap":
 				_play("wing", 1.0 + 0.05 * float(tick % 3), -9.0)
 			"raven_land":
@@ -3164,7 +3168,10 @@ func _paint_back(c: CanvasItem) -> void:
 				if i <= game.lit:
 					c.draw_texture(_texture(atlas.lantern.file), at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
 					c.draw_rect(Rect2(at.x - 2, at.y - 27, 4, 4), Color(0.7, 0.85, 1.0))
+			_paint_tertiary(c)
+			SecretsPaint.paint(self, c, game, false)
 			_paint_survivors_here(c)
+			RavenPaint.paint(self, c, game, bloom)
 			return
 		if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
 			# once the red is back, the middle distance is stained too, coming in as the old blood spreads
@@ -4711,7 +4718,8 @@ func _paint_afterlight(c: CanvasItem) -> void:
 		var bl: bool = game.light.is_lit("s_gb")
 		# the door: a frame, two lenses (the yellow one lit once her shine has found it), and a seam that stays shut
 		c.draw_rect(Rect2(door.x - 12, door.y - 84, 24, 84), Color(LIGHT_DARK, 0.9), false, 1.0)
-		c.draw_line(Vector2(door.x, door.y - 84), Vector2(door.x, door.y), Color(LIGHT_DARK, 0.9), 1.0)
+		if not game.green_open():
+			c.draw_line(Vector2(door.x, door.y - 84), Vector2(door.x, door.y), Color(LIGHT_DARK, 0.9), 1.0)
 		c.draw_circle(door + Vector2(0, -24), 4.0, LIGHT_BEAM if yl else LIGHT_DARK)
 		c.draw_circle(door + Vector2(0, -66), 4.0, Color(0.55, 0.7, 1.0) if bl else Color(0.2, 0.25, 0.35))
 	if level.has("green"):

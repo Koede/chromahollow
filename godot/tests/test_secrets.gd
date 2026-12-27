@@ -94,9 +94,13 @@ func gray_hollow() -> void:
 	check("from the roof over it the window is out of reach", chain(up, "yellow", 1545.0, 92.0, 1) == 0)
 
 
+## Found already, so that the raven has no way back to show and looks only at the village's own.
+const ELSEWHERE := ["yellow_lamps", "yellow_road", "yellow_lamplighter"]
+
+
 func raven_in_the_village() -> void:
 	for t: Array in [["gray_door", ["red"], 2600.0], ["gray_window", ["red", "yellow"], 1700.0]]:
-		var g := hub(t[1])
+		var g := hub(t[1], ELSEWHERE)
 		var s: Dictionary = g.secrets.get_secret(t[0])
 		var there := false
 		for i in 400:

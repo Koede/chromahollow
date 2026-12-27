@@ -81,6 +81,12 @@ In Gray Hollow, once it is the hub: the first cottage's red door by the ruins (r
 
 In the Red Kingdom, three of them behind doors the red slash opens: the shed on the siege road holds a cold brazier (orange, the axe's line of flame) and a cairn (vermilion, the third cut); the torn playbill on the field has a straw dummy by it (magenta, four landed cuts in a row); and the foot of the watch tower is a seam (purple, the third cut).
 
+In the Golden Sanctum, each floor has a dark lens that only her own light finds: hold the shine straight up in the Reflectory and the Works, and up at a slant in the Lenswalk. The wall behind the Reflectory's two acolytes opens when both are in amber's resin at once, the slab over the last road takes a lime spring and a second jump, and the half-gate at the road's end opens to her light on both its lenses (yellow and blue).
+
+In the Drowned Cathedral: a crack at the foot of the wall past the cistern (green, the third cut), a seam past the second tide well (purple, the third cut), four stars up to a gallery over the bell-ringer (indigo), and an iron ring on the first pool's bank (teal, the third cut).
+
+In the Verdant Overgrowth: a bough past the swing that takes a lime spring and a second jump, and a ring on the far lip of the swing's pit (teal, the third cut). In the Ember Hearth: a rusted hatch before the Hearthwarden's hall (vermilion, the third cut) and the wall of the market room, when two of its tenders are in resin at once (amber). In the Violet Hospice: five stars up to the Rotunda's dome (indigo), and the ward curtain in the entry corridor, which an ovation on the stitcher draws (magenta).
+
 ### Going back
 
 A finished world is not offered again as a new one, but its color wakes the way back to it. In Gray Hollow, wearing gray, the ways lead to new worlds as before; wearing a finished world's color:
@@ -128,5 +134,5 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
-- Of the secrets that reopen once a color is back, only Gray Hollow's three and the Red Kingdom's four are in (see "The reopening secrets" in `docs/plan.md`).
+- Of the secrets that reopen once a color is back, the 23 are in, but not yet what finding them all gives (see "The reopening secrets" in `docs/plan.md`).
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.

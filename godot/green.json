@@ -67,7 +67,13 @@
    "plateau"
   ]
  ],
- "platforms": [],
+ "platforms": [
+  [
+   2766,
+   -14,
+   68
+  ]
+ ],
  "pits": [
   [
    2420,
@@ -83,6 +89,32 @@
   4400,
   5100,
   5800
+ ],
+ "secrets": [
+  {
+   "id": "green_nest",
+   "needs": [
+    "lime"
+   ],
+   "how": "stand",
+   "x": 2800,
+   "floor": -14,
+   "perch": [
+    2782,
+    -14
+   ],
+   "art": "nest"
+  },
+  {
+   "id": "green_can",
+   "needs": [
+    "teal"
+   ],
+   "how": "third",
+   "x": 2620,
+   "floor": 150,
+   "art": "can"
+  }
  ],
  "seeds": [
   {
