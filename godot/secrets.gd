@@ -11,6 +11,12 @@ extends RefCounted
 ##               third   the third cut of that chain, within THIRD_REACH, as at a sealed door
 ##               flame   the axe's line of flame (orange), laid across it
 ##               ovation the fourth landed cut in a row (magenta), on the straw dummy that stands at `dummy`
+##               shine   her own shine crossing the lens at `lens` [x, y], going one of the ways in `aims` (light.gd's
+##                       directions). No socket stands there, so no lamp's beam is stopped by it or lights it
+##               gate    both lenses of the Golden Sanctum's half-gate burning (Sim.green_open)
+##               resin   `need` foes within RESIN_X of it in amber's resin at the same time
+##               stand   standing on it: it is a ledge that only its color's power reaches
+##               applause  an ovation (magenta's fourth landed cut in a row) on a foe within APPLAUSE_X of it
 ##   behind    the id of a sealed way (`seals`) it is behind, which has to be cut open first; a found one's is open
 ##   mends     true: it mends her fully as it opens, and once on every later visit when she stands at it
 ##   x         where it is; `floor`  the height she must stand at to reach it (the ground if left out)
@@ -27,8 +33,13 @@ const THIRD_REACH := 64.0
 const BEHIND := 12.0      # how far past it she may stand and still reach it
 const FLOOR_NEAR := 20.0
 const FLAME_NEAR := 6.0
+const LENS_HALF := 7.0
+const RESIN_X := 150.0
+const APPLAUSE_X := 170.0
+const STAND_X := 34.0
 const STRAW_SWAY := 24    # frames the dummy rocks after a cut
 const BEAT_GAP := 96      # Gray Hollow: frames between the drummer's soft beats ...
+const HUM_GAP := 540      # ... and between the chorister's hums
 const HEAR_X := 170.0     # ... and how near she hears it
 const LONG_AGO := 100000  # the age of one that was open before she came in
 
@@ -59,6 +70,10 @@ func load_level(entries: Array, carry: Dictionary) -> void:
 			for w: Dictionary in g.seals:
 				if w.id == s.behind:
 					w.open = true
+		if s.open and s.how == "gate":
+			for id: String in ["s_gy", "s_gb"]:
+				g.light.sockets[id].done = true
+				g.light.sockets[id].lit = true
 
 
 ## In the hub: which finished worlds have a secret she could open now, and where the way back to each begins. The places
@@ -150,6 +165,13 @@ func _straw(s: Dictionary) -> void:
 		open(s)
 
 
+## An ovation has landed on a foe.
+func ovation(f: Variant) -> void:
+	for s: Dictionary in here:
+		if s.how == "applause" and openable(s) and reachable(s) and absf(f.x - s.x) <= APPLAUSE_X and absf(f.y - s.floor) < 60.0:
+			open(s)
+
+
 ## Once a frame.
 func step() -> void:
 	var p: Variant = g.iris
@@ -158,20 +180,51 @@ func step() -> void:
 			s.t += 1
 			if s.get("mends", false) and not s.mended and p.on_ground and p.hp < g.max_hp() and absf(p.x - s.x) < 24.0 and absf(p.y - s.floor) < FLOOR_NEAR:
 				_mend(s)
-		elif s.how == "flame" and openable(s) and reachable(s):
-			for t: Dictionary in g.trails:
-				if s.x >= t.x0 - FLAME_NEAR and s.x <= t.x1 + FLAME_NEAR and absf(s.floor - t.y) < 10.0:
-					open(s)
-					break
+		elif openable(s) and reachable(s) and _met(s):
+			open(s)
 		s.straw = maxi(0, s.straw - 1)
 	if g.hub != null:
 		_at_home()
+
+
+## The ones no cut opens by itself: is what it waits for so, this frame?
+func _met(s: Dictionary) -> bool:
+	var p: Variant = g.iris
+	match String(s.how):
+		"flame":
+			for t: Dictionary in g.trails:
+				if s.x >= t.x0 - FLAME_NEAR and s.x <= t.x1 + FLAME_NEAR and absf(s.floor - t.y) < 10.0:
+					return true
+		"shine":
+			if g.light == null or not p.shining:
+				return false
+			var lens := Rect2(float(s.lens[0]) - LENS_HALF, float(s.lens[1]) - LENS_HALF, LENS_HALF * 2.0, LENS_HALF * 2.0)
+			for b: Variant in g.light.beams:
+				if b.owner_id != "iris" or b.hostile:
+					continue
+				for i in b.points.size() - 1:
+					var way: Vector2 = b.points[i + 1] - b.points[i]
+					if way.length() > 1.0 and s.aims.has(float(g._dir_of(way.normalized()))) and g.light.segment_enters(b.points[i], b.points[i + 1], lens) >= 0.0:
+						return true
+		"gate":
+			return g.green_open()
+		"resin":
+			var stuck := 0
+			for f: Variant in g.foes:
+				if f.resin > 0 and f.state != "dead" and f.state != "gone" and absf(f.x - s.x) <= RESIN_X and absf(f.y - s.floor) < 60.0:
+					stuck += 1
+			return stuck >= int(s.need)
+		"stand":
+			return p.on_ground and absf(p.x - s.x) <= STAND_X and absf(p.y - s.floor) < 2.0
+	return false
 
 
 ## The small sounds of what has gone home, for when she is near them.
 func _at_home() -> void:
 	if found.has("red_brazier") and g.frame % BEAT_GAP == 0:
 		_hear("beat", "drummer")
+	if found.has("blue_songbook") and g.frame % HUM_GAP == HUM_GAP / 2:
+		_hear("hum", "chorister")
 
 
 func _hear(what: String, who: String) -> void:

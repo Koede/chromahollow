@@ -115,6 +115,11 @@
    8040,
    80,
    200
+  ],
+  [
+   2164,
+   -114,
+   64
   ]
  ],
  "pits": [
@@ -1955,5 +1960,64 @@
   11200,
   11540
  ],
-  "survivors": [{"id": "nurse", "x": 11000, "line": "THEY CALLED IT A FEVER. IT WAS THE COLOR, TRYING TO LEAVE."}]
+ "survivors": [
+  {
+   "id": "nurse",
+   "x": 11000,
+   "line": "THEY CALLED IT A FEVER. IT WAS THE COLOR, TRYING TO LEAVE."
+  }
+ ],
+ "stars": [
+  [
+   2120,
+   104,
+   30
+  ],
+  [
+   2172,
+   56,
+   30
+  ],
+  [
+   2224,
+   8,
+   30
+  ],
+  [
+   2176,
+   -40,
+   30
+  ],
+  [
+   2128,
+   -80,
+   30
+  ]
+ ],
+ "secrets": [
+  {
+   "id": "purple_sky",
+   "needs": [
+    "indigo"
+   ],
+   "how": "stand",
+   "x": 2196,
+   "floor": -114,
+   "perch": [
+    2176,
+    -114
+   ],
+   "art": "dome"
+  },
+  {
+   "id": "purple_stage",
+   "needs": [
+    "magenta"
+   ],
+   "how": "applause",
+   "x": 1700,
+   "floor": 150,
+   "art": "stage"
+  }
+ ]
 }

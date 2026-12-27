@@ -612,3 +612,33 @@ Guessed: choosing by the color she wears, the lantern's color for the ferryman's
 - **The watch tower's foot, 2304.** The third purple cut opens a field infirmary that mends her fully, then and once on every later visit; not in Hollow mode, where nothing mends. Its lamp hangs at the nurse's house.
 
 Guessed: what the shadow play shows, where the dummy stands, the once a visit, and all the pictures.
+
+### Piece 4: the Golden Sanctum's six (2026-12-27)
+
+Listed in `godot/yellow.json` (its generator is not in the repository, so the file is edited by hand). New ways to open one: `shine`, `gate`, `resin` and `stand`.
+
+- **The three lenses (1580, 2780, 3950).** They are not sockets of the tower: nothing stands in a lamp's way there and no lamp can light them, only a beam that leaves her own shield (`shine`, with the directions that count in `aims`). The Lenswalk's has a hood beneath, so it wants a slant. Each lights a painting on the wall (hands lifting lamps; people on a road; the lamplighter alone on it), and at home one lantern burns gold for each.
+- **The gallery (1370).** Both acolytes in resin at the same time: a moth in amber, for a shelf that now stands by the archivist.
+- **The slab over the last road (5240).** 160 px up: her best without a spring is about 143, a spring and the second jump reach it. Once, the whole tower is seen from there with its lamps coming on. A flower goes home to the grafter's bed.
+- **The half-gate (5840).** It can open on a first visit if blue came first. A walled garden with a green shoot, for the seedkeeper's pot; a smaller one stays.
+
+Guessed: the paintings, the slab's height, that a foe's beam may still light the low lens as before, and all the pictures.
+
+### Piece 5: the Drowned Cathedral's four (2026-12-27)
+
+- **Stars and ice in one level.** The leaning colors' rules used to rebuild her ledges from the level's own list each frame, which would have dropped the ice slab and the boat. In the Cathedral and the Hospice they now add the stars to what the world has laid. `tests/test_secrets_worlds.gd` stands her on the boat, and on a slab, with stars in the level.
+- **Past the cistern wall (5500, green).** A vine lifts the stone on a small choir; its songbook goes to the chorister, who hums when she is near.
+- **Past the second well (7790, purple).** A chapel with a violet window; one pane goes in a village house.
+- **Over the bell-ringer (indigo).** Four stars, seen only once she has indigo, up to a gallery under a broken roof. Its star chart goes to the starkeeper.
+- **The first pool's bank (1110, teal).** The undertow draws a rowboat up through the ice; it floats under the jetty.
+- **The raven** was never drawn in the Cathedral, though it was there. It is now, since it has to point the way.
+
+### Piece 6: the Overgrowth, the Hearth and the Hospice (2026-12-27)
+
+`godot/tools/gen_green.py` and `gen_purple.py` hold theirs (and the Hospice's survivor, who was missing from it); `orange.json` is edited by hand. One new way to open: `applause`, an ovation on a foe near it.
+
+- **Overgrowth.** The bough (2800, 164 px up; moved 40 px on from the plan so that no throw off the vine reaches it): a nest with a gray feather, now in the village's last tree. The ring (2620): a watering can, by the seedkeeper's pot.
+- **Ember Hearth.** The hatch (4235): a pantry; the baker's window shows bread, and the oven peel leans by the hut. The market room (2720): a honey jar for the archivist's shelf.
+- **Hospice.** The dome (five stars, 2120 to 2254): a painted night sky, which the starkeeper copies on a board. The ward curtain (1700): a puppet stage; a second seat stands by the understudy.
+
+Guessed in both: where the stars stand, how near the stitcher must be to the curtain (170 px), and all the pictures.

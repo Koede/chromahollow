@@ -57,6 +57,8 @@ func chain(g: Sim, color: String, x: float, y: float, facing: int, cuts := 3) ->
 		if g.swing_n != was:
 			made += 1
 			was = g.swing_n
+		if made >= cuts and g.iris.state == "free" or made == 0 and i > 30:
+			break
 	return n
 
 
@@ -67,6 +69,8 @@ func axe(g: Sim, color: String, x: float, y: float, facing: int) -> int:
 	var n := 0
 	for i in 110:
 		n += tick(g, {"heavy": i == 0})
+		if i > 20 and g.iris.state == "free":
+			break
 	return n
 
 
@@ -93,6 +97,38 @@ func everything(g: Sim, xs: Array, y: float) -> int:
 	if g.owns("yellow"):
 		for t: Array in xs:
 			n += shine(g, t[0], y, t[1])
+	return n
+
+
+## The best she can do for height with no spring: a run, both jumps and the dash, over many timings, up held for a ledge.
+## Returns whether she ever stood at `high`.
+func climbs(g: Sim, x: float, y: float, high: float) -> bool:
+	for dj in range(13, 29, 2):
+		for dash in [-1, 25, 29, 33, 37, 41, 45]:
+			for from: float in [-150.0, -110.0, -70.0, -20.0]:
+				put(g, x + from, y, 1)
+				g.iris.jumps = 2
+				g.iris.dash_ready = true
+				g.iris.dodge_cooldown = 0
+				g._wear("")
+				for i in 90:
+					g.step({"right": true, "up": true, "jump": i == 0 or i == dj, "dodge": i == dash})
+					if g.iris.on_ground and absf(g.iris.y - high) < 1.0:
+						return true
+					if i > 20 and g.iris.on_ground:
+						break
+	return false
+
+
+## The lime way: the third cut plants a spring under the ledge, she steps on it, and jumps once more at the top.
+func spring_up(g: Sim, x: float, y: float) -> int:
+	var n := chain(g, "lime", x - 30.0, y, 1)
+	put(g, x, y, 1)
+	var jumped := false
+	for i in 140:
+		var top: bool = not jumped and not g.iris.on_ground and g.iris.vy > -0.6
+		n += tick(g, {"up": true, "jump": top})
+		jumped = jumped or top
 	return n
 
 
@@ -140,14 +176,14 @@ func raven(w: String, id: String, owned: Array, y: float) -> void:
 	g = world(w, owned, [id])
 	put(g, from, y, 1)
 	check("... not once it is found", g.raven._spot().get("id", "") != id)
-	g = world(w, [w])
+	g = world(w, [w].filter(func(k: String) -> bool: return k != s.needs[0]))
 	put(g, from, y, 1)
 	check("... nor before she can open it", g.raven._spot().get("id", "") != id)
 
 
 func _init() -> void:
 	var only := OS.get_cmdline_user_args()
-	for w: String in ["red"]:
+	for w: String in ["red", "yellow", "blue", "green", "orange", "purple"]:
 		if only.is_empty() or only.has(w):
 			call(w)
 	print("%d failed" % failures)
@@ -209,3 +245,266 @@ func put_only(g: Sim, x: float) -> void:
 	var hp: int = g.iris.hp
 	put(g, x, 150.0, 1)
 	g.iris.hp = hp
+
+
+# ---------------------------------------------------------------- the Golden Sanctum
+
+func yellow() -> void:
+	var hall := -130.0
+	var road := -530.0
+	var up := func(x: float, y: float, dir: int) -> Callable:
+		return func(g: Sim) -> int:
+			alone(g)
+			put(g, x, y, dir)
+			g._wear("yellow")
+			var n := 0
+			for i in 40:
+				n += tick(g, {"up": true, "shine": true})
+			return n
+	ask("yellow", "yellow_lamps", [[1570.0, 1], [1590.0, -1]], hall, up.call(1570.0, hall, 1))
+	ask("yellow", "yellow_road", [[2770.0, 1], [2790.0, -1]], -330.0, up.call(2770.0, -330.0, 1))
+	var slant := func(g: Sim) -> int:
+		alone(g)
+		put(g, 3870.0, road, 1)
+		g._wear("yellow")
+		var n := 0
+		for i in 40:
+			n += tick(g, {"up": true, "right": i > 2, "shine": true})
+		return n
+	ask("yellow", "yellow_lamplighter", [[3870.0, 1], [4030.0, -1], [3940.0, 1]], road, slant)
+	var g := world("yellow", ["yellow"])
+	check("straight up, the Lenswalk's hood is in the way", up.call(3940.0, road, 1).call(g) == 0)
+
+	# only her own light: every lamp there is, turned on it from every side
+	g = world("yellow", ["yellow"])
+	alone(g)
+	for id: String in ["yellow_lamps", "yellow_road", "yellow_lamplighter"]:
+		var s := g.secrets.get_secret(id)
+		put(g, s.x - 60.0, s.floor, 1)
+		for d in 8:
+			var from: Vector2 = Vector2(s.lens[0], s.lens[1]) - g.light.DIRS[d] * 50.0
+			g.light.add_lamp("t%s%d" % [id, d], from, d, true)
+	var n := 0
+	for i in 60:
+		n += tick(g)
+	check("no lamp's beam lights them, from any side", n == 0 and g.light.beams.size() >= 24)
+	check("and they are nothing to the tower's own beams", not g.light.sockets.values().any(func(k: Dictionary) -> bool: return absf(k.x - 1580.0) < 4.0 or absf(k.x - 2780.0) < 4.0 or absf(k.x - 3950.0) < 4.0))
+
+	# the amber one wants the two acolytes
+	var both := func(g2: Sim) -> int:
+		var two: Array = g2.foes.filter(func(f: Variant) -> bool: return f.kind == "acolyte" and absf(f.x - 1370.0) < 150.0)
+		var m := 0
+		for f: Variant in two:
+			f.enter(f.rest_state)
+			f.hp = int(f.spec.hp)
+			m += chain(g2, "amber", f.x - 24.0, hall, 1, 1)
+		return m
+	ask("yellow", "yellow_moth", [[1340.0, 1], [1400.0, -1]], hall, both)
+	g = world("yellow", ["yellow", "amber"])
+	var a: Variant = g.foes.filter(func(f: Variant) -> bool: return f.kind == "acolyte" and absf(f.x - 1370.0) < 150.0)[0]
+	check("one in resin is not enough", chain(g, "amber", a.x - 24.0, hall, 1, 1) == 0 and a.resin > 0)
+
+	# the lime one
+	var ledge := -690.0
+	ask("yellow", "yellow_view", [[5230.0, 1], [5250.0, -1]], road, func(g2: Sim) -> int:
+		alone(g2)
+		return spring_up(g2, 5240.0, road))
+	g = world("yellow", ALL.filter(func(k: String) -> bool: return k != "lime"))
+	alone(g)
+	check("no jump of hers reaches the ledge over the last road", not climbs(g, 5240.0, road, ledge))
+	put(g, 5240.0, ledge, 1)
+	check("... and to stand there without lime finds nothing", tick(g) == 0 and g.iris.on_ground)
+
+	# the half-gate: the low lens from the ground, the high one from the top of a jump
+	var gate := func(g2: Sim) -> int:
+		alone(g2)
+		var m := shine(g2, 5780.0, road, 1)
+		put(g2, 5780.0, road, 1)
+		for i in 160:
+			m += tick(g2, {"shine": true, "jump": g2.iris.on_ground and i % 3 == 0})
+		return m
+	ask("yellow", "yellow_garden", [[5780.0, 1]], road, gate)
+	check("the gate stands open on the next visit, both lenses burning", world("yellow", ["yellow", "blue"], ["yellow_garden"]).green_open())
+	g = world("yellow", ["yellow"])
+	gate.call(g)
+	check("without blue the gate is shut", not g.green_open())
+	g = Sim.new("yellow", {"owned": ["red", "blue"]})
+	check("on a first run nothing there is pointed to", g.secrets.here.all(func(s: Dictionary) -> bool: return not g.secrets.openable(s)))
+
+
+# ---------------------------------------------------------------- the Drowned Cathedral
+
+## Up by the stars, in indigo: from each to the next with a jump, and the second jump where one is not enough.
+func by_stars(g: Sim, from: Vector2, high: float) -> int:
+	put(g, from.x, from.y, 1)
+	g._wear("indigo")
+	var n := 0
+	for st: Rect2 in g.tert.stars + [Rect2(high_x(g), high, 1.0, 4.0)]:
+		var to := st.get_center().x
+		var t := 0
+		var twice := false
+		for i in 150:
+			var p := g.iris
+			var there: bool = p.on_ground and absf(p.y - st.position.y) < 1.5
+			if there and i > 2:
+				break
+			var input := {"up": true}
+			if p.on_ground:
+				t += 1
+				twice = false
+				input["jump"] = t % 4 == 1
+			elif not twice and p.vy > -1.0:
+				input["jump"] = true
+				twice = true
+			if absf(to - p.x) > 3.0:
+				input["right" if to > p.x else "left"] = true
+			n += tick(g, input)
+	for i in 10:
+		n += tick(g)
+	return n
+
+
+func high_x(g: Sim) -> float:
+	for s: Dictionary in g.secrets.here:
+		if s.how == "stand":
+			return s.x
+	return 0.0
+
+
+func blue() -> void:
+	ask("blue", "blue_songbook", [[5470.0, 1], [5530.0, -1]], 150.0, func(g: Sim) -> int: return chain(g, "green", 5470.0, 150.0, 1))
+	ask("blue", "blue_window", [[7760.0, 1], [7820.0, -1]], 150.0, func(g: Sim) -> int: return chain(g, "purple", 7760.0, 150.0, 1))
+	ask("blue", "blue_rowboat", [[1080.0, 1], [1130.0, -1]], 150.0, func(g: Sim) -> int: return chain(g, "teal", 1080.0, 150.0, 1))
+	ask("blue", "blue_chart", [[7990.0, 1], [8050.0, -1]], 150.0, func(g: Sim) -> int:
+		alone(g)
+		return by_stars(g, Vector2(7930.0, 150.0), -92.0))
+	var g := world("blue", ALL.filter(func(k: String) -> bool: return k != "indigo"))
+	alone(g)
+	check("no jump of hers reaches the gallery from the ground", not climbs(g, 8042.0, 150.0, -92.0))
+	check("... nor from the top of the wall before it", not climbs(g, 7690.0, -10.0, -92.0))
+	g = world("blue", ["blue", "indigo"])
+	alone(g)
+	put(g, 7982.0, 56.0, 1)
+	g.step({})
+	check("in any other color the stars do not hold her", not g.iris.on_ground)
+
+	# stars, ice and the boat in one level
+	g = Sim.new("blue")
+	check("the boat holds her on a first crossing", g.tert.active and g.platforms.any(func(r: Rect2) -> bool: return r.position.x == float(g.boat.x) and r.size.x == float(g.boat.w)))
+	put(g, 80.0, 150.0, 1)
+	for i in 200:
+		g.step({})
+	check("... and carries her out", g.iris.on_ground and g.boat.moved > 60.0 and g.on_boat())
+	g = world("blue", ["blue", "indigo"])
+	alone(g)
+	g._wear("indigo")
+	g.ice = {"kind": "slab", "x": 1850.0, "y": 100.0, "t": 0, "w": {}}
+	g.step({})
+	var slab := func() -> bool: return g.platforms.any(func(r: Rect2) -> bool: return absf(r.get_center().x - 1850.0) < 1.0 and r.position.y == 100.0)
+	check("a slab of ice and the stars hold together", slab.call() and g.platforms.has(g.tert.stars[0]))
+	put(g, 1850.0, 100.0, 1)
+	for i in 30:
+		g.step({})
+	check("... and she stands on it", g.iris.on_ground and g.iris.y == 100.0)
+	g = Sim.new("blue", {"owned": ["red"]})
+	check("on a first run nothing there is pointed to, and no star is seen", not g.tert.stars_seen()
+		and g.secrets.here.all(func(s: Dictionary) -> bool: return not g.secrets.openable(s)))
+
+
+# ---------------------------------------------------------------- the Verdant Overgrowth
+
+func green() -> void:
+	ask("green", "green_can", [[2650.0, -1], [2610.0, 1]], 150.0, func(g: Sim) -> int: return chain(g, "teal", 2650.0, 150.0, -1))
+	ask("green", "green_nest", [[2790.0, 1], [2810.0, -1]], 150.0, func(g: Sim) -> int:
+		alone(g)
+		return spring_up(g, 2800.0, 150.0))
+	var g := world("green", ALL.filter(func(k: String) -> bool: return k != "lime"))
+	alone(g)
+	check("no jump of hers reaches the bough", not climbs(g, 2800.0, 150.0, -14.0))
+	check("... nor a throw off the vine over the pit", not swings_to(g, -14.0) and swung > 0)
+	for q: Array in [g.platforms, g.base_platforms]:
+		q.append(Rect2(2766.0, 30.0, 68.0, 4.0))
+	check("(the same tries do reach one 120 px up)", climbs(g, 2800.0, 150.0, 30.0))
+
+
+var swung := 0
+
+
+## Off the vine's rope at every point of its swing, then the jump she has left and the dash.
+func swings_to(g: Sim, high: float) -> bool:
+	for off in range(4, 100, 8):
+		for dj in [6, 12, 18, 24]:
+			for dash in [-1, 20, 30]:
+				put(g, 2494.0, 118.0, 1)
+				g._wear("")
+				g.iris.on_ground = false
+				g.iris.jumps = 1
+				g.iris.dash_ready = true
+				g.swinger.cool = 0
+				var t := -1
+				var held := 0
+				for i in 260:
+					var on: bool = g.iris.state == "swing"
+					held += 1 if on else 0
+					if t >= 0 or (held > 0 and not on):
+						t += 1
+						swung += 1
+					g.step({"right": true, "up": true, "jump": (on and held == off) or t == dj, "dodge": t == dash})
+					if g.iris.on_ground and absf(g.iris.y - high) < 1.0:
+						return true
+					if i > 10 and (g.iris.on_ground or g.iris.y > 190.0):
+						break
+	return false
+
+
+# ---------------------------------------------------------------- the Ember Hearth
+
+func orange() -> void:
+	ask("orange", "orange_pantry", [[4205.0, 1], [4255.0, -1]], 150.0, func(g: Sim) -> int:
+		alone(g)
+		return chain(g, "vermilion", 4205.0, 150.0, 1))
+	var two := func(g: Sim) -> int:
+		var n := 0
+		var tenders: Array = g.foes.filter(func(f: Variant) -> bool: return f.kind == "tender" and absf(f.x - 2720.0) < 80.0 and f.home > 2700.0)
+		alone(g)
+		for i in 2:
+			var f: Variant = tenders[i]
+			f.enter(f.rest_state)
+			f.hp = int(f.spec.hp)
+			f.x = 2660.0 + 80.0 * i
+			n += chain(g, "amber", f.x - 24.0, 150.0, 1, 1)
+		return n
+	ask("orange", "orange_honey", [[2690.0, 1], [2750.0, -1]], 150.0, two)
+
+
+# ---------------------------------------------------------------- the Violet Hospice
+
+func purple() -> void:
+	ask("purple", "purple_sky", [[2150.0, 1], [2230.0, -1]], 150.0, func(g: Sim) -> int:
+		alone(g)
+		return by_stars(g, Vector2(2130.0, 150.0), -114.0))
+	var g := world("purple", ALL.filter(func(k: String) -> bool: return k != "indigo"))
+	alone(g)
+	check("no jump of hers reaches the dome from the floor", not climbs(g, 2196.0, 150.0, -114.0))
+	check("... nor from the Rotunda's ledge", not climbs(g, 2340.0, 84.0, -114.0) and not climbs(g, 2420.0, 84.0, -114.0))
+	var show := func(g2: Sim, where: float, cuts: int) -> int:
+		var n := 0
+		var f: Variant = g2.foes.filter(func(q: Variant) -> bool: return q.kind == "stitcher")[0]
+		alone(g2)
+		for i in cuts:
+			f.enter(f.rest_state)
+			f.hp = int(f.spec.hp)
+			f.x = where
+			n += chain(g2, "magenta", where - 24.0, 150.0, 1, 1)
+		return n
+	ask("purple", "purple_stage", [[1670.0, 1], [1730.0, -1]], 150.0, func(g2: Sim) -> int: return show.call(g2, 1580.0, 4))
+	g = world("purple", ["purple", "magenta"])
+	check("three landed cuts on the stitcher are not enough", show.call(g, 1580.0, 3) == 0)
+	g = world("purple", ["purple", "magenta"])
+	check("nor four a long way off", show.call(g, 1400.0, 4) == 0)
+	# the slabs of ice she lays hold beside the stars
+	g = world("purple", ["purple", "blue", "indigo"])
+	alone(g)
+	g.veins.slabs.append({"x": 2300.0, "y": 100.0, "t": 0})
+	g.tert.step()
+	check("a slab of ice and the stars hold together", g.platforms.any(func(r: Rect2) -> bool: return r.position.y == 100.0 and absf(r.get_center().x - 2300.0) < 1.0))
