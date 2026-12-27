@@ -40,6 +40,12 @@
   "spark": 3462,
   "hub": {
     "note": "Gray Hollow as the hub, after the walk home (hub.gd). Each way out of the village is found by a different method: the ferryman at the jetty (blue, then purple), a shaft of light in the field that lays a stair across the sky (yellow), a way that shows itself ahead of her on the court's far side (orange) and up the last tree (green; it waits for its stage). needs: the colors she must own. The stair, stones and doors are [x, y, w] and [x, y] with y the top of the ledge she stands on.",
+    "secrets_note": "Places that open to a color she took elsewhere (secrets.gd): the red door of the first cottage by the ruins, the water at the bell tower's foot, the dark window of the last house before the field.",
+    "secrets": [
+      {"id": "gray_door", "needs": ["red"], "how": "third", "x": 2781, "perch": [2792, 112], "art": "door"},
+      {"id": "gray_ice", "needs": ["blue"], "how": "cut", "x": 1213, "perch": [1186, 150], "art": "ice"},
+      {"id": "gray_window", "needs": ["yellow"], "how": "cut", "x": 1550, "perch": [1572, 150], "art": "window"}
+    ],
     "survivors": [
       {"id": "seedkeeper", "world": "green", "x": 3120, "line": "I KEPT THE LAST SEED IN MY MOUTH. IT KNEW THE WAY HERE."},
       {"id": "chorister", "world": "blue", "x": 260, "line": "I RING THE JETTY BELL NOW. THE WATER ANSWERS KINDLY."},

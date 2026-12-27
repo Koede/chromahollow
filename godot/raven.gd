@@ -7,9 +7,9 @@ extends RefCounted
 ## {type: "raven_flap" | "raven_land" | "raven_croak", pos}.
 ##
 ## What it does, in this order of liking:
-##   show   an unmet survivor, or a `nooks` spot the level lists ({x}), within SHOW_X of her: it flies there and lands, and
-##          tilts its head toward it, until she has met them (or walked past and away). It does not do this at a spot she
-##          has already stood beside, so it never nags.
+##   show   an unmet survivor, a `nooks` spot the level lists ({x}), or a secret she could open now (secrets.gd), within
+##          SHOW_X of her: it flies there and lands, and tilts its head toward it, until she has met them (or walked past
+##          and away). It does not do this at a spot she has already stood beside, so it never nags.
 ##   guide  if she has made no headway for GUIDE_IDLE frames (her furthest x has not grown by 40) and the way out is known,
 ##          it flies ahead along it, lands GUIDE_AHEAD px on, and waits there; each time she comes up to it, it goes on.
 ##          The hub's way out is the nearest open door (`hub.deps`), the stages' is `exit_x`.
@@ -26,6 +26,7 @@ const REST_FRAMES := 80
 const SPEED := 3.1
 const TAKEOFF := 9             # frames the wings beat before it leaves a perch
 const SEEN_X := 40.0           # she has "seen" a nook once she has stood this near it
+const SEEN_Y := 30.0           # ... and, for a secret, this near its floor
 
 var sim
 var x := 0.0
@@ -107,6 +108,14 @@ func _spot() -> Dictionary:
 			if d < best_d and d > SEEN_X:
 				best = {"id": String(s.id), "x": float(s.x)}
 				best_d = d
+	for s: Dictionary in sim.secrets.here:
+		if sim.secrets.openable(s) and not seen.has(s.id):
+			var d := absf(s.x - p.x)
+			if d < best_d:
+				best = {"id": String(s.id), "x": s.x}
+				if s.has("perch"):
+					best.perch = Vector2(float(s.perch[0]), float(s.perch[1]) - 4.0)
+				best_d = d
 	return best
 
 
@@ -143,6 +152,9 @@ func step() -> void:
 	for s: Dictionary in spots:   # a nook is seen once she has stood near it
 		if absf(p.x - float(s.x)) <= SEEN_X:
 			seen[s.id] = true
+	for s: Dictionary in sim.secrets.here:   # ... and a secret, once she has stood at it with the color to open it
+		if absf(p.x - s.x) <= SEEN_X and absf(p.y - s.floor) <= SEEN_Y and p.on_ground and sim.secrets.openable(s):
+			seen[s.id] = true
 	if absf(p.vx) < 0.1 and p.on_ground:
 		still += 1
 	else:
@@ -161,7 +173,7 @@ func step() -> void:
 	var sp := _spot()
 	if not sp.is_empty():
 		want_mode = "show"
-		target = Vector2(_safe(float(sp.x) + 14.0 * float(face)), _floor(float(sp.x)))
+		target = sp.perch if sp.has("perch") else Vector2(_safe(float(sp.x) + 14.0 * float(face)), _floor(float(sp.x)))
 		_id = String(sp.id)
 		look_x = float(sp.x)
 	elif (idle >= GUIDE_IDLE or leading) and _way() >= 0.0 and absf(_way() - p.x) > 90.0 and lead_t < LEAD_GIVE_UP and sim.locked.x < 0.0:
@@ -235,4 +247,5 @@ func step() -> void:
 			face = 1 if p.vx > 0.0 else -1
 	if flap % 14 == 0 and mode != "follow":
 		sim.events.append({"type": "raven_flap", "pos": Vector2(x, y)})
-	y = minf(y, _floor(x))
+	if not sp.has("perch"):   # a perch of its own may be under a roof, or down between two walls
+		y = minf(y, _floor(x))
