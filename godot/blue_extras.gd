@@ -126,6 +126,19 @@ static func paint_stage(m, c: CanvasItem) -> void:
 		var bx := float(game.boat.x)
 		var rowing: bool = game.boat.on and game.boat.x < game.boat.to
 		_ferry(m, c, m._screen(bx + float(game.boat.w) * 0.5, g), m._screen(bx + 8.0, g), rowing, tick)
+	# come back to: the ice she laid here once has held, over the basins and up the high walls
+	if game.quiet != null:
+		for r: Rect2 in game.quiet.ledges:
+			var o: Vector2 = m._screen(r.position.x, r.position.y)
+			if o.x > view.x or o.x + r.size.x < 0.0:
+				continue
+			c.draw_rect(Rect2(o.x, o.y, r.size.x, 5), Color(0.62, 0.8, 0.96, 0.85))
+			c.draw_rect(Rect2(o.x, o.y, r.size.x, 1), Color(0.95, 0.98, 1.0))
+			c.draw_rect(Rect2(o.x, o.y + 5.0, r.size.x, 1), Color(0.3, 0.5, 0.75, 0.8))
+			for i in int(r.size.x / 9.0):
+				var ix := float((i * 9 + int(r.position.x) * 3 + i * i) % maxi(1, int(r.size.x) - 2))
+				c.draw_rect(Rect2(o.x + ix, o.y + 6.0, 1, 1 + (i * 5) % 4), Color(0.8, 0.92, 1.0, 0.8))
+				c.draw_rect(Rect2(o.x + ix, o.y + 2.0, 3, 1), Color(0.9, 0.96, 1.0, 0.6))
 	# the slab of ice: pale, rimmed, and cracking at the end
 	if game.ice.get("kind", "") == "slab":
 		var o: Vector2 = m._screen(float(game.ice.x) - float(Sim.ICE.w) * 0.5, float(game.ice.y))

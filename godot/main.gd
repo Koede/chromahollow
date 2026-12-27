@@ -589,7 +589,7 @@ func _save_what_follows() -> void:
 	_remember()
 	if game.depart != "":
 		depart_id = game.depart_from
-		saved_at = {"stage": game.depart, "carry": _hub_carry(game.depart_from)}
+		saved_at = {"stage": game.depart, "carry": _depart_carry()}
 	elif stage == "gray" or stage == "red":
 		saved_at = {"stage": _stage_after(stage), "carry": {}}
 	else:
@@ -767,7 +767,7 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 	cloth = []
 	eye_red = false
 	absorb_from = Vector2.ZERO
-	day_t = -1
+	day_t = 200 if game.quiet != null and stage == "yellow" else -1   # come back to, the tower's roof is open
 	flash_t = -1
 	glints = []
 	lash = -1
@@ -897,7 +897,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Every other world's card goes on by any key, or by itself (see _physics_process).
 func _last_card() -> bool:
 	var at: int = {"home": HOME_CARD, "yellow": YELLOW_CARD, "final": FinaleView.CARD}.get(stage, -1)
-	return game.done and game.hub == null and at >= 0 and end_t > at
+	return game.done and game.hub == null and game.quiet == null and at >= 0 and end_t > at
 
 
 ## Any of those cards leads on to the hub. From the last keeper's she comes back by the yard she left.
@@ -926,6 +926,14 @@ func _hub_carry(from: String) -> Dictionary:
 	if from == "":
 		from = depart_id   # a world ends where its way in began: she comes back at that door
 	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true, "epilogue": epilogue}
+
+
+## What the place she is departing for is begun with. A finished world she goes back to is quiet (quiet.gd).
+func _depart_carry() -> Dictionary:
+	var c := _hub_carry(game.depart_from)
+	if game.visiting:
+		c.visit = true
+	return c
 
 
 ## The stage that follows this one when it ends of itself (not at a card): Gray Hollow into the Red
@@ -1096,7 +1104,7 @@ func _physics_process(_delta: float) -> void:
 	if game.done and game.depart != "" and end_t > DEPART_T:
 		# she has chosen a way out of the hub, and the ferryman, the light or the path has taken her
 		depart_id = game.depart_from
-		_begin(game.depart, "", _hub_carry(game.depart_from))
+		_begin(game.depart, "", _depart_carry())
 		return
 	if game.done and stage == "final" and end_t > FinaleView.CARD and (end_t > FinaleView.CARD + 900 or not pressed.is_empty()):
 		# the last card has been read: back to Gray Hollow, as it is now
@@ -1864,6 +1872,10 @@ func _react() -> void:
 				_play("tick", 0.7, -10.0)
 			"reveal_step":
 				_play("tick", 1.0 + 0.08 * float(e.n), -6.0)
+			"spark_rise":
+				_play("spark", 1.0, -4.0)
+			"home_hush":
+				_play("rise", 0.7, -8.0)
 			"depart":
 				wind_want = 0.0
 				_play("swell", 0.8, -4.0)
@@ -3369,7 +3381,11 @@ func _paint_hub(c: CanvasItem) -> void:
 			"ferry":
 				if String(d.phase) == "here" or String(d.phase) == "gone":
 					# the ferryman beside the empty boat
-					PropsArt.ferryman(self, c, _screen(float(d.x0) - 14.0, ground))
+					var fm := _screen(float(d.x0) - 14.0, ground)
+					PropsArt.ferryman(self, c, fm)
+					if hub.goes_back(game, d) or game.visiting:
+						# back to a world of his she knows: his lantern has its color
+						PropsArt.lantern(c, fm + Vector2(-13.0, 0.0), Colors.rgb(String(d.leads)), tick)
 			"shine":
 				var sh_x := float(d.x)
 				var seen: bool = int(d.get("seen", 0)) == 1
@@ -3393,6 +3409,18 @@ func _paint_hub(c: CanvasItem) -> void:
 					PropsArt.stone(c, so, float(s[2]), Color(1.0, 0.92, 0.55))
 				if String(d.phase) == "open":
 					_paint_hub_door(c, d, Color(1.0, 0.92, 0.55))
+			"spark":
+				# the red spark, low in the grass at the last tree; as she stands there it rises, and then it goes ahead
+				var up := clampf(float(int(d.t) - Hub.SPARK_RISE) / 40.0, 0.0, 1.0)
+				var on := clampf(float(int(d.t) - Hub.SPARK_RISE - 45) / 45.0, 0.0, 1.0)
+				if String(d.phase) == "gone":
+					up = 1.0
+					on = 1.0 + float(end_t) / 45.0
+				var sp := _screen(float(d.x) + 10.0 + on * on * 70.0, ground - 3.0 - up * 24.0 - on * 10.0 + sin(float(tick) / 13.0) * 1.5)
+				var beat := 0.5 + 0.5 * sin(float(tick) / 9.0)
+				c.draw_circle(sp, 6.0 + 3.0 * up, Color(RED, 0.10 + 0.08 * beat))
+				c.draw_rect(Rect2(sp.x - 1, sp.y - 1, 3, 3), RED)
+				c.draw_rect(Rect2(sp.x, sp.y, 1, 1), Color("ffd0c8"))
 			"reveal":
 				var vine := String(d.get("style", "")) == "vine"
 				var tint := Color(0.4, 0.85, 0.45) if vine else Color(1.0, 0.55, 0.2)
@@ -4063,7 +4091,12 @@ func _paint_over(c: CanvasItem) -> void:
 	if game.light != null:
 		_paint_machines(c)
 		_paint_light(c)
-	if stage == "gray":
+	if game.quiet != null:
+		if stage == "yellow" and not game.done:
+			_paint_afterlight(c)
+		# no card for a world she has finished before: only the dark, and Gray Hollow
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, clampf((end_t - 20) / 110.0, 0.0, 1.0)))
+	elif stage == "gray":
 		_paint_end_gray(c)
 	elif stage == "red":
 		_paint_end_red(c)

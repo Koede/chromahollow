@@ -34,6 +34,8 @@ static func paint(m, c: CanvasItem, g, gray: bool) -> void:
 			if g.secrets.openable(s):
 				_specks(m, c, o + Vector2(0.0, -18.0), s.needs[0], absf(g.iris.x - s.x) < NEAR, gray)
 	if g.hub != null:
+		for s: Dictionary in g.secrets.calls:   # the color to wear, at the way back to a world with something new in it
+			_specks(m, c, m._screen(s.x, s.floor - 20.0), s.world, absf(g.iris.x - s.x) < NEAR, gray)
 		_home(m, c, g, gray)
 
 
