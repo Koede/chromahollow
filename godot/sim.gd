@@ -6378,6 +6378,7 @@ func _respawn() -> void:
 	for f: Foe in wave_live:
 		f.enter("gone")
 	wave_live.clear()
+	secrets.wake_foes()
 	if field_on and not waves_done:
 		wave_queue = (waves[wave_i] as Array).duplicate()
 	field_on = false
@@ -7284,7 +7285,7 @@ func _story_purple(from_x: float) -> void:
 				ledger_done = true
 				_warp_to(dock_x + 90.0, -1, ground)
 		# the ferry: the Hospice is done with her
-		if p.x <= dock_x + 10.0 and p.on_ground and p.state == "free":
+		if p.x <= dock_x + 10.0 and p.on_ground and p.state == "free" and (quiet == null or quiet.strayed):   # (she comes back in beside it)
 			done = true
 			p.vx = 0.0
 			p.enter("end")

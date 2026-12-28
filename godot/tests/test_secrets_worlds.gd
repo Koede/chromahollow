@@ -132,6 +132,54 @@ func spring_up(g: Sim, x: float, y: float) -> int:
 	return n
 
 
+## The same with nothing held but the jump: a spring under her, and the second jump at any time near the top of its throw.
+## Returns the tries that did not reach it.
+func plain_springs(w: String, id: String) -> int:
+	var missed := 0
+	for off in [-20.0, -10.0, 0.0, 10.0, 20.0]:
+		for late in [-2.5, -1.0, 0.0]:
+			var g := world(w, [w, "lime"])
+			alone(g)
+			var s := g.secrets.get_secret(id)
+			put(g, s.x + off, g.stand_y(s.x + off), 1)
+			g._wear("lime")
+			g.tert.springs = [{"x": g.iris.x, "y": g.iris.y, "t": 0, "cool": 0}]
+			var jumped := false
+			for i in 140:
+				var now: bool = not jumped and not g.iris.on_ground and g.iris.vy > late
+				tick(g, {"jump": now})
+				jumped = jumped or now
+			missed += 0 if s.open else 1
+	return missed
+
+
+## One that is opened on foes: with them dead nothing points to it, and a fall brings them back.
+func wants_foes(w: String, id: String, owned: Array) -> void:
+	var g := world(w, owned)
+	var s := g.secrets.get_secret(id)
+	var there: Array = g.secrets._foes_at(s)
+	check("%s is pointed to while its foes are up" % id, there.size() >= g.secrets._wants(s) and g.secrets.pointed(s))
+	for f: Variant in there:
+		g._damage(f, 99, true, "cut")
+	for i in 120:
+		put(g, s.x - 300.0, g.stand_y(s.x - 300.0), 1)
+		g.step({})
+	check("... not once they are dead", not g.secrets.pointed(s) and g.raven._spot().get("id", "") != id)
+	g.iris.hp = 0
+	g._respawn()
+	g.step({})
+	check("... and a fall brings them back, whole", g.secrets.pointed(s) and there.all(func(f: Variant) -> bool:
+		return f.state != "dead" and f.state != "gone" and f.hp == int(f.spec.hp)))
+	g = world(w, owned, [id])
+	var kin: Array = g.secrets._foes_at(g.secrets.get_secret(id))
+	for f: Variant in kin:
+		g._damage(f, 99, true, "cut")
+	for i in 120:
+		g.step({})
+	g._respawn()
+	check("... but not once it is found", kin.all(func(f: Variant) -> bool: return f.state == "dead" or f.state == "gone"))
+
+
 func open_ways(g: Sim) -> void:
 	for w: Dictionary in g.seals:
 		w.open = true
@@ -162,10 +210,11 @@ func ask(w: String, id: String, xs: Array, y: float, how: Callable, extra: Array
 
 func raven(w: String, id: String, owned: Array, y: float) -> void:
 	var g := world(w, owned)
-	alone(g)
-	for s: Dictionary in g.survivors.here:
-		g.survivors.met[s.id] = true
 	var s := g.secrets.get_secret(id)
+	if g.secrets._wants(s) == 0:   # (one that is opened on foes is pointed to only while they are up)
+		alone(g)
+	for k: Dictionary in g.survivors.here:
+		g.survivors.met[k.id] = true
 	var from: float = s.x - 170.0
 	var there := false
 	for i in 700:
@@ -303,15 +352,19 @@ func yellow() -> void:
 	g = world("yellow", ["yellow", "amber"])
 	var a: Variant = g.foes.filter(func(f: Variant) -> bool: return f.kind == "acolyte" and absf(f.x - 1370.0) < 150.0)[0]
 	check("one in resin is not enough", chain(g, "amber", a.x - 24.0, hall, 1, 1) == 0 and a.resin > 0)
+	wants_foes("yellow", "yellow_moth", ["yellow", "amber"])
 
 	# the lime one
-	var ledge := -690.0
+	var ledge := -680.0
 	ask("yellow", "yellow_view", [[5230.0, 1], [5250.0, -1]], road, func(g2: Sim) -> int:
 		alone(g2)
 		return spring_up(g2, 5240.0, road))
 	g = world("yellow", ALL.filter(func(k: String) -> bool: return k != "lime"))
 	alone(g)
 	check("no jump of hers reaches the ledge over the last road", not climbs(g, 5240.0, road, ledge))
+	check("a spring and a jump reach it with nothing else held", plain_springs("yellow", "yellow_view") == 0)
+	var high := g.secrets.get_secret("yellow_view")
+	check("it is off the screen from the road, so the raven and a mark wait down there", high.mark[1] > road - 60.0 and high.perch[1] == road)
 	put(g, 5240.0, ledge, 1)
 	check("... and to stand there without lime finds nothing", tick(g) == 0 and g.iris.on_ground)
 
@@ -420,8 +473,9 @@ func green() -> void:
 		return spring_up(g, 2800.0, 150.0))
 	var g := world("green", ALL.filter(func(k: String) -> bool: return k != "lime"))
 	alone(g)
-	check("no jump of hers reaches the bough", not climbs(g, 2800.0, 150.0, -14.0))
-	check("... nor a throw off the vine over the pit", not swings_to(g, -14.0) and swung > 0)
+	check("no jump of hers reaches the bough", not climbs(g, 2800.0, 150.0, 0.0))
+	check("a spring and a jump reach it with nothing else held", plain_springs("green", "green_nest") == 0)
+	check("... nor a throw off the vine over the pit", not swings_to(g, 0.0) and swung > 0)
 	for q: Array in [g.platforms, g.base_platforms]:
 		q.append(Rect2(2766.0, 30.0, 68.0, 4.0))
 	check("(the same tries do reach one 120 px up)", climbs(g, 2800.0, 150.0, 30.0))
@@ -475,6 +529,7 @@ func orange() -> void:
 			n += chain(g, "amber", f.x - 24.0, 150.0, 1, 1)
 		return n
 	ask("orange", "orange_honey", [[2690.0, 1], [2750.0, -1]], 150.0, two)
+	wants_foes("orange", "orange_honey", ["orange", "amber"])
 
 
 # ---------------------------------------------------------------- the Violet Hospice
@@ -502,6 +557,7 @@ func purple() -> void:
 	check("three landed cuts on the stitcher are not enough", show.call(g, 1580.0, 3) == 0)
 	g = world("purple", ["purple", "magenta"])
 	check("nor four a long way off", show.call(g, 1400.0, 4) == 0)
+	wants_foes("purple", "purple_stage", ["purple", "magenta"])
 	# the slabs of ice she lays hold beside the stars
 	g = world("purple", ["purple", "blue", "indigo"])
 	alone(g)

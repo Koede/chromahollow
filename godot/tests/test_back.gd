@@ -85,6 +85,7 @@ func _init() -> void:
 		sharing()
 		quiet_worlds()
 		by_the_way_in()
+		falls_near_the_way_in()
 		raven()
 		await through_the_game()
 	for w: String in (a if not a.is_empty() else SIX):
@@ -210,6 +211,32 @@ func by_the_way_in() -> void:
 		var hush := saw(g, 100, "home_hush")
 		check("%s: gone off and come back, standing still where she came in brings her home" % w, hush and saw(g, 100, "depart")
 			and g.depart == "home" and g.depart_from == WAY[w])
+
+
+## A fall before the second lantern puts her back where she came in. Getting up there is not asking to go home.
+func falls_near_the_way_in() -> void:
+	for w: String in SIX:
+		var g := visit(w)
+		for f: Sim.Foe in g.foes:
+			f.enter("gone")
+		for i in 90:
+			g.step({"right": true, "jump": g.iris.on_ground and i % 10 == 0})
+		var off: float = absf(g.iris.x - g.quiet.start.x)
+		g._hurt(9, 0.0, Vector2(g.iris.x, g.iris.y), "test")
+		var up := saw(g, 200, "respawn")
+		wait(g, 600)
+		check("%s: after a fall near the way in she can stand there as long as she likes" % w, off > g.quiet.STRAY and up
+			and absf(g.iris.x - g.quiet.start.x) < 2.0 and not g.done)
+	var h := visit("purple")
+	for i in 60:
+		h.step({"left": true})
+	check("purple: a step to the dock as she arrives does not end the visit", h.iris.x <= h.dock_x + 10.0 and not h.done)
+	for i in 120:
+		h.step({"right": true})
+	for i in 200:
+		if not h.done:
+			h.step({"left": true})
+	check("... and once she has been away from it, it takes her home", h.done and h.depart == "home")
 
 
 ## The bot from where she comes in to the way out at the far end.

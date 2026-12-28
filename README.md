@@ -75,7 +75,7 @@ Five hits of health, and a sixth once every secret is found (three in Hollow mod
 
 ### Secrets
 
-Some places in worlds she already knows open only to a color she took elsewhere, with a move she already has. Once she owns the color, a few specks of it gather at the spot and the raven goes and sits by it; before that nothing shows. Each holds one small thing, which goes home to Gray Hollow, and what she has found is saved the moment she finds it. There are 23; with all of them found the bell hangs whole in its tower again, tolls now and then, and gives her a sixth hit.
+Some places in worlds she already knows open only to a color she took elsewhere, with a move she already has. Once she owns the color, a few specks of it gather at the spot, with its shape in that color once she is near (each of the twelve has its own), and the raven goes and sits by it; before that nothing shows. One that is opened on foes shows only while enough of them are up, and a fall brings them back. Each holds one small thing, which goes home to Gray Hollow, and what she has found is saved the moment she finds it. There are 23; with all of them found the bell hangs whole in its tower again, tolls now and then, and gives her a sixth hit.
 
 In Gray Hollow, once it is the hub: the first cottage's red door by the ruins (red, the third cut), the water at the foot of the bell tower (blue, any cut), and the dark window of the last house before the field (yellow, any cut).
 
@@ -99,7 +99,7 @@ A finished world is not offered again as a new one, but its color wakes the way 
 | Orange | The embers across the court |
 | Green | The vine up the last tree |
 
-The world is quiet: its keeper is gone, what she solved is still solved, and ordinary foes are back. She goes home by the far end, or by standing still for three seconds where she came in (once she has been away from it).
+The world is quiet: its keeper is gone, what she solved is still solved, and ordinary foes are back. She goes home by the far end, or by standing still for three seconds where she came in (once she has been away from it, and not just after a fall that put her back there).
 
 ## How it is put together
 

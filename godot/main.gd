@@ -4446,14 +4446,17 @@ func _paint_shapes(c: CanvasItem) -> void:
 
 ## The shape that stands for a color. Each color has its own (red a triangle, point down; blue a
 ## diamond), so a blow can be read without telling the hues apart. A color not listed here takes
-## the next shape from the set by its name, the same one every time. It is pale with a dark rim and
+## the next shape from the set by its name, the same one every time. A blow's is pale with a dark rim and
 ## a heart of the color, so that it reads on the red cloth, on the fog and on ink alike. `top` is
 ## the middle of its upper edge.
 const SHAPE_ROWS := {
 	"triangle": [4, 3, 2, 1, 0], "diamond": [0, 1, 2, 1, 0], "square": [2, 2, 2, 2, 2],
 	"disc": [1, 2, 2, 2, 1], "plus": [0, 0, 3, 0, 0], "wedge": [0, 1, 2, 3, 4],
+	"hourglass": [3, 2, 0, 2, 3], "jar": [1, 1, 3, 3, 3], "arrow": [0, 2, 4, 0, 0],
+	"foot": [0, 0, 0, 3, 3], "star": [0, 3, 0, 3, 0], "tee": [3, 3, 0, 0, 0],
 }
-const SHAPE_OF := {"red": "triangle", "blue": "diamond", "yellow": "square", "green": "disc", "orange": "plus", "purple": "wedge"}
+const SHAPE_OF := {"red": "triangle", "blue": "diamond", "yellow": "square", "green": "disc", "orange": "plus", "purple": "wedge",
+	"vermilion": "hourglass", "amber": "jar", "lime": "arrow", "teal": "foot", "indigo": "star", "magenta": "tee"}
 
 
 func _shape_name(color: String) -> String:
@@ -4470,9 +4473,13 @@ func _tone(color: String) -> float:
 	return {"red": 1.35, "blue": 2.05, "yellow": 2.4, "green": 1.1, "orange": 1.55, "purple": 0.9}.get(color, 1.0 + float(absi(color.hash()) % 14) * 0.1)
 
 
-func _shape(c: CanvasItem, top: Vector2, color: String) -> void:
+## `fill` draws it in a color of its own; a blow's is pale.
+func _shape(c: CanvasItem, top: Vector2, color: String, fill := Color.TRANSPARENT) -> void:
 	var tint := RED if color == "red" else bone
 	var pale := PALE_RED if stage == "red" else bone
+	if fill.a > 0.0:
+		tint = fill
+		pale = fill
 	var rows: Array = SHAPE_ROWS[_shape_name(color)]
 	for row in 5:
 		var half := int(rows[row])

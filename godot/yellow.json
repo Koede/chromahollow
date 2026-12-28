@@ -55,13 +55,13 @@
    "plateau"
   ]
  ],
-  "platforms": [[5206, -690, 68]],
+  "platforms": [[5206, -680, 68]],
   "secrets": [
     {"id": "yellow_lamps", "needs": ["yellow"], "how": "shine", "x": 1580, "floor": -130, "lens": [1580, -218], "aims": [6], "art": "lens", "panel": "lamps"},
     {"id": "yellow_road", "needs": ["yellow"], "how": "shine", "x": 2780, "floor": -330, "lens": [2780, -418], "aims": [6], "art": "lens", "panel": "road"},
     {"id": "yellow_lamplighter", "needs": ["yellow"], "how": "shine", "x": 3950, "floor": -530, "lens": [3950, -618], "aims": [5, 7], "art": "lens", "panel": "alone"},
     {"id": "yellow_moth", "needs": ["amber"], "how": "resin", "need": 2, "x": 1370, "floor": -130, "art": "moth"},
-    {"id": "yellow_view", "needs": ["lime"], "how": "stand", "x": 5240, "floor": -690, "perch": [5222, -690], "art": "view"},
+    {"id": "yellow_view", "needs": ["lime"], "how": "stand", "x": 5240, "floor": -680, "mark": [5240, -554], "perch": [5210, -530], "art": "view"},
     {"id": "yellow_garden", "needs": ["yellow", "blue"], "how": "gate", "x": 5840, "floor": -530, "art": "garden"}],
  "pits": [],
  "lanterns": [

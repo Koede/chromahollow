@@ -109,7 +109,7 @@ func _spot() -> Dictionary:
 				best = {"id": String(s.id), "x": float(s.x)}
 				best_d = d
 	for s: Dictionary in sim.secrets.here:
-		if sim.secrets.openable(s) and not seen.has(s.id):
+		if sim.secrets.pointed(s) and not seen.has(s.id):
 			var d := absf(s.x - p.x)
 			if d < best_d:
 				best = {"id": String(s.id), "x": s.x}
