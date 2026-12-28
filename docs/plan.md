@@ -16,7 +16,7 @@ Updated 2026-12-09. The design doc is `Chroma_Hollow_GDD.pdf`; your art picks ar
 | Color in the village | No one there knows of it, so the red flash is the first color anyone has seen |
 | Stance swaps | You swap stances in combat, and it feeds combos (the doc had this as Proposed) |
 | Sound for now | Placeholder bell and hit sounds and a short training tune, made by Claude |
-| Health and death | Five hits. Every third clean parry gives one back. If you fall, you return to the last lantern you lit and lose nothing |
+| Health and death | Five hits, six once all 23 secrets are found (2026-12-27). Every third clean parry gives one back. If you fall, you return to the last lantern you lit and lose nothing |
 | Getting to know Sable | The village is longer (2026-12-13: a shore lane of a low wall and two sheds before the roofs, so more of the run is the two of them side by side) and opens with Iris and Sable together: a rooftop race where Sable does each move first and waits at the hard spots, then a quiet moment side by side on the bell tower roof, looking at the moon. Sable then fights the field husks beside her, and they walk on to the yard for training (2026-12-09) |
 | The Red Kingdom's look | Monochrome red, as Gray Hollow is monochrome gray, with no gray anywhere in it except Iris: ground, sky, backdrops, foreground, beasts, engines and every figure but Iris are all in a ramp from near-black blood to pale rose; Iris stays gray, lit by the red environment with a red sheen, with red accents (war banners, red hints on the war beasts, red cloth and stains) before the boss. The banner bearer is fully red, the brightest and most saturated red in the world, as the thief of it all (settled by the user 2026-12-09: Iris gray with red sheen, everything else painted red) |
 | Taking the red | Liberating the red restores it to the base kingdom. The Red Kingdom itself stays red, and the old blood still shows across the field (2026-12-09) |
@@ -567,3 +567,98 @@ Asked for by Forest: "overhaul odd looking enemies". Read as the flat code-drawn
 - Every foe that was drawn in code, the other worlds' husks and the Sanctum's five are now baked sheets in the art guide's renderer, each in its world's color (`docs/studio/tools/bake-foes.js`; who wears and carries what is in `foe-designs.js`). One sheet per foe: rest, walk, windup, strike, recover, stagger, die and tumbling.
 - `godot/foe_art.gd` picks the frame from the foe's state and draws what leaves the body (jets, the bandage strip, the tendril, drips, stars, the Sanctum's lenses). No rule, size or timing changed.
 - The sea creatures, the Red Kingdom's beast, thrower and bearer, Gray Hollow's husk and keeper and the last keeper are as they were.
+
+## The reopening secrets
+
+The full plan is the Claude Doc "Chroma Hollow: the reopening secrets": 23 of them in seven worlds, built in seven pieces. Decided by Forest on 2026-12-27:
+
+| Question | Decision |
+| --- | --- |
+| What a secret gives | A keepsake that goes home to Gray Hollow. All 23 found raises five hits to six |
+| How she gets back to a finished world | A different way for each color, each like the way she first reached it |
+| What a finished world is like | Quiet: no boss, solved things stay solved, ordinary foes are back |
+| How many | All 23, with no stop in between |
+| The window in Gray Hollow | A table set for one |
+
+### Piece 1: the found list and Gray Hollow's three (2026-12-27)
+
+`godot/secrets.gd` holds the rules, `godot/secrets_paint.gd` the look, `tests/test_secrets.gd` the checks. A level lists its own under `secrets` (Gray Hollow under `hub.secrets`); the keys are described at the top of `secrets.gd`.
+
+- **Opening is finding.** The move opens it once, adds its id to `found`, and the save is written at once. `found` travels in the carry beside the colors. It is optional in the save, so older saves load, and the version stays 1.
+- **The raven** shows a secret only while she owns its color and has not found it, and leaves it be once she has stood there. A secret can name the raven's `perch`, so it can land under a roof or down in the lane.
+- **Gray Hollow.** The first cottage's red door (red, third cut): the bell's missing piece now leans at the tower's foot. The water in the lane by the tower (blue, any cut): it freezes, and the ice shows the belfry with its bell. The last house's dark window (yellow, any cut): a candle and a table set for one.
+
+Guessed: the places, how near she must stand, and all the pictures.
+
+### Piece 2: the way back and the quiet worlds (2026-12-27)
+
+`godot/hub.gd` (`back` on a departure, the new `spark` kind), `godot/quiet.gd`, `tests/test_back.gd`. This replaces the earlier guess that a world she has taken is not offered again.
+
+- **The color she wears picks the way.** A departure lists the finished worlds it leads `back` to. Wearing one of those colors wins over a new world at the same spot; gray, or any other color, leaves the departure as it was. She always arrives in Gray Hollow in gray, so nothing sends her straight back.
+- **Changing color on the way.** The ferryman is sent for again. A path keeps its end while she is up on it, and is decided again on the ground; with nowhere left to go it is taken up. (Before, a path whose world changed could keep its steps and lose its door.)
+- **The Red Kingdom** had no way out of the village, so it has one of its own: she stands still on the ground at the last tree in red, and the spark rises and goes ahead.
+- **Quiet.** `quiet.gd` settles a world: the keeper gone, gates, lifts, basins, hearths and vines as she left them, the field's waves not fought again. It is a flag in the carry (`visit`), so closing the game mid-visit does not bring the keeper back. The drained Cathedral could not be walked from its beginning, so on her return its water is still and full, with the ice she laid holding over the basins and in steps up the high walls (`quiet.ledges` in `blue.json`), and the ferryman puts her down past the crossing.
+- **Home** is by the far end, or by standing still for three seconds where she came in, once she has been 90 px away from it. Both skip the world's card, the kneeling and the walk home, and bring her to the spot in the village she left from.
+- **The raven** in Gray Hollow lands at the way back to a world that has a secret she could open now, with a few specks of the color to wear.
+
+Guessed: choosing by the color she wears, the lantern's color for the ferryman's two rides, all waits and distances, and the ice steps.
+
+### Piece 3: the Red Kingdom's four (2026-12-27)
+
+`docs/studio/tools/gen-red-field.js` lists them, `tests/test_secrets_worlds.gd` asks each the same questions. Three new ways to open one: `flame` (the axe's line of flame lies across it), `ovation` (the fourth landed cut in a row falls on its dummy) and `behind` (a sealed way that has to be cut open first; it stands open once what is behind it is found).
+
+- **The shed, 2470.** The brazier burns and shows a pair of drumsticks: at home a drum stands by the drummer, who taps a soft beat when she is near. The cairn breaks on a blunted spearhead, which hangs on a board by the smith.
+- **The playbill, 2920.** A straw dummy stands by the door for one who has magenta. A cut that reaches it counts toward the ovation as one on a foe does. The bill is whole, a shadow play runs once on a cloth over the door (the tall one kneels, the crown comes down, they bow together), and the bill is pinned up by the understudy.
+- **The watch tower's foot, 2304.** The third purple cut opens a field infirmary that mends her fully, then and once on every later visit; not in Hollow mode, where nothing mends. Its lamp hangs at the nurse's house.
+
+Guessed: what the shadow play shows, where the dummy stands, the once a visit, and all the pictures.
+
+### Piece 4: the Golden Sanctum's six (2026-12-27)
+
+Listed in `godot/yellow.json` (its generator is not in the repository, so the file is edited by hand). New ways to open one: `shine`, `gate`, `resin` and `stand`.
+
+- **The three lenses (1580, 2780, 3950).** They are not sockets of the tower: nothing stands in a lamp's way there and no lamp can light them, only a beam that leaves her own shield (`shine`, with the directions that count in `aims`). The Lenswalk's has a hood beneath, so it wants a slant. Each lights a painting on the wall (hands lifting lamps; people on a road; the lamplighter alone on it), and at home one lantern burns gold for each.
+- **The gallery (1370).** Both acolytes in resin at the same time: a moth in amber, for a shelf that now stands by the archivist.
+- **The slab over the last road (5240).** 150 px up since piece 8: her best without a spring is about 143, a spring and the second jump reach it. Once, the whole tower is seen from there with its lamps coming on. A flower goes home to the grafter's bed.
+- **The half-gate (5840).** It can open on a first visit if blue came first. A walled garden with a green shoot, for the seedkeeper's pot; a smaller one stays.
+
+Guessed: the paintings, the slab's height, that a foe's beam may still light the low lens as before, and all the pictures.
+
+### Piece 5: the Drowned Cathedral's four (2026-12-27)
+
+- **Stars and ice in one level.** The leaning colors' rules used to rebuild her ledges from the level's own list each frame, which would have dropped the ice slab and the boat. In the Cathedral and the Hospice they now add the stars to what the world has laid. `tests/test_secrets_worlds.gd` stands her on the boat, and on a slab, with stars in the level.
+- **Past the cistern wall (5500, green).** A vine lifts the stone on a small choir; its songbook goes to the chorister, who hums when she is near.
+- **Past the second well (7790, purple).** A chapel with a violet window; one pane goes in a village house.
+- **Over the bell-ringer (indigo).** Four stars, seen only once she has indigo, up to a gallery under a broken roof. Its star chart goes to the starkeeper.
+- **The first pool's bank (1110, teal).** The undertow draws a rowboat up through the ice; it floats under the jetty.
+- **The raven** was never drawn in the Cathedral, though it was there. It is now, since it has to point the way.
+
+### Piece 6: the Overgrowth, the Hearth and the Hospice (2026-12-27)
+
+`godot/tools/gen_green.py` and `gen_purple.py` hold theirs (and the Hospice's survivor, who was missing from it); `orange.json` is edited by hand. One new way to open: `applause`, an ovation on a foe near it.
+
+- **Overgrowth.** The bough (2800, 150 px up since piece 8; moved 40 px on from the plan so that no throw off the vine reaches it): a nest with a gray feather, now in the village's last tree. The ring (2620): a watering can, by the seedkeeper's pot.
+- **Ember Hearth.** The hatch (4235): a pantry; the baker's window shows bread, and the oven peel leans by the hut. The market room (2720): a honey jar for the archivist's shelf.
+- **Hospice.** The dome (five stars, 2120 to 2254): a painted night sky, which the starkeeper copies on a board. The ward curtain (1700): a puppet stage; a second seat stands by the understudy.
+
+Guessed in both: where the stars stand, how near the stitcher must be to the curtain (170 px), and all the pictures.
+
+### Piece 7: the bell and the sixth hit (2026-12-27)
+
+- **All 23 found** (`Secrets.COUNT`; a test counts them in the level files). Wherever she is, the bell is heard at once and she has one hit more. In Gray Hollow it hangs whole in the tower, its crack a seam of gold, and tolls a moment after she comes home and then about every 25 seconds, softer the farther off she is. The piece that leaned at the tower's foot is part of it again.
+- **The sixth hit** is `Sim.max_hp()`: the marks on screen, what a lantern gives back and what a parry can mend all follow it. It is worked out from what she has found, so it needs nothing new in the save. It carries into the last keeper's fight.
+- **Hollow mode stays at three hits.** Nobody has decided this; it was read from the mode's own rule.
+- **Sound.** Every opening, the straw dummy, the drummer's beat, the chorister's hum and the bell have a sound, all borrowed from those the game already had. Nobody has listened to them.
+
+### Piece 8: six fixes after a check (2026-12-28)
+
+Asked for by Forest ("Fix all six") after a fresh check of the seven pieces. Each has a test that fails without it.
+
+- **The two spring ledges** (the Overgrowth's bough, the Sanctum's slab) were 1 to 5 px too high unless Up was held at the top. The bough is 14 px lower and the slab 10; nothing but lime reaches them still.
+- **A shape for each color.** The six leaning colors borrowed the shapes of the other six. Each has its own now, on their keepers' blows too, and a secret's mark is drawn in its color.
+- **The slab was off the top of the screen** from the road, with its specks and the raven. The raven waits on the road under it and a second lot of specks gathers there (`mark`).
+- **Secrets opened on foes** (the moth, the honey, the puppet stage) are pointed to only while enough of those foes are up, and a fall brings those foes back while the secret is shut.
+- **A fall near the way in** no longer counts as having gone off and come back, so getting up there does not send her home.
+- **The Hospice's dock** takes her home only once she has been away from it.
+
+Guessed: the six new shapes.

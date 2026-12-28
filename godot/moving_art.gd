@@ -31,7 +31,7 @@ static func paint_tertiary(m, c: CanvasItem) -> void:
 		_ring(m, c, float(ring.x))
 	for b: Dictionary in t.barges:
 		_barge(m, c, float(b.x), float(b.y), float(b.w))
-	for st: Rect2 in t.stars:
+	for st: Rect2 in (t.stars if t.stars_seen() else []):
 		_star(m, c, st, t.stars_solid())
 
 

@@ -154,6 +154,11 @@ func barge(id: String) -> Dictionary:
 	return {}
 
 
+## Outside its own world a star is not to be seen before she has its color: it is the way up to a secret there (secrets.gd).
+func stars_seen() -> bool:
+	return g.stage == "indigo" or g.stage == "tertiary_room" or g.owns("indigo")
+
+
 ## Is this ledge of the level there right now? (For the view: it draws stars only when they are.)
 func stars_solid() -> bool:
 	return star_on > 0
@@ -221,15 +226,23 @@ func landed(f: Variant, amount: int, heavy: bool, move: String, at: Vector2) -> 
 				g.events.append({"type": "lull", "pos": at, "foe": f.kind})
 		"magenta":
 			if not heavy and (move == "cut" or move == "air"):
-				flourish += 1
-				flourish_t = 0
-				if flourish % FLOURISH_EVERY == 0:
-					g.events.append({"type": "ovation", "n": flourish, "pos": at})
+				if flourish_on(at):
 					_ovation(f)
+
+
+## One more landed cut in a row, on a foe or on a dummy of straw (secrets.gd). Returns whether it is an ovation.
+func flourish_on(at: Vector2) -> bool:
+	flourish += 1
+	flourish_t = 0
+	if flourish % FLOURISH_EVERY != 0:
+		return false
+	g.events.append({"type": "ovation", "n": flourish, "pos": at})
+	return true
 
 
 func _ovation(f: Variant) -> void:
 	var p: Variant = g.iris
+	g.secrets.ovation(f)
 	if f.state != "dead" and f.state != "gone":
 		g._damage(f, FLOURISH_BONUS, false, "flourish")
 	for c: Dictionary in curtains:
@@ -315,12 +328,16 @@ func step() -> void:
 				p.x += move   # she rides it
 			b.x = float(b.x) + move
 	if active:
-		var plat: Array[Rect2] = g.base_platforms.duplicate()
+		# where ice and boats hold her too (the Cathedral, the Hospice) those come first: the stars are laid on top of them
+		if g.stage == "blue" or g.veins != null:
+			g._set_platforms()
+		else:
+			g.platforms = g.base_platforms.duplicate()
+		var plat: Array[Rect2] = g.platforms
 		if star_on > 0:
 			plat.append_array(stars)
 		for b: Dictionary in barges:
 			plat.append(Rect2(float(b.x), float(b.y), float(b.w), 4.0))
-		g.platforms = plat
 
 
 func _on_barge(b: Dictionary) -> bool:
