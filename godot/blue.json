@@ -15,7 +15,7 @@
     [5360, -120, 80, "slick"],
     [7464, -10, 236, "slick"]
   ],
-  "platforms": [],
+  "platforms": [[8010, -92, 64]],
   "pits": [[60, 846]],
   "shallows": [[2400, 2600, 10], [4720, 4950, 12], [5700, 6300, 14], [7140, 7380, 12], [8300, 8640, 12]],
   "basins": [
@@ -77,6 +77,16 @@
   "arena": [9640, 10280],
   "altar": 10330,
   "ferryman": 10560,
+  "quiet": {"note": "When she comes back with the blue (quiet.gd): the ferryman has put her down past the crossing, the basins are full and still, and the ice she laid has held, over each of them and up each high wall: [x, y, w].", "start": 904,
+    "ledges": [[1140, 150, 340], [1740, 150, 200], [2040, 150, 340], [2620, 150, 64], [2622, 98, 26], [2654, 46, 28], [3160, 156, 200],
+      [3560, 98, 30], [3604, 44, 30], [4040, 98, 30], [4080, 42, 30], [4460, 150, 240], [4960, 150, 400], [5230, 94, 34], [5290, 38, 34],
+      [5230, -18, 34], [5290, -74, 40], [6560, 150, 200], [7400, 150, 64], [7402, 98, 26], [7434, 42, 28], [8860, 150, 440]]},
   "note_exit": "the dock: the stage ends there once the blue is hers",
-  "survivors": [{"id": "chorister", "x": 9500, "line": "THE BELLS WERE NEVER FOR PRAYER. THEY KEPT THE WATER ASLEEP."}]
+  "survivors": [{"id": "chorister", "x": 9500, "line": "THE BELLS WERE NEVER FOR PRAYER. THEY KEPT THE WATER ASLEEP."}],
+  "stars": [[7920, 104, 30], [7968, 56, 30], [8016, 8, 30], [7972, -42, 30]],
+  "secrets": [
+    {"id": "blue_songbook", "needs": ["green"], "how": "third", "x": 5500, "floor": 150, "art": "choir"},
+    {"id": "blue_window", "needs": ["purple"], "how": "third", "x": 7790, "floor": 150, "art": "chapel"},
+    {"id": "blue_chart", "needs": ["indigo"], "how": "stand", "x": 8042, "floor": -92, "perch": [8020, -92], "art": "gallery"},
+    {"id": "blue_rowboat", "needs": ["teal"], "how": "third", "x": 1110, "floor": 150, "art": "rowboat"}]
 }

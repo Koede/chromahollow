@@ -105,6 +105,7 @@ const Bloom := preload("res://bloom.gd")             # color coming back: how fa
 const Epilogue := preload("res://epilogue.gd")       # after the ending: the village, the last card, the record
 const Save := preload("res://save.gd")               # the saved game
 const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
+const SecretsPaint := preload("res://secrets_paint.gd")  # the reopening secrets (secrets.gd) and what they send home
 const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
 const Light := preload("res://light.gd")
 const BlueExtras := preload("res://blue_extras.gd")
@@ -382,6 +383,7 @@ var drawn := {}               # the picture each foe had when the last step ende
 var kept := {}                # foes kept in that picture while a parry's hit-stop lasts: foe -> [clip, frame]
 var end_t := 0
 var met := {}                # the survivors she has met (survivors.gd): kept from stage to stage like `taken`
+var found := {}              # the secrets she has found (secrets.gd): kept from stage to stage like `taken`
 var bloom := {}               # how far each color she has taken has come back, 0 to 1 (bloom.gd): kept from stage to stage
 var taken := {}               # every color she has taken so far this game: kept from stage to stage
 var epilogue := ""            # the ending she has seen this game, or "": Gray Hollow shows it
@@ -559,6 +561,8 @@ func _load_game() -> bool:
 		taken[String(c)] = true
 	for id: Variant in d.met:
 		met[String(id)] = true
+	for id: Variant in d.get("found", []):   # a save from before there were secrets has no list
+		found[String(id)] = true
 	for c: String in d.bloom:
 		bloom[c] = float(d.bloom[c])
 	epilogue = String(d.get("epilogue", ""))
@@ -575,7 +579,8 @@ func _load_game() -> bool:
 func _write_save() -> void:
 	if not saving or saved_at.is_empty():
 		return
-	Save.write({"stage": saved_at.stage, "carry": saved_at.carry, "taken": taken.keys(), "met": met.keys(), "bloom": bloom,
+	Save.write({"stage": saved_at.stage, "carry": saved_at.carry, "taken": taken.keys(), "met": met.keys(),
+		"found": found.keys(), "bloom": bloom,
 		"epilogue": epilogue, "depart": depart_id, "hollow": hollow, "shapes": shapes, "favorites": wheel.favorites}, save_path)
 
 
@@ -584,7 +589,7 @@ func _save_what_follows() -> void:
 	_remember()
 	if game.depart != "":
 		depart_id = game.depart_from
-		saved_at = {"stage": game.depart, "carry": _hub_carry(game.depart_from)}
+		saved_at = {"stage": game.depart, "carry": _depart_carry()}
 	elif stage == "gray" or stage == "red":
 		saved_at = {"stage": _stage_after(stage), "carry": {}}
 	else:
@@ -617,6 +622,7 @@ func _new_game() -> void:
 		game = null   # or what she had would be gathered again as the next stage begins
 	taken = {}
 	met = {}
+	found = {}
 	bloom = {}
 	used = {}
 	epilogue = ""
@@ -703,6 +709,9 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 ## Only _begin_again() empties it.
 func _begin(stage_name: String, at := "", carry := {}) -> void:
 	_remember()
+	for id: String in carry.get("found", []):
+		found[id] = true
+	carry = carry.merged({"found": found.keys()}, true)   # found is found, also when a stage is begun again
 	stage = stage_name
 	last_carry = carry
 	world = stage if stage == "red" or stage == "blue" or stage == "yellow" else "gray"
@@ -725,6 +734,8 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 		game.gates[gate] = true
 	for c: String in start_colors:
 		game.grant(c)
+	if game.hub != null and not start_colors.is_empty():
+		game.secrets.call_home(game.hub)   # which worlds are worth going back to, now that she has them
 	saved_at = {"stage": stage_name, "carry": carry}
 	_write_save()
 	pressed.clear()
@@ -758,7 +769,7 @@ func _begin(stage_name: String, at := "", carry := {}) -> void:
 	cloth = []
 	eye_red = false
 	absorb_from = Vector2.ZERO
-	day_t = -1
+	day_t = 200 if game.quiet != null and stage == "yellow" else -1   # come back to, the tower's roof is open
 	flash_t = -1
 	glints = []
 	lash = -1
@@ -888,7 +899,7 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Every other world's card goes on by any key, or by itself (see _physics_process).
 func _last_card() -> bool:
 	var at: int = {"home": HOME_CARD, "yellow": YELLOW_CARD, "final": FinaleView.CARD}.get(stage, -1)
-	return game.done and game.hub == null and at >= 0 and end_t > at
+	return game.done and game.hub == null and game.quiet == null and at >= 0 and end_t > at
 
 
 ## Any of those cards leads on to the hub. From the last keeper's she comes back by the yard she left.
@@ -906,6 +917,8 @@ func _remember() -> void:
 			taken[c] = true
 	for id: String in game.survivors.met.keys():
 		met[id] = true
+	for id: String in game.secrets.found.keys():
+		found[id] = true
 
 
 ## What a stage is begun with from the hub: the colors she has taken, and (for the hub itself) the
@@ -915,6 +928,14 @@ func _hub_carry(from: String) -> Dictionary:
 	if from == "":
 		from = depart_id   # a world ends where its way in began: she comes back at that door
 	return {"hub": true, "from": from, "met": met.keys(), "owned": taken.keys(), "has_axe": true, "epilogue": epilogue}
+
+
+## What the place she is departing for is begun with. A finished world she goes back to is quiet (quiet.gd).
+func _depart_carry() -> Dictionary:
+	var c := _hub_carry(game.depart_from)
+	if game.visiting:
+		c.visit = true
+	return c
 
 
 ## The stage that follows this one when it ends of itself (not at a card): Gray Hollow into the Red
@@ -1085,7 +1106,7 @@ func _physics_process(_delta: float) -> void:
 	if game.done and game.depart != "" and end_t > DEPART_T:
 		# she has chosen a way out of the hub, and the ferryman, the light or the path has taken her
 		depart_id = game.depart_from
-		_begin(game.depart, "", _hub_carry(game.depart_from))
+		_begin(game.depart, "", _depart_carry())
 		return
 	if game.done and stage == "final" and end_t > FinaleView.CARD and (end_t > FinaleView.CARD + 900 or not pressed.is_empty()):
 		# the last card has been read: back to Gray Hollow, as it is now
@@ -1723,6 +1744,30 @@ func _react() -> void:
 			"survivor_met", "survivor_talk":
 				_play("chime_dull", 1.2, -4.0)
 				said = {"text": String(e.line), "x": e.pos.x, "y": e.pos.y, "t": 0}
+			"secret":
+				found[e.id] = true
+				_write_save()   # kept at once: closing the game here does not shut it again
+				_play("chime", 1.35, -2.0)
+				_play({"door": "seal", "ice": "glance", "window": "kindle", "brazier": "whump", "cairn": "crunch", "playbill": "applause",
+					"infirmary": "creak", "lens": "kindle", "moth": "clink", "view": "swell", "garden": "seal",
+					"choir": "rustle", "chapel": "chime", "gallery": "swell", "rowboat": "gush",
+					"nest": "wing", "can": "chain", "hatch": "crash", "honey": "clink", "dome": "swell", "stage": "applause"}.get(e.art, "swell"), 1.1, -4.0)
+				_burst(e.pos, 12, Color(Colors.rgb(e.color), 0.9), 1.6, 0.03, 34)
+			"straw":
+				_play("rustle", 0.8, -2.0)
+				_burst(e.pos, 5, Color("c79a4e"), 1.4, 0.08, 20)
+			"bell_home":
+				# the whole bell: from its tower, softer the farther off she is; the first time it is heard in any world
+				var far := absf(game.iris.x - SecretsPaint.TOWER_X) if stage == "home" else 900.0
+				_play("bell", 0.75, -5.0 if e.first else -7.0 - minf(far / 180.0, 11.0))
+				if e.first:
+					_play("swell", 0.8, -4.0)
+			"home_sound":   # what she has found, at home (secrets.gd)
+				match String(e.what):
+					"beat":
+						_play("thud", 1.5, -14.0)
+					"hum":
+						_play("lullaby", 0.75, -13.0)
 			"raven_flap":
 				_play("wing", 1.0 + 0.05 * float(tick % 3), -9.0)
 			"raven_land":
@@ -1847,6 +1892,10 @@ func _react() -> void:
 				_play("tick", 0.7, -10.0)
 			"reveal_step":
 				_play("tick", 1.0 + 0.08 * float(e.n), -6.0)
+			"spark_rise":
+				_play("spark", 1.0, -4.0)
+			"home_hush":
+				_play("rise", 0.7, -8.0)
 			"depart":
 				wind_want = 0.0
 				_play("swell", 0.8, -4.0)
@@ -3127,7 +3176,10 @@ func _paint_back(c: CanvasItem) -> void:
 				if i <= game.lit:
 					c.draw_texture(_texture(atlas.lantern.file), at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
 					c.draw_rect(Rect2(at.x - 2, at.y - 27, 4, 4), Color(0.7, 0.85, 1.0))
+			_paint_tertiary(c)
+			SecretsPaint.paint(self, c, game, false)
 			_paint_survivors_here(c)
+			RavenPaint.paint(self, c, game, bloom)
 			return
 		if stage == "red" and blood_reach >= 0.0 and art.has("mid_old"):
 			# once the red is back, the middle distance is stained too, coming in as the old blood spreads
@@ -3175,6 +3227,7 @@ func _paint_back(c: CanvasItem) -> void:
 	if game.veins != null:
 		_paint_veins(c)
 	_paint_tertiary(c)
+	SecretsPaint.paint(self, c, game, gray_village)
 	if stage != "green":
 		_paint_survivors_here(c)   # green's is drawn with its stage
 	RavenPaint.paint(self, c, game, bloom)
@@ -3351,7 +3404,11 @@ func _paint_hub(c: CanvasItem) -> void:
 			"ferry":
 				if String(d.phase) == "here" or String(d.phase) == "gone":
 					# the ferryman beside the empty boat
-					PropsArt.ferryman(self, c, _screen(float(d.x0) - 14.0, ground))
+					var fm := _screen(float(d.x0) - 14.0, ground)
+					PropsArt.ferryman(self, c, fm)
+					if hub.goes_back(game, d) or game.visiting:
+						# back to a world of his she knows: his lantern has its color
+						PropsArt.lantern(c, fm + Vector2(-13.0, 0.0), Colors.rgb(String(d.leads)), tick)
 			"shine":
 				var sh_x := float(d.x)
 				var seen: bool = int(d.get("seen", 0)) == 1
@@ -3375,6 +3432,18 @@ func _paint_hub(c: CanvasItem) -> void:
 					PropsArt.stone(c, so, float(s[2]), Color(1.0, 0.92, 0.55))
 				if String(d.phase) == "open":
 					_paint_hub_door(c, d, Color(1.0, 0.92, 0.55))
+			"spark":
+				# the red spark, low in the grass at the last tree; as she stands there it rises, and then it goes ahead
+				var up := clampf(float(int(d.t) - Hub.SPARK_RISE) / 40.0, 0.0, 1.0)
+				var on := clampf(float(int(d.t) - Hub.SPARK_RISE - 45) / 45.0, 0.0, 1.0)
+				if String(d.phase) == "gone":
+					up = 1.0
+					on = 1.0 + float(end_t) / 45.0
+				var sp := _screen(float(d.x) + 10.0 + on * on * 70.0, ground - 3.0 - up * 24.0 - on * 10.0 + sin(float(tick) / 13.0) * 1.5)
+				var beat := 0.5 + 0.5 * sin(float(tick) / 9.0)
+				c.draw_circle(sp, 6.0 + 3.0 * up, Color(RED, 0.10 + 0.08 * beat))
+				c.draw_rect(Rect2(sp.x - 1, sp.y - 1, 3, 3), RED)
+				c.draw_rect(Rect2(sp.x, sp.y, 1, 1), Color("ffd0c8"))
 			"reveal":
 				var vine := String(d.get("style", "")) == "vine"
 				var tint := Color(0.4, 0.85, 0.45) if vine else Color(1.0, 0.55, 0.2)
@@ -4045,7 +4114,12 @@ func _paint_over(c: CanvasItem) -> void:
 	if game.light != null:
 		_paint_machines(c)
 		_paint_light(c)
-	if stage == "gray":
+	if game.quiet != null:
+		if stage == "yellow" and not game.done:
+			_paint_afterlight(c)
+		# no card for a world she has finished before: only the dark, and Gray Hollow
+		c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, clampf((end_t - 20) / 110.0, 0.0, 1.0)))
+	elif stage == "gray":
 		_paint_end_gray(c)
 	elif stage == "red":
 		_paint_end_red(c)
@@ -4372,14 +4446,17 @@ func _paint_shapes(c: CanvasItem) -> void:
 
 ## The shape that stands for a color. Each color has its own (red a triangle, point down; blue a
 ## diamond), so a blow can be read without telling the hues apart. A color not listed here takes
-## the next shape from the set by its name, the same one every time. It is pale with a dark rim and
+## the next shape from the set by its name, the same one every time. A blow's is pale with a dark rim and
 ## a heart of the color, so that it reads on the red cloth, on the fog and on ink alike. `top` is
 ## the middle of its upper edge.
 const SHAPE_ROWS := {
 	"triangle": [4, 3, 2, 1, 0], "diamond": [0, 1, 2, 1, 0], "square": [2, 2, 2, 2, 2],
 	"disc": [1, 2, 2, 2, 1], "plus": [0, 0, 3, 0, 0], "wedge": [0, 1, 2, 3, 4],
+	"hourglass": [3, 2, 0, 2, 3], "jar": [1, 1, 3, 3, 3], "arrow": [0, 2, 4, 0, 0],
+	"foot": [0, 0, 0, 3, 3], "star": [0, 3, 0, 3, 0], "tee": [3, 3, 0, 0, 0],
 }
-const SHAPE_OF := {"red": "triangle", "blue": "diamond", "yellow": "square", "green": "disc", "orange": "plus", "purple": "wedge"}
+const SHAPE_OF := {"red": "triangle", "blue": "diamond", "yellow": "square", "green": "disc", "orange": "plus", "purple": "wedge",
+	"vermilion": "hourglass", "amber": "jar", "lime": "arrow", "teal": "foot", "indigo": "star", "magenta": "tee"}
 
 
 func _shape_name(color: String) -> String:
@@ -4396,9 +4473,13 @@ func _tone(color: String) -> float:
 	return {"red": 1.35, "blue": 2.05, "yellow": 2.4, "green": 1.1, "orange": 1.55, "purple": 0.9}.get(color, 1.0 + float(absi(color.hash()) % 14) * 0.1)
 
 
-func _shape(c: CanvasItem, top: Vector2, color: String) -> void:
+## `fill` draws it in a color of its own; a blow's is pale.
+func _shape(c: CanvasItem, top: Vector2, color: String, fill := Color.TRANSPARENT) -> void:
 	var tint := RED if color == "red" else bone
 	var pale := PALE_RED if stage == "red" else bone
+	if fill.a > 0.0:
+		tint = fill
+		pale = fill
 	var rows: Array = SHAPE_ROWS[_shape_name(color)]
 	for row in 5:
 		var half := int(rows[row])
@@ -4652,7 +4733,8 @@ func _paint_afterlight(c: CanvasItem) -> void:
 		var bl: bool = game.light.is_lit("s_gb")
 		# the door: a frame, two lenses (the yellow one lit once her shine has found it), and a seam that stays shut
 		c.draw_rect(Rect2(door.x - 12, door.y - 84, 24, 84), Color(LIGHT_DARK, 0.9), false, 1.0)
-		c.draw_line(Vector2(door.x, door.y - 84), Vector2(door.x, door.y), Color(LIGHT_DARK, 0.9), 1.0)
+		if not game.green_open():
+			c.draw_line(Vector2(door.x, door.y - 84), Vector2(door.x, door.y), Color(LIGHT_DARK, 0.9), 1.0)
 		c.draw_circle(door + Vector2(0, -24), 4.0, LIGHT_BEAM if yl else LIGHT_DARK)
 		c.draw_circle(door + Vector2(0, -66), 4.0, Color(0.55, 0.7, 1.0) if bl else Color(0.2, 0.25, 0.35))
 	if level.has("green"):
@@ -4712,7 +4794,7 @@ func _paint_eye(c: CanvasItem) -> void:
 
 
 func _paint_hud(c: CanvasItem) -> void:
-	# five marks: how many blows she can still take
+	# five marks, or six: how many blows she can still take
 	for i in game.max_hp():
 		var r := Rect2(6 + i * 7, 6, 5, 5)
 		c.draw_rect(Rect2(r.position + Vector2(1, 1), r.size), ink)

@@ -71,13 +71,43 @@ The blue world, after the Red Kingdom (`godot/blue.json`, 10,700 px). The ferrym
 
 A short walk back into Gray Hollow, still gray except for small red accents: roofs and doors, the bell tower's rope and a torn flag on it, washing across the lanes, flowers in the grass, berries on the last tree. She comes in where the spark was, at the far right end of Gray Hollow, and walks left the whole way home: past the yard, the ruins and the court, then up the village itself (its roofs, and the bell tower, climbed the same way she once wall-clung it with Sable) to a red cloth now tied on the tower, where they once sat. No fighting, no words: she stops, the cloth moves in the wind, and the last card comes.
 
-Five hits of health; every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
+Five hits of health, and a sixth once every secret is found (three in Hollow mode, always); every third clean parry gives one back. Dying returns her to the last lantern she passed, with nothing lost. A pit costs one hit and puts her back at that lantern.
+
+### Secrets
+
+Some places in worlds she already knows open only to a color she took elsewhere, with a move she already has. Once she owns the color, a few specks of it gather at the spot, with its shape in that color once she is near (each of the twelve has its own), and the raven goes and sits by it; before that nothing shows. One that is opened on foes shows only while enough of them are up, and a fall brings them back. Each holds one small thing, which goes home to Gray Hollow, and what she has found is saved the moment she finds it. There are 23; with all of them found the bell hangs whole in its tower again, tolls now and then, and gives her a sixth hit.
+
+In Gray Hollow, once it is the hub: the first cottage's red door by the ruins (red, the third cut), the water at the foot of the bell tower (blue, any cut), and the dark window of the last house before the field (yellow, any cut).
+
+In the Red Kingdom, three of them behind doors the red slash opens: the shed on the siege road holds a cold brazier (orange, the axe's line of flame) and a cairn (vermilion, the third cut); the torn playbill on the field has a straw dummy by it (magenta, four landed cuts in a row); and the foot of the watch tower is a seam (purple, the third cut).
+
+In the Golden Sanctum, each floor has a dark lens that only her own light finds: hold the shine straight up in the Reflectory and the Works, and up at a slant in the Lenswalk. The wall behind the Reflectory's two acolytes opens when both are in amber's resin at once, the slab over the last road takes a lime spring and a second jump, and the half-gate at the road's end opens to her light on both its lenses (yellow and blue).
+
+In the Drowned Cathedral: a crack at the foot of the wall past the cistern (green, the third cut), a seam past the second tide well (purple, the third cut), four stars up to a gallery over the bell-ringer (indigo), and an iron ring on the first pool's bank (teal, the third cut).
+
+In the Verdant Overgrowth: a bough past the swing that takes a lime spring and a second jump, and a ring on the far lip of the swing's pit (teal, the third cut). In the Ember Hearth: a rusted hatch before the Hearthwarden's hall (vermilion, the third cut) and the wall of the market room, when two of its tenders are in resin at once (amber). In the Violet Hospice: five stars up to the Rotunda's dome (indigo), and the ward curtain in the entry corridor, which an ovation on the stitcher draws (magenta).
+
+### Going back
+
+A finished world is not offered again as a new one, but its color wakes the way back to it. In Gray Hollow, wearing gray, the ways lead to new worlds as before; wearing a finished world's color:
+
+| Wearing | The way back |
+| --- | --- |
+| Red | Stand still on the ground at the last tree: the spark rises and goes ahead |
+| Blue, purple | Wait at the end of the jetty: the ferryman comes with a lantern of that color |
+| Yellow | The shaft of light in the field, and its stair |
+| Orange | The embers across the court |
+| Green | The vine up the last tree |
+
+The world is quiet: its keeper is gone, what she solved is still solved, and ordinary foes are back. She goes home by the far end, or by standing still for three seconds where she came in (once she has been away from it, and not just after a fall that put her back there).
 
 ## How it is put together
 
 - `godot/sim.gd`: the rules, with no drawing. Tuning numbers are at the top.
 - `godot/level.json`, `godot/red.json`: the stages: walls, ledges, pits, who stands where.
 - `godot/main.gd`: drawing, camera, sound, input.
+- `godot/secrets.gd`, `godot/secrets_paint.gd`: the reopening secrets, their rules and their look. A level lists its own under `secrets`.
+- `godot/quiet.gd`: a finished world on her return, and the way home from it.
 - `godot/bot.gd`: plays all three stages by simple rules. The tests use it to prove each can be finished.
 - `godot/art/`, `godot/audio/`: generated. Do not edit by hand.
 
@@ -104,5 +134,5 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
-- Secrets that reopen in earlier levels once a color is back are not in.
+- The 23 reopening secrets are checked by tests and by pictures of each one, not by a person playing them; what each holds and how it looks is a first guess.
 - See `docs/plan.md` for everything that was guessed and is waiting on a decision.

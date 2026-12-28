@@ -61,6 +61,12 @@ const out = {
   name: "THE RED KINGDOM", tall: true, width, ground: G, top: -200, light: -1,
   solids, platforms: [], pits: [[2120, 2170]], lanterns, foes,
   herder: [330, exit - 30],
+  // the reopening secrets (godot/secrets.gd): three behind doors the slash has always opened, one in the watch tower's foot
+  secrets: [
+    { id: "red_brazier", needs: ["orange"], how: "flame", x: 2466, floor: ROAD, behind: "shed", art: "brazier" },
+    { id: "red_cairn", needs: ["vermilion"], how: "third", x: 2476, floor: ROAD, behind: "shed", art: "cairn" },
+    { id: "red_playbill", needs: ["magenta"], how: "ovation", x: F0 + 400, floor: ROAD, behind: "playbill", dummy: F0 + 436, art: "playbill" },
+    { id: "red_infirmary", needs: ["purple"], how: "third", x: 2304, floor: G, mends: true, perch: [2284, G], art: "infirmary" }],
   // (the kennel and the gate keep their places, 0 and 1, in the list); the shed on the siege
   // terrace (orange's cold brazier, vermilion's oath cairn) and magenta's playbill on the field's
   // ruined council tower are the return rooms the slash opens, needed by nothing

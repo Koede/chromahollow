@@ -7,7 +7,12 @@
   }, { "kind": "beast", "x": 9480, "wakes": "red", "spec": "hound"
   }, { "kind": "bulwark", "x": 9700, "wakes": "red"
   }, { "kind": "beast", "x": 10040, "wakes": "red"
-  } ], "herder": [ 330, 10070 ], "seals": [ { "id": "kennel", "x": 1300, "solid": -1
+  } ], "herder": [ 330, 10070 ], "secrets": [ { "id": "red_brazier", "needs": [ "orange" ], "how": "flame", "x": 2466, "floor": 124, "behind": "shed", "art": "brazier"
+  }, { "id": "red_cairn", "needs": [ "vermilion" ], "how": "third", "x": 2476, "floor": 124, "behind": "shed", "art": "cairn"
+  }, { "id": "red_playbill", "needs": [ "magenta" ], "how": "ovation", "x": 2920, "floor": 124, "behind": "playbill", "dummy": 2956, "art": "playbill"
+  }, { "id": "red_infirmary", "needs": [ "purple" ], "how": "third", "x": 2304, "floor": 150, "mends": true, "perch": [ 2284, 150 ], "art": "infirmary"
+  } ], "survivors": [ { "id": "drummer", "x": 2405, "line": "WE DRUMMED THE ADVANCE. NO ONE TAUGHT US A BEAT FOR STOPPING."
+  } ], "seals": [ { "id": "kennel", "x": 1300, "solid": -1
   }, { "id": "gate", "x": 9000, "solid": 11
   }, { "id": "shed", "x": 2470, "solid": -1
   }, { "id": "playbill", "x": 2920, "solid": -1
@@ -50,7 +55,6 @@
    }, { "kind": "pike"
    }, { "kind": "dropper"
    }, { "kind": "hookman"
-   } ] ], "cap": 3, "breather": 120, "survivors": [{"id": "drummer", "x": 2405, "line": "WE DRUMMED THE ADVANCE. NO ONE TAUGHT US A BEAT FOR STOPPING."}],
- "arena": [ 8590, 8980 ], "exit": 10100, "drop": [ 9000, 9920 ], "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 9, "after": 10
+   } ] ], "cap": 3, "breather": 120, "arena": [ 8590, 8980 ], "exit": 10100, "drop": [ 9000, 9920 ], "beats": { "trench": 2, "siege": 3, "tower": 5, "front": 9, "after": 10
  }
 }

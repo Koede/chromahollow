@@ -13,6 +13,8 @@ const Tertiary := preload("res://tertiary.gd") # the six leaning mixed colors: w
 const Swinger := preload("res://swing.gd")      # ropes grown from vines to swing over a gap (green)
 const Raven := preload("res://raven.gd")   # the companion: a raven that mostly guides, and never speaks
 const Survivors := preload("res://survivors.gd")   # the lingering survivor of each color, met in the world and settled in the hub
+const Secrets := preload("res://secrets.gd")     # places that open to a color taken elsewhere, and what she has found in them
+const Quiet := preload("res://quiet.gd")         # a world she comes back to: its keeper gone, what she solved still solved
 const Finale := preload("res://finale.gd")       # the last keeper and the endings
 const Hub := preload("res://hub.gd")           # Gray Hollow as the hub: the way out of the village to each world
 const Machines := preload("res://machines.gd")   # what a lit socket wakes: gates, lifts, conveyors, turntables, pistons
@@ -1038,9 +1040,12 @@ var swinger: Swinger = null       # the ropes she swings from over the Overgrowt
 var tert: Tertiary = null          # what the leaning mixed colors do and the level objects they work on (tertiary.gd)
 var lent := {}                     # colors she wears here but has not taken: they do not leave the stage with her
 var tert_boss: Foe = null          # the keeper of a leaning mixed color's world
+var secrets: Secrets = null         # the reopening secrets of this level, and every one she has found (secrets.gd)
+var quiet: Quiet = null             # not null on a return to a world whose color is hers (quiet.gd)
 var finale: Finale = null          # the last keeper and the endings (finale.gd); only in the final stage does it do anything
 var hub: Hub = null                # the hub's ways out (hub.gd); null except in the hub
 var depart := ""                   # the world she is leaving the hub for, once she has chosen
+var visiting := false              # ... and whether she has been there before and finished it
 var depart_from := ""              # ... and the hub's departure that took her
 
 
@@ -1115,6 +1120,16 @@ func _init(stage_name := "gray", carry: Dictionary = {}) -> void:
 		grant(c)
 	if stage == "home" and carry.get("hub", false):
 		_setup_hub(lv, carry)
+	secrets = Secrets.new(self)
+	if hub != null:
+		secrets.load_level(lv.hub.get("secrets", []), carry)
+		secrets.call_home(hub)
+	else:
+		secrets.load_level([] if stage == "home" else lv.get("secrets", []), carry)
+	iris.hp = max_hp()
+	if carry.get("visit", false) and Quiet.WORLDS.has(stage):
+		quiet = Quiet.new(self, String(carry.get("from", "")))
+		quiet.begin(lv)
 
 
 func _setup_gray(lv: Dictionary) -> void:
@@ -1588,6 +1603,8 @@ func _tide_events() -> void:
 
 # ---------------------------------------------------------------- how water moves
 func _flow() -> void:
+	if quiet != null:
+		return
 	if drained:
 		# the blue is hers: every basin goes down to its bed and stays there
 		for w: Dictionary in basins:
@@ -1961,7 +1978,7 @@ func _story_orange() -> void:
 			drops_due.remove_at(i)
 	# a room she has gone back out of, with its puzzle unsolved, is as it began: she can come at it again
 	for r: Dictionary in hearth_rooms:
-		if iris.x < float(r.at) - 6.0:
+		if iris.x < float(r.at) - 6.0 and quiet == null:
 			_mend_room(r)
 	_feed_foes()
 	_shine_wicks()
@@ -4135,6 +4152,7 @@ func _iris_hits() -> void:
 	if is_rend():
 		_rend_opens_seams()
 	tert.cut_active()
+	secrets.cut_active()
 	if is_bloom():
 		_touch_seeds("bloom")
 	elif p.state == "light" and not p.aloft and p.stance == "blue":
@@ -6259,8 +6277,11 @@ func _hurt(damage: int, push: float, at: Vector2, by: String) -> void:
 			events.append({"type": "death"})
 
 
+## Five hits, and a sixth once every secret is found and the bell is back in its tower (secrets.gd). Hollow mode has its own.
 func max_hp() -> int:
-	return HOLLOW_HP if hollow else MAX_HP
+	if hollow:
+		return HOLLOW_HP
+	return MAX_HP + (1 if secrets != null and secrets.whole() else 0)
 
 
 ## Hollow mode on or off. Her health is kept as it is, but never above what the mode allows.
@@ -6274,7 +6295,7 @@ func _count_parry(f: Foe) -> void:
 	heal_count += 1
 	if heal_count >= PARRIES_TO_HEAL:
 		heal_count = 0
-		if not hollow and iris.hp < MAX_HP:
+		if not hollow and iris.hp < max_hp():
 			iris.hp += 1
 			events.append({"type": "heal"})
 	if f != null and f.kind == "sable" and training == "on":
@@ -6357,6 +6378,7 @@ func _respawn() -> void:
 	for f: Foe in wave_live:
 		f.enter("gone")
 	wave_live.clear()
+	secrets.wake_foes()
 	if field_on and not waves_done:
 		wave_queue = (waves[wave_i] as Array).duplicate()
 	field_on = false
@@ -6436,6 +6458,8 @@ func _respawn() -> void:
 		veins.respawn()
 	if stage == "gray" and village != "over":
 		_mate_place(mini(lit, 1))  # Sable comes back to her lantern with her
+	if quiet != null:
+		quiet.settle()
 	events.append({"type": "respawn"})
 
 
@@ -7051,7 +7075,7 @@ func _story_red() -> void:
 			and absf(p.y - bearer.y) < 2.0 and absf(p.x - pole_x()) < POLE_NEAR:
 		_begin_lead(banner_spot())
 	# the way on: red, and the last beast, the one that woke when the red came back, down
-	if has_red and last_beast_down() and not done and p.x >= exit_x and p.on_ground and p.state == "free":
+	if has_red and (last_beast_down() or quiet != null) and not done and p.x >= exit_x and p.on_ground and p.state == "free":
 		done = true
 		p.vx = 0.0
 		p.enter("end")
@@ -7082,7 +7106,7 @@ func _story_blue() -> void:
 			events.append({"type": "arena_drain", "pos": Vector2((float(arena[0]) + float(arena[1])) * 0.5, ground)})
 		if ending_t > WEEPER_LEAD and not drained and not led and p.state == "free" and p.on_ground and p.x > float(arena[0]):
 			_begin_lead(blue_take_spot())
-	if drained and not rowing and p.x >= exit_x and p.on_ground and p.state == "free":
+	if (drained or quiet != null) and not rowing and p.x >= exit_x and p.on_ground and p.state == "free":
 		# the ferryman is waiting at the dock: she steps aboard and he rows her out
 		rowing = true
 		row_t = 0
@@ -7201,7 +7225,7 @@ func _story_yellow() -> void:
 		if vigil.state == "dead" and vigil.t > 90 and not owns("yellow") and not led and p.state == "free" and p.on_ground:
 			_begin_lead(take_spot())
 	# the way out: past the lamplighter's place, with the yellow, the level is over
-	if owns("yellow") and p.x >= exit_x and p.on_ground and p.state == "free" and (vigil == null or vigil.state == "dead"):
+	if owns("yellow") and p.x >= exit_x and p.on_ground and p.state == "free" and (vigil == null or vigil.state == "dead" or quiet != null):
 		done = true
 		p.vx = 0.0
 		p.enter("end")
@@ -7261,7 +7285,7 @@ func _story_purple(from_x: float) -> void:
 				ledger_done = true
 				_warp_to(dock_x + 90.0, -1, ground)
 		# the ferry: the Hospice is done with her
-		if p.x <= dock_x + 10.0 and p.on_ground and p.state == "free":
+		if p.x <= dock_x + 10.0 and p.on_ground and p.state == "free" and (quiet == null or quiet.strayed):   # (she comes back in beside it)
 			done = true
 			p.vx = 0.0
 			p.enter("end")
@@ -7443,7 +7467,7 @@ func _vines_tick() -> void:
 			sd.wet = maxi(0, int(sd.wet) - 1)
 			sd.lit = maxi(0, int(sd.lit) - 1)
 	for v: Dictionary in vines.duplicate():
-		v.t += 1
+		v.t += 1 if quiet == null else 0   # come back to, a vine has held
 		if v.t >= VINE_LIFE:
 			vines.erase(v)
 			events.append({"type": "wither", "id": v.id, "pos": Vector2(float(v.x), float(v.base))})
@@ -7475,7 +7499,7 @@ func _story_green() -> void:
 		ending_t += 1
 		if ending_t > 90 and not owns("green") and not led and p.state == "free" and p.on_ground and p.x > float(arena[0]):
 			_begin_lead(bed_x + 52.0)
-	if owns("green") and gardener_done and p.x >= exit_x and p.on_ground and p.state == "free":
+	if owns("green") and (gardener_done or quiet != null) and p.x >= exit_x and p.on_ground and p.state == "free":
 		done = true
 		p.vx = 0.0
 		p.enter("end")
@@ -7772,6 +7796,7 @@ func step(input: Dictionary = {}) -> void:
 	_physics()
 	swinger.grab()
 	survivors.step()
+	secrets.step()
 	raven.step()
 	_iris_hits()
 	for f: Foe in foes:
@@ -7815,3 +7840,13 @@ func step(input: Dictionary = {}) -> void:
 		_story_blue()
 	else:
 		_story_red()
+	if quiet != null and depart == "":
+		if not done and quiet.watch():
+			done = true
+			iris.vx = 0.0
+			iris.enter("end")
+		if done:
+			# by either end it is back to the place in Gray Hollow she left from
+			depart = "home"
+			depart_from = quiet.from
+			events.append({"type": "depart", "world": "home", "from": depart_from})

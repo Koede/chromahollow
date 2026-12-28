@@ -122,7 +122,11 @@ func decide(g: Sim) -> Dictionary:
 	if foe != null:
 		plan_color = ""
 	if foe == null:
-		if not _plan(g, out) and not _hearth_plan(g, out) and not _heat_hold(g, 1) and not _green_plan(g, out):
+		if g.quiet != null and g.stage != "yellow":   # (the Sanctum's plan is mostly waiting for its lifts, which still go up and down)
+			# a world come back to: nothing is left to solve, only the way through it
+			if not _heat_hold(g, 1) and not _green_plan(g, out) and not _ice_steps(g, out):
+				_travel(g, out)
+		elif not _plan(g, out) and not _hearth_plan(g, out) and not _heat_hold(g, 1) and not _green_plan(g, out):
 			_travel(g, out)
 	elif foe.kind == "beast" or foe.kind == "gurney":
 		_fight_beast(g, foe, out)
@@ -288,6 +292,8 @@ func _go(g: Sim, dir: int, out: Dictionary) -> void:
 		if p.wall == dir:
 			out["jump"] = true
 		for pit: Array in g.pits:
+			if g.quiet != null and g.stage == "blue":
+				break   # come back to, the cathedral's basins are frozen over
 			var edge: float = pit[0] if dir > 0 else pit[1]
 			if (edge - p.x) * dir > 0.0 and (edge - p.x) * dir < 4.0:
 				out["jump"] = true
@@ -300,7 +306,7 @@ func _go(g: Sim, dir: int, out: Dictionary) -> void:
 		var over_pit := false
 		for pit: Array in g.pits:
 			if p.x > pit[0] - 4.0 and p.x < pit[1] + 4.0:
-				over_pit = true
+				over_pit = g.quiet == null or not g.stage in ["blue", "orange"]   # (run at, the hearth's tables are a plain jump apart)
 		if over_pit and not dashed and p.dash_ready and p.state == "free" and p.vy > -0.5 and p.y < g.ground - 20.0 \
 				and (g.stage != "orange" or g.floor_at(p.x + dir * 40.0, p.y) > g.ground + 40.0):
 			out["dodge"] = true  # forward, the way it holds: it never dashes back
@@ -1130,6 +1136,37 @@ func _green_plan(g: Sim, out: Dictionary) -> bool:
 	return false
 
 
+## The Drowned Cathedral, come back to: up the steps of ice that have held in front of a high wall, one at a time.
+func _ice_steps(g: Sim, out: Dictionary) -> bool:
+	if g.stage != "blue":
+		return false
+	var p := g.iris
+	if p.y > g.ground + 1.0:   # the culvert's ice lies a step below the floor
+		out["right"] = true
+		if p.on_ground and p.state == "free" and p.x > 3345.0:
+			out["jump"] = true
+		return true
+	var wall := Rect2()
+	for s: Rect2 in g.solids:
+		if s.end.y >= g.ground and s.position.x > p.x and s.position.x - p.x < 150.0 and p.y > s.position.y:
+			wall = s
+	if wall.size.x == 0.0:
+		return false
+	var feet := p.y if p.on_ground else p.stood
+	var next := wall
+	for r: Rect2 in g.base_platforms:
+		if r.end.x > wall.position.x + 1.0 or r.position.x < wall.position.x - 150.0 or r.position.y > feet - 10.0 or r.position.y < feet - 70.0:
+			continue
+		if next == wall or r.position.y > next.position.y:
+			next = r
+	var mid := next.position.x + (14.0 if next == wall else next.size.x * 0.5)
+	if absf(mid - p.x) > 5.0:
+		out["right" if mid > p.x else "left"] = true
+	if p.on_ground and p.state == "free" and absf(mid - p.x) < 52.0 or not p.on_ground and p.vy > 0.0 and p.jumps > 0 and p.y > next.position.y - 6.0:
+		out["jump"] = true
+	return true
+
+
 ## A wave running at her: a jump when it is a few frames away. A line of tears: a step to the nearest gap that is clear of every
 ## column. Says whether it did something about either.
 func _weeper_hazard(g: Sim, out: Dictionary) -> bool:
@@ -1376,6 +1413,11 @@ func _travel(g: Sim, out: Dictionary) -> void:
 				elif w.id == "shortcut":
 					shortcut = float(w.at)
 			target = g.ledger_x + 4.0
+			for w: Dictionary in g.warps:
+				# come back to, the Rotunda's seam stands open: only the ledge it is on is left to climb
+				if g.quiet != null and w.id == "to_quiet" and absf(p.x - float(w.at)) < 160.0:
+					if _climb(g, _ledge_for(g, float(w.at) - 60.0, float(w.y)), float(w.at) - 60.0, out) and p.y > float(w.y) + 1.0:
+						return
 			if p.x > 2600.0 and p.x < wing:
 				target = shortcut - 4.0
 	elif g.stage == "yellow" or g.stage == "yellow_room" or g.stage == "green":

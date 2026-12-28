@@ -242,5 +242,13 @@ out = {"note": "The Violet Hospice. Slices 5 to 8: the whole Hospice, the Matron
        "foes": foes, "rooms": rooms, "veins": veins, "sluices": sluices, "valves": valves, "forks": forks,
        "channels": channels, "throats": throats, "gates": gates, "plans": plans, "basins": basins,
        "vessels": vessels, "seams": seams, "glass": glass, "arena": arena}
+# the lingering survivor (survivors.gd), and the reopening secrets (secrets.gd): stars up to the Rotunda's dome, and the
+# ward curtain that an ovation on the stitcher draws
+out["survivors"] = [{"id": "nurse", "x": 11000, "line": "THEY CALLED IT A FEVER. IT WAS THE COLOR, TRYING TO LEAVE."}]
+out["stars"] = [[2120, 104, 30], [2172, 56, 30], [2224, 8, 30], [2176, -40, 30], [2128, -80, 30]]
+out["secrets"] = [
+    {"id": "purple_sky", "needs": ["indigo"], "how": "stand", "x": 2196, "floor": -114, "perch": [2176, -114], "art": "dome"},
+    {"id": "purple_stage", "needs": ["magenta"], "how": "applause", "x": 1700, "floor": 150, "art": "stage"}]
+out["platforms"].append([2164, -114, 64])
 json.dump(out, open(__import__("os").path.join(__import__("os").path.dirname(__file__), "..", "purple.json"), "w"), indent=1)
 print("ok", len(solids), "solids")
