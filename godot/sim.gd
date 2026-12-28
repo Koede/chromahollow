@@ -2467,6 +2467,10 @@ func skip_to(beat: String) -> void:
 	for f: Foe in foes:
 		f.y = _rest_y(f) if f.state != "dead" else f.y
 		f.vy = 0.0
+	if stage == "final":
+		if beat == "stand":
+			finale.skip_to_stand()   # the last keeper with its arms down, waiting: to look at the endings
+		return
 	if stage == "orange":
 		# the head of each station, at its lantern: steps, kilns, market, table, hearth (the boss hall)
 		var n := ["steps", "kilns", "market", "table", "hearth"].find(beat)
