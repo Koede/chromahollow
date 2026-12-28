@@ -193,6 +193,10 @@ func open_game() -> Node2D:
 func saving() -> void:
 	Save.erase(PATH)
 	var m: Node2D = await open_game()
+	var shapes := {}
+	for c: String in ALL:
+		shapes[m.SHAPE_ROWS[m._shape_name(c)]] = c
+	check("each of the twelve colors has a shape of its own to mark its secrets", shapes.size() == ALL.size())
 	m.taken = {"red": true, "yellow": true}
 	m._begin("home", "", m._hub_carry(""))
 	m.game.secrets.open(m.game.secrets.get_secret("gray_window"))

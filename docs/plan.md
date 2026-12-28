@@ -619,7 +619,7 @@ Listed in `godot/yellow.json` (its generator is not in the repository, so the fi
 
 - **The three lenses (1580, 2780, 3950).** They are not sockets of the tower: nothing stands in a lamp's way there and no lamp can light them, only a beam that leaves her own shield (`shine`, with the directions that count in `aims`). The Lenswalk's has a hood beneath, so it wants a slant. Each lights a painting on the wall (hands lifting lamps; people on a road; the lamplighter alone on it), and at home one lantern burns gold for each.
 - **The gallery (1370).** Both acolytes in resin at the same time: a moth in amber, for a shelf that now stands by the archivist.
-- **The slab over the last road (5240).** 160 px up: her best without a spring is about 143, a spring and the second jump reach it. Once, the whole tower is seen from there with its lamps coming on. A flower goes home to the grafter's bed.
+- **The slab over the last road (5240).** 150 px up since piece 8: her best without a spring is about 143, a spring and the second jump reach it. Once, the whole tower is seen from there with its lamps coming on. A flower goes home to the grafter's bed.
 - **The half-gate (5840).** It can open on a first visit if blue came first. A walled garden with a green shoot, for the seedkeeper's pot; a smaller one stays.
 
 Guessed: the paintings, the slab's height, that a foe's beam may still light the low lens as before, and all the pictures.
@@ -637,7 +637,7 @@ Guessed: the paintings, the slab's height, that a foe's beam may still light the
 
 `godot/tools/gen_green.py` and `gen_purple.py` hold theirs (and the Hospice's survivor, who was missing from it); `orange.json` is edited by hand. One new way to open: `applause`, an ovation on a foe near it.
 
-- **Overgrowth.** The bough (2800, 164 px up; moved 40 px on from the plan so that no throw off the vine reaches it): a nest with a gray feather, now in the village's last tree. The ring (2620): a watering can, by the seedkeeper's pot.
+- **Overgrowth.** The bough (2800, 150 px up since piece 8; moved 40 px on from the plan so that no throw off the vine reaches it): a nest with a gray feather, now in the village's last tree. The ring (2620): a watering can, by the seedkeeper's pot.
 - **Ember Hearth.** The hatch (4235): a pantry; the baker's window shows bread, and the oven peel leans by the hut. The market room (2720): a honey jar for the archivist's shelf.
 - **Hospice.** The dome (five stars, 2120 to 2254): a painted night sky, which the starkeeper copies on a board. The ward curtain (1700): a puppet stage; a second seat stands by the understudy.
 
@@ -649,3 +649,16 @@ Guessed in both: where the stars stand, how near the stitcher must be to the cur
 - **The sixth hit** is `Sim.max_hp()`: the marks on screen, what a lantern gives back and what a parry can mend all follow it. It is worked out from what she has found, so it needs nothing new in the save. It carries into the last keeper's fight.
 - **Hollow mode stays at three hits.** Nobody has decided this; it was read from the mode's own rule.
 - **Sound.** Every opening, the straw dummy, the drummer's beat, the chorister's hum and the bell have a sound, all borrowed from those the game already had. Nobody has listened to them.
+
+### Piece 8: six fixes after a check (2026-12-28)
+
+Asked for by Forest ("Fix all six") after a fresh check of the seven pieces. Each has a test that fails without it.
+
+- **The two spring ledges** (the Overgrowth's bough, the Sanctum's slab) were 1 to 5 px too high unless Up was held at the top. The bough is 14 px lower and the slab 10; nothing but lime reaches them still.
+- **A shape for each color.** The six leaning colors borrowed the shapes of the other six. Each has its own now, on their keepers' blows too, and a secret's mark is drawn in its color.
+- **The slab was off the top of the screen** from the road, with its specks and the raven. The raven waits on the road under it and a second lot of specks gathers there (`mark`).
+- **Secrets opened on foes** (the moth, the honey, the puppet stage) are pointed to only while enough of those foes are up, and a fall brings those foes back while the secret is shut.
+- **A fall near the way in** no longer counts as having gone off and come back, so getting up there does not send her home.
+- **The Hospice's dock** takes her home only once she has been away from it.
+
+Guessed: the six new shapes.

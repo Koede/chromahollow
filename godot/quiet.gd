@@ -50,6 +50,8 @@ func begin(lv: Dictionary) -> void:
 
 
 func settle() -> void:
+	strayed = false   # after a fall too: getting up again by the way in is not asking to go home
+	still = 0
 	match String(g.stage):
 		"red":
 			_red()

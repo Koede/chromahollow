@@ -21,6 +21,7 @@ extends RefCounted
 ##   mends     true: it mends her fully as it opens, and once on every later visit when she stands at it
 ##   x         where it is; `floor`  the height she must stand at to reach it (the ground if left out)
 ##   perch     [x, y] where the raven lands to show it (beside it on the floor if left out)
+##   mark      [x, y] where a second lot of specks gathers, for one that is out of sight from the ground
 ##   art       how it is drawn
 ##
 ## It opens once and for good: opening it is finding it.
@@ -106,6 +107,43 @@ func openable(s: Dictionary) -> bool:
 		if not g.owns(c):
 			return false
 	return true
+
+
+## Does it still have what it takes to open it? One that is opened on foes wants enough of them on their feet. The raven and
+## the specks point only to one that has.
+func pointed(s: Dictionary) -> bool:
+	if not openable(s):
+		return false
+	return _foes_at(s).filter(func(f: Variant) -> bool: return f.state != "dead" and f.state != "gone").size() >= _wants(s)
+
+
+## How many foes it is opened on.
+func _wants(s: Dictionary) -> int:
+	match String(s.how):
+		"resin":
+			return int(s.need)
+		"applause":
+			return 1
+	return 0
+
+
+## The foes that live near enough to it to open it.
+func _foes_at(s: Dictionary) -> Array:
+	var near := RESIN_X if s.how == "resin" else APPLAUSE_X
+	return g.foes.filter(func(f: Variant) -> bool: return int(f.spec.hp) > 0 and absf(f.home - s.x) <= near and absf(g._rest_y(f) - s.floor) < 60.0)
+
+
+## She has fallen: the foes a shut secret is opened on are up again, or killing them would shut it for the whole visit.
+func wake_foes() -> void:
+	for s: Dictionary in here:
+		if _wants(s) == 0 or not openable(s):
+			continue
+		for f: Variant in _foes_at(s):
+			if f.state == "dead" or f.state == "gone":
+				f.hp = int(f.spec.hp)
+				f.resin = 0
+				f.lull = 0
+				f.enter(f.rest_state)
 
 
 ## Is the sealed way it is behind open, if it is behind one?

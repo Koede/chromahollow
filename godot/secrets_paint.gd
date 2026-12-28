@@ -77,11 +77,13 @@ static func paint(m, c: CanvasItem, g, gray: bool) -> void:
 					_dome(m, c, o, s, g)
 				"stage":
 					_stage(m, c, o, s)
-			if g.secrets.openable(s):
+			if g.secrets.pointed(s):
 				var at := o + Vector2(0.0, -52.0 if s.how == "resin" else -18.0)
 				if s.has("lens"):
 					at = m._screen(float(s.lens[0]), float(s.lens[1]))
 				_specks(m, c, at, s.needs[0], absf(g.iris.x - s.x) < NEAR, gray)
+				if s.has("mark"):
+					_specks(m, c, m._screen(float(s.mark[0]), float(s.mark[1])), s.needs[0], absf(g.iris.x - s.x) < NEAR, gray)
 	if g.hub != null:
 		for s: Dictionary in g.secrets.calls:   # the color to wear, at the way back to a world with something new in it
 			_specks(m, c, m._screen(s.x, s.floor - 20.0), s.world, absf(g.iris.x - s.x) < NEAR, gray)
@@ -99,7 +101,7 @@ static func _px(c: CanvasItem, x: float, y: float, w: float, h: float, col: Colo
 	c.draw_rect(Rect2(roundf(x), roundf(y), w, h), _tone(col, gray))
 
 
-## A few specks of the color, drifting in toward the spot; with the shapes on, its shape over them once she is near.
+## A few specks of the color, drifting in toward the spot; with the shapes on, its shape over them, in the color, once she is near.
 static func _specks(m, c: CanvasItem, at: Vector2, color: String, near: bool, gray: bool) -> void:
 	var col := Colors.rgb(color)
 	for i in 5:
@@ -108,7 +110,7 @@ static func _specks(m, c: CanvasItem, at: Vector2, color: String, near: bool, gr
 		var r := 26.0 * (1.0 - u) + 2.0
 		_px(c, at.x + cos(a) * r, at.y + sin(a) * r * 0.6, 1, 1, Color(col, sin(u * PI)), gray)
 	if near and m.shapes:
-		m._shape(c, at + Vector2(0.0, -24.0), color)
+		m._shape(c, at + Vector2(0.0, -24.0), color, _tone(col, gray))
 
 
 ## What she found lifts out of its place and is gone: how high it is by now, and how much of it is still there.
