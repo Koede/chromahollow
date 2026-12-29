@@ -1,13 +1,14 @@
 extends SceneTree
 ## The last keeper and the endings (finale.gd, hub.gd's gate, FOES["chromarch"], final.json): its phases follow the
 ## colors she owns, its blows and reels, the floor it cannot be killed below, the last phase (keep or release), every ending
-## (bloom, dawn, ash, keeper) and the yard that opens the hall. A scripted player
+## (bloom, dawn, ash, keeper), the keeper going into the first color to bloom, and the yard that opens the hall. A scripted player
 ## (parry on the cue in the phase's color, cut in the reel) plays the whole fight.
 ## Run: godot --headless --path godot -s tests/test_finale.gd
 
 const Sim := preload("res://sim.gd")
 const Finale := preload("res://finale.gd")
 const Colors := preload("res://colors.gd")
+const FinaleArt := preload("res://finale_art.gd")
 
 const ALL := ["red", "yellow", "blue", "orange", "green", "purple", "vermilion", "amber", "lime", "teal", "indigo", "magenta"]
 
@@ -266,6 +267,8 @@ func _init() -> void:
 			cutting = cutting or e.type == "keep"
 	check("once begun it cannot be taken back: a cut no longer keeps it", not cutting and g6.finale.choice == "release")
 
+	_goes_into_the_color()
+
 	# --- it is a danger, and the eye at her limit ---
 	var gd := hall(ALL)
 	gd.iris.x = float(gd.arena[0]) + 60.0
@@ -359,3 +362,98 @@ func _released(kit: Array) -> Sim:
 		g.step({})
 		n += 1
 	return g
+
+
+## A hall with the fight already won and her beside the keeper, on the side asked for.
+func _stood(kit: Array, side := -1) -> Sim:
+	var g := hall(kit)
+	g.skip_to("stand")
+	g.iris.x = g.finale.keeper.x + 34.0 * side
+	run(g, 3)
+	return g
+
+
+## Plays an ending out from the standing keeper, watching where the keeper is. `input` is hers.
+func _watch(g: Sim, input := {}) -> Dictionary:
+	var f = g.finale
+	var r := {"events": {}, "order": [], "x0": f.keeper.x, "iris0": g.iris.x, "back": false, "early": false, "bloom_x": -1.0, "light_x": -1.0, "last": [], "smile": 0, "open": 0, "bloom": 0, "color": ""}
+	var x: float = f.keeper.x
+	for i in 6000:
+		var was: Array = f.going()
+		g.step(input)
+		for e: Dictionary in g.events:
+			r.events[e.type] = int(r.events.get(e.type, 0)) + 1
+			match e.type:
+				"keeper_smiles": r.smile = g.frame
+				"first_color":
+					r.open = g.frame
+					r.light_x = e.pos.x
+					r.color = e.color
+				"bloom":
+					r.bloom = g.frame
+					r.bloom_x = e.pos.x
+					r.last = was
+		# it only ever goes one way, and not before the light is open
+		if f.keeper.x != x:
+			r.early = r.early or float(f.going()[0]) < 1.0
+			r.back = r.back or signf(f.keeper.x - x) != float(f.heading)
+			x = f.keeper.x
+		if g.done:
+			break
+	r.x1 = x
+	return r
+
+
+## The release's last beat: the keeper walks into the first color to bloom, and the bloom goes out from there. Nothing of it
+## in the two endings that are not a release.
+func _goes_into_the_color() -> void:
+	var six := ["red", "yellow", "blue", "orange", "green", "purple"]
+	for case: Array in [[ALL, "bloom", -1], [six, "dawn", 1], [["red", "yellow", "blue"], "ash", -1]]:
+		var g := _stood(case[0], case[2])
+		var r := _watch(g)
+		var f = g.finale
+		var way: int = -int(case[2])
+		check("%s: one color opens, the first band of the bloom, after the smile" % case[1], f.ending == case[1] and r.events.get("first_color", 0) == 1
+			and r.color == String(f.kit[0]) and r.open - r.smile == Finale.SMILE)
+		check("... on the side she is not on, and the keeper walks all the way into it", r.light_x == r.x0 + way * Finale.GO and r.x1 == r.light_x and not r.back)
+		check("... not before it is open, and it is gone into it when the bloom comes", not r.early and r.bloom - r.open == Finale.FADE - 1 and float(r.last[1]) == 1.0 and float(r.last[2]) > 0.95)
+		check("... and the bloom spreads from there", r.bloom_x == r.light_x and f.keeper.state == "gone")
+		check("... she is not moved by any of it", g.iris.x == r.iris0)
+	check("the fuller the ending the wider the light", FinaleArt.LIGHT.bloom > FinaleArt.LIGHT.dawn and FinaleArt.LIGHT.dawn > FinaleArt.LIGHT.ash)
+
+	# at the end of the hall there is less room: it goes as far as there is and never back over her
+	var ge := _stood(ALL)
+	ge.finale.keeper.x = float(ge.arena[1]) - 50.0
+	ge.iris.x = ge.finale.keeper.x - 34.0
+	var re := _watch(ge)
+	check("by the hall's end wall it goes only as far as there is", ge.finale.ending == "bloom" and re.x1 == float(ge.arena[1]) - 40.0 and not re.back)
+
+	# with no color at all (only by the command line) there is none to go into: it fades where it is
+	var gn := _stood([])
+	var rn := _watch(gn)
+	check("with no color to let go it fades where it stands", gn.finale.ending == "ash" and gn.done and not rn.events.has("first_color") and rn.x1 == rn.x0)
+
+	# keeping it and staying are as they were
+	var gk := _stood(ALL)
+	run(gk, Finale.GRACE)
+	gk.iris.facing = 1
+	var cut := {}
+	for i in 40:
+		gk.step({"light": true} if i % 12 == 0 else {})
+		for e: Dictionary in gk.events:
+			cut[e.type] = 1
+		if gk.finale.mode == "keep":
+			break
+	var kx: float = gk.finale.keeper.x
+	var kept := 1   # (the frame of the cut is its first)
+	while gk.finale.mode == "keep" and kept < 2000:
+		gk.step({})
+		kept += 1
+		for e: Dictionary in gk.events:
+			cut[e.type] = 1
+	check("keeping it: it falls where it stands, in the time it always took, and no light opens", gk.finale.ending == "keeper" and kept == Finale.KEEP_FRAMES
+		and gk.finale.keeper.x == kx and cut.has("keeper_falls") and not cut.has("first_color") and gk.finale.going() == [0.0, 0.0, 0.0])
+	var gs := _stood(ALL)
+	var rs := _watch(gs, {"left": true})
+	check("walking away: it is left standing where it was, and no light opens", gs.finale.ending == "stay" and gs.finale.keeper.state == "stand" and rs.x1 == rs.x0
+		and not rs.events.has("first_color") and not rs.events.has("bloom"))
