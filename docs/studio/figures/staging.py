@@ -6,29 +6,31 @@ os.environ.setdefault("OMP_NUM_THREADS", "1"); os.environ.setdefault("OPENBLAS_N
 import numpy as np
 from multiprocessing import Pool
 from PIL import Image
-import geom, looks, people, scenery, free, third
+import geom, looks, people, scenery, free, third, clay
 from geom import V, smooth, curve
 
 BOX = {"iris": (-72, -112, 156, 118), "pike": (-34, -70, 92, 74), "bearer": (-66, -128, 196, 132), "drummer": (-24, -58, 54, 61)}
 STEP = 4
 
 
-def cast():
-    """[{tick, who: [[kind, clip, frame, x, y, facing]]}] for each scene"""
+def cast(held=False):
+    """[{tick, who: [[kind, clip, frame, x, y, facing]]}] for each scene. held: as stop motion has it, the quiet poses stay
+    for 8 or 12 ticks; the run, the cut, the shield going up and the pike's strike keep every step on its own tick."""
     red = []
+    q = lambda t, n: t - t % n if held else t
     for t in range(0, 132, STEP):
         if t < 28: i = ["iris_run", t, 2374 + 2.3 * t]
-        elif t < 58: i = ["iris_light3", t - 28, 2438]
-        elif t < 86: i = ["iris_parry", t - 58, 2438]
-        else: i = ["iris_idle", (t - 86) % 131, 2438]
+        elif t < 58: i = ["iris_light3", (t - 28) if t < 48 else 20 + q(t - 48, 8), 2438]
+        elif t < 86: i = ["iris_parry", (t - 58) if t < 70 else 14 + q(t - 72, 8), 2438]
+        else: i = ["iris_idle", q(t - 88, 12) + 2, 2438]
         def pike():
-            if t < 32: return "rest", (t / 32.) % 1
-            if t < 60: return "windup", (t - 32) / 28.
+            if t < 32: return "rest", (q(t, 12) / 32.) % 1
+            if t < 60: return "windup", q(t - 32, 8) / 28.
             if t < 68: return "strike", (t - 60) / 8. * .75 + .25
-            if t < 92: return "recover", (t - 68) / 24.
-            return "rest", ((t - 92) / 40.) % 1
+            if t < 92: return "recover", q(t - 68, 8) / 24.
+            return "rest", (q(t - 92, 12) / 40.) % 1
         a, u = pike()
-        red.append({"tick": t, "who": [["drummer", "rest", t % 132, 2380, 124, 1], ["bearer", "bearer_rest", int(t * 100 / 132) % 100, 2550, 124, -1], ["pike", a, round(u, 3), 2499, 124, -1], ["iris", i[0], i[1], round(i[2]), 124, 1]]})
+        red.append({"tick": t, "who": [["drummer", "rest", q(t, 12) % 132, 2380, 124, 1], ["bearer", "bearer_rest", int(q(t, 12) * 100 / 132) % 100, 2550, 124, -1], ["pike", a, round(u, 3), 2499, 124, -1], ["iris", i[0], i[1], round(i[2]), 124, 1]]})
     gray = [{"tick": 0, "who": [["drummer", "rest", 0, 1164, 150, -1], ["iris", "iris_idle", 8, 1056, 150, 1]]}]
     return {"red": red, "gray": gray}
 
@@ -79,10 +81,12 @@ def job(a):
     F = figure(kind, clip, f, B, D)
     if os.environ.get("KEEP") and os.path.exists(name):
         return name, F.eye_at()
-    G = geom.draw(F.m, BOX[kind], k["px"] * looks.SS, L); G["px"] = k["px"]; G["kind"] = kind; G["scene"], G["at"], G["face"] = sc, (x, y), face
+    ss = k.get("ss", looks.SS); G = geom.draw(F.m, BOX[kind], k["px"] * ss, L, k.get("soft")); G["px"] = k["px"]; G["kind"] = kind; G["scene"], G["at"], G["face"] = sc, (x, y), face
+    if k.get("held"):                                          # pressed again for every pose
+        G["held"] = sum(ord(c) for c in clip) + int(f * 7)
     im = k["paint"](G, kind, L)
     if kind == "iris":
-        tr = trail(D, clip, f, B, BOX[kind], k, k["px"] * looks.SS)
+        tr = trail(D, clip, f, B, BOX[kind], k, k["px"] * ss)
         if sc == "red" and "scene" not in k:                  # the field's light on her
             v = im[..., :3].mean(-1, keepdims=True)
             im[..., :3] = im[..., :3] * (1 - .12 * v * np.array([0, 1, .92])) * np.array([1.03, .95, .95])
@@ -122,11 +126,12 @@ if __name__ == "__main__":
     ns = [int(x) for x in sys.argv[3].split(",")] if len(sys.argv) > 3 else list(looks.LOOKS)
     what = sys.argv[4] if len(sys.argv) > 4 else "both"
     C = cast()
-    man = {"box": BOX, "cast": C, "eyes": {}, "land": {}, "fx": {}, "px": {str(n): looks.LOOKS[n]["px"] for n in looks.LOOKS}, "smooth": {str(n): bool(looks.LOOKS[n].get("smooth")) for n in looks.LOOKS}}
+    man = {"box": BOX, "cast": C, "held": cast(True), "stop": {str(n): bool(looks.LOOKS[n].get("held")) for n in looks.LOOKS}, "eyes": {}, "land": {}, "fx": {}, "px": {str(n): looks.LOOKS[n]["px"] for n in looks.LOOKS}, "smooth": {str(n): bool(looks.LOOKS[n].get("smooth")) for n in looks.LOOKS}}
     if os.path.exists(out + "/cast.json"):
         old = json.load(open(out + "/cast.json")); man["eyes"], man["land"], man["fx"] = old["eyes"], old["land"], old.get("fx", {})
     jobs = set()
     for n in ns:
+        C = cast(looks.LOOKS[n].get("held"))
         os.makedirs("%s/%d" % (out, n), exist_ok=True)
         for sc in C:
             for fr in C[sc]:

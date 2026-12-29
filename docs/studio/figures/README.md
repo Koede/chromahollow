@@ -1,16 +1,17 @@
 # New figures and scenery (looks to choose from)
 
-Eighteen ways to redraw the game, shown on Iris, the pikeman, the banner bearer and the drummer, and on one scene each of
+Twenty-one ways to redraw the game, shown on Iris, the pikeman, the banner bearer and the drummer, and on one scene each of
 Gray Hollow and the Red Kingdom. Nothing here is used by the game yet: the art in `godot/art` is unchanged.
 
 Figures and scenery are built as solid shapes (`body.py`, `people.py`, `scenery.py`), posed from the art guide's own
 keys, so every move keeps its ticks. A small C rasterizer (`raster.c`, built with `cc` on first use) turns them into
 depth and light, and `looks.py` paints that in looks 1 to 6 and `free.py` in 7 to 12, which also have their own
-light, weather and colors. `third.py` holds 13 to 18, grown from 7 to 11, and `shapes.py` their own kinds of village. Needs Python 3 with numpy and Pillow, Node and a C compiler.
+light, weather and colors. `third.py` holds 13 to 18, grown from 7 to 11, and `shapes.py` their own kinds of village.
+`clay.py` holds 19 to 21, made of clay or of felt and card: its own mesh with no thin edge, hand marks, and a soft lamp. Needs Python 3 with numpy and Pillow, Node and a C compiler.
 
     node dump-poses.js poses.json                       # Iris's and the bearer's moves, per tick
     KEEP=1 python3 staging.py OUT poses.json 1,2,3 both # draw the figures and scenes in those looks
-    python3 sheets.py SHOTS PICTURES 2                  # overview, closer pictures and clips of round 1, 2 or 3
+    python3 sheets.py SHOTS PICTURES 2                  # overview, closer pictures and clips of round 1 to 4
 
 `looks_shots.gd.txt` is the script that set the pictures into the game's own scenes: copy it to
 `godot/tests/tmp_looks.gd` (git ignores that name) and run it with Godot.
@@ -35,6 +36,13 @@ light, weather and colors. `third.py` holds 13 to 18, grown from 7 to 11, and `s
 | 16 Palette knife (9) | smooth | 5.5 |
 | 17 Film by lamplight (11 and 8) | smooth | 5.7 |
 | 18 Oil in pixels (9 and 7) | half the size | 6.0 |
+| 19 Soft clay | smooth | 3.7 |
+| 20 Dark clay | smooth | 5.2 |
+| 21 Felt and card | smooth | 4.2 |
+
+19 to 21 move like stop motion (`staging.cast(True)`): quiet poses and wind-ups stay for 8 or 12 ticks, while runs, cuts, parries and
+strikes keep every step on its own tick, so nothing a player reads or hits has moved. Every held pose is pressed anew, so
+the thumbprints shift from one to the next.
 
 Iris, foes and bosses keep today's height. The drummer is 50 px tall instead of 34 (nothing hits him).
 The scarf here is a stand-in; the game's own is simulated and has to be redrawn there.

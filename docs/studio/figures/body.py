@@ -44,6 +44,8 @@ class Build:
     stoop = 0.         # added lean, radians
     crouch = 0.        # added bend at the knee
     bulk = 1.          # girth of the trunk
+    toy = False        # a face and hair of a few large pieces
+    mesh = Mesh        # what it is modeled in (clay.py has its own)
 
     def __init__(self, **k):
         for a, b in k.items():
@@ -83,7 +85,7 @@ class Fig:
             P["c"] = P.get("c", 0) + B.crouch * max(0, 1 - P.get("c", 0) * 1.4)
             P["head"] = P.get("head", 0) - B.stoop * .8
         self.P, self.H, self.B, self.t = P, H, B, t
-        self.m = Mesh()
+        self.m = B.mesh()
         self.rng = np.random.RandomState(seed)
         self.pose()
 
@@ -389,6 +391,12 @@ class Fig:
     # ------------------------------------------------------------ heads
     def skull(self, mat="skin", jaw=1., nose=1., brow=True):
         R, ax = self.R, self.hax()
+        if self.B.toy:                                                   # one ball, a jaw pushed into it, a nose set on
+            p = self.m.ball(self.hp(.0, -.02), [R * .88, R * .94, R * .90], MAT[mat], ax, seg=28, rows=20)
+            self.m.ball(self.hp(.30, -.48), [R * .56 * jaw, R * .44, R * .58], MAT[mat], ax, part=p, seg=24, rows=16)
+            if nose:
+                self.m.ball(self.hp(.98, -.20), [R * .17 * nose, R * .15 * nose, R * .20 * nose], MAT[mat], ax, tone=.3)
+            return p
         p = self.m.ball(self.hp(-.04, .10), [R * .78, R * .86, R * .86], MAT[mat], ax)
         self.m.ball(self.hp(.26, -.42), [R * .52 * jaw, R * .54, R * .56], MAT[mat], ax, part=p)
         self.m.ball(self.hp(.46, -.72), [R * .24 * jaw, R * .22, R * .26], MAT[mat], ax, part=p)
@@ -402,6 +410,12 @@ class Fig:
         """eyes: her right (near) and left (far); 0 leaves one out"""
         R, ax = self.R, self.hax()
         size = (size or 1.) * self.B.eyes
+        if self.B.toy:                                                   # two thumbed hollows, a bead in each
+            for s, on in ((1, eyes[0]), (-1, eyes[1])):
+                if on:
+                    self.m.ball(self.hp(.74, .10, .38 * s), [R * .19 * size, R * .20 * size, R * .17], MAT["dark"], ax, seg=22, rows=14)
+                    self.m.ball(self.hp(.88, .10, .38 * s), [R * .11 * size, R * .12 * size, R * .09], MAT["eye"], ax)
+            return
         for s, on in ((1, eyes[0]), (-1, eyes[1])):
             if not on:
                 continue
@@ -412,7 +426,7 @@ class Fig:
         self.m.tube([self.hp(.80, -.52, -.17), self.hp(.88, -.52 + mouth * .06, 0), self.hp(.80, -.52, .17)], R * .042, None, MAT["dark"], n=6, seg=6)
 
     def eye_at(self):
-        p = self.hp(.92, .02, .36)
+        p = self.hp(.97, .10, .38) if self.B.toy else self.hp(.92, .02, .36)
         return [round(float(p[0]), 1), round(float(p[1]), 1)]
 
     def hood(self, mat="hood", size=1., rim=1.02, tail=1., point=1., drape=1., inner="dark", open_=1.):
@@ -453,6 +467,13 @@ class Fig:
     def hair(self, mat="hair", side=-1, long=1., cap=True):
         """a sweep of hair over the far eye, and locks by the cheek"""
         R = self.R
+        if self.B.toy:                                                   # three fat locks swept across the brow
+            if cap:
+                self.m.ball(self.hp(-.12, .26), [R * .90, R * .92, R * .96], MAT[mat], self.hax())
+            for i, (r0, r1, f1, u1, w) in enumerate([(.55, -.05, 1.02, .42, .26), (.35, -.58, .86, .10, .28), (.62, .72, .74, .30, .20)]):
+                r1 *= -side
+                self.m.tube([self.hp(.35, .98, r0 * .5), self.hp(.86, .80, lerp(r0, r1, .4)), self.hp(f1, u1, r1)], np.array([.8, 1.1, .45]) * w * R, None, MAT[mat], self.hr, n=12, seg=12, tone=.4 - .4 * i)
+            return
         if cap:
             self.m.ball(self.hp(-.10, .22), [R * .84, R * .88, R * .90], MAT[mat], self.hax())
         for i, (r0, r1, f1, u1, w) in enumerate([(.30, -.62, .70, -.62, .20), (.12, -.40, .90, -.40, .20), (.34, -.16, 1.0, -.02, .17), (.45, .22, .96, .30, .15), (.5, .62, .66, -.30, .13), (.2, -.80, .35, -.95, .2)]):
@@ -466,6 +487,8 @@ class Fig:
 
     def plate(self, outline, o, x, y, thick, mat, inset=.6, tone=0.):
         """a flat plate cut to an outline, with bevelled edges"""
+        if hasattr(self.m, "slab"):
+            return self.m.slab(outline, o, x, y, thick, MAT[mat], tone)
         q = np.asarray(outline, float)
         x, y = np.asarray(x, float), np.asarray(y, float)
         z = unit(np.cross(x, y))

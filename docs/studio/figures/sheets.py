@@ -1,13 +1,14 @@
-"""The pictures the looks are chosen from: python3 sheets.py SHOTS OUT [1, 2 or 3, which round] (SHOTS as tests/tmp_looks.gd names them)"""
+"""The pictures the looks are chosen from: python3 sheets.py SHOTS OUT [1 to 4, which round] (SHOTS as tests/tmp_looks.gd names them)"""
 import sys
 from PIL import Image, ImageDraw, ImageFont
 S, O = sys.argv[1:3]
 ROUND = int(sys.argv[3]) if len(sys.argv) > 3 else 1
 NAMES = {0: "Today", 1: "Solid pixels", 2: "Big heads", 3: "Fine pixels", 4: "Painted", 5: "Pen and ink", 6: "Stained glass",
          7: "Painted pixels", 8: "Lamplight", 9: "Thick oil", 10: "Storybook", 11: "Animated film", 12: "Ink and wash",
-         13: "Storybook in oil", 14: "Film under an oil sky", 15: "Storybook at night", 16: "Palette knife", 17: "Film by lamplight", 18: "Oil in pixels"}
-SETS = {1: (0, 1, 2, 3, 4, 5, 6), 2: (0, 3, 4, 7, 8, 9, 10, 11, 12), 3: (0, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18)}   # the rounds; each keeps what it grew from
-NEW = {1: range(1, 7), 2: range(7, 13), 3: range(13, 19)}
+         13: "Storybook in oil", 14: "Film under an oil sky", 15: "Storybook at night", 16: "Palette knife", 17: "Film by lamplight", 18: "Oil in pixels",
+         19: "Soft clay", 20: "Dark clay", 21: "Felt and card"}
+SETS = {1: (0, 1, 2, 3, 4, 5, 6), 2: (0, 3, 4, 7, 8, 9, 10, 11, 12), 3: (0, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18), 4: (0, 14, 11, 19, 20, 21)}   # the rounds; each keeps what it grew from
+NEW = {1: range(1, 7), 2: range(7, 13), 3: range(13, 19), 4: range(19, 22)}
 import glob
 F = next(iter(glob.glob("/usr/share/fonts/**/DejaVuSans-Bold.ttf", recursive=True) + glob.glob("/nix/store/*/share/fonts/**/DejaVuSans-Bold.ttf", recursive=True)), None)
 font = lambda s: ImageFont.truetype(F, s) if F else ImageFont.load_default(s)
@@ -21,11 +22,11 @@ def label(n):
 
 
 def overview():
-    w, h, b = {1: (960, 540, 64), 2: (800, 450, 60), 3: (640, 360, 52)}[ROUND]
+    w, h, b = {1: (960, 540, 64), 2: (800, 450, 60), 3: (640, 360, 52), 4: (800, 450, 60)}[ROUND]
     o = Image.new("RGB", (w * 2 + 12, (h + b) * len(SETS[ROUND])), BG); d = ImageDraw.Draw(o)
     for i, n in enumerate(SETS[ROUND]):
         y = i * (h + b)
-        d.text((16, y + 10), label(n), INK, font(40 if ROUND < 3 else 32))
+        d.text((16, y + 10), label(n), INK, font(32 if ROUND == 3 else 40))
         o.paste(shot(n, "gray").resize((w, h), Image.LANCZOS), (0, y + b)); o.paste(shot(n, "red").resize((w, h), Image.LANCZOS), (w + 12, y + b))
     o.save(O + ("/overview.png" if ROUND == 1 else "/overview-%d.png" % ROUND), optimize=True)
 

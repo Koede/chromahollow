@@ -169,9 +169,9 @@ class Mesh:
                 np.concatenate(self.t).astype(np.int32), np.concatenate(self.m), np.concatenate(self.p))
 
 
-def draw(mesh, box, scale, light, extra=None):
+def draw(mesh, box, scale, light, soft=None):
     """Draws a mesh into the layers a look is painted from. box = (x0, y0, w, h) in game pixels,
-    scale = samples to a game pixel. light = the direction the light comes from."""
+    scale = samples to a game pixel. light = the direction the light comes from; soft = (how broad, how many)."""
     v, n, a, t, m, p = mesh.arrays()
     x0, y0, w, h = box
     W, H = int(round(w * scale)), int(round(h * scale))
@@ -184,28 +184,39 @@ def draw(mesh, box, scale, light, extra=None):
     Z = np.full(W * H, -1e9, np.float32); M = np.zeros(W * H, np.int32); P = np.zeros(W * H, np.int32)
     N = np.zeros(W * H * 3, np.float32); A = np.zeros(W * H * 3, np.float32)
     L.raster(W, H, len(t), f(t), f(s), f(n), f(a), f(m), f(p), f(Z), f(M), f(P), f(N), f(A))
-    # what the light can see
-    l = unit(light)
-    r = unit(np.cross([0, 1, 0], l)); u = np.cross(l, r)
-    B = np.stack([r, u, l])
-    q = v @ B.T * scale
-    lo, hi = q[:, :2].min(0) - 2, q[:, :2].max(0) + 2
-    SW, SH = (hi - lo).astype(int) + 1
-    qs = np.ascontiguousarray(np.stack([q[:, 0] - lo[0], q[:, 1] - lo[1], q[:, 2]], 1), np.float32)
-    SZ = np.full(SW * SH, -1e9, np.float32)
-    L.raster(int(SW), int(SH), len(t), f(t), f(qs), f(n), f(a), f(m), f(p), f(SZ), None, None, None, None)
-    SZ = SZ.reshape(SH, SW)
-    ys, xs = np.mgrid[0:H, 0:W]
-    pos = np.stack([(xs + .5) / scale + x0, (ys + .5) / scale + y0, Z.reshape(H, W) / scale], 2)
     N = N.reshape(H, W, 3)
-    lq = (pos + N * .35) @ B.T * scale
     hit = M.reshape(H, W) > 0
-    shade = np.zeros((H, W), np.float32)
-    ix, iy = lq[..., 0] - lo[0], lq[..., 1] - lo[1]
-    R = max(1, scale * .3)
-    for dx, dy in ((-R, -R), (R, -R), (R, R), (-R, R), (0, 0)):
-        gx = np.clip(np.nan_to_num(ix + dx).astype(int), 0, SW - 1); gy = np.clip(np.nan_to_num(iy + dy).astype(int), 0, SH - 1)
-        shade += (SZ[gy, gx] > lq[..., 2] + .55 * scale) & hit
-    return {"W": W, "H": H, "scale": scale, "box": box, "z": Z.reshape(H, W) / scale, "m": M.reshape(H, W), "p": P.reshape(H, W),
+    Z = Z.reshape(H, W)
+    ys, xs = np.mgrid[0:H, 0:W]
+    pos = np.stack([(xs + .5) / scale + x0, (ys + .5) / scale + y0, Z / scale], 2)
+
+    def cast(light, scale_=scale):
+        """0..1: how much of this light something else stands before"""
+        l = unit(light)
+        r = unit(np.cross([0, 1, 0], l)); u = np.cross(l, r)
+        B = np.stack([r, u, l])
+        q = v @ B.T * scale_
+        lo, hi = q[:, :2].min(0) - 2, q[:, :2].max(0) + 2
+        SW, SH = (hi - lo).astype(int) + 1
+        qs = np.ascontiguousarray(np.stack([q[:, 0] - lo[0], q[:, 1] - lo[1], q[:, 2]], 1), np.float32)
+        SZ = np.full(SW * SH, -1e9, np.float32)
+        L.raster(int(SW), int(SH), len(t), f(t), f(qs), f(n), f(a), f(m), f(p), f(SZ), None, None, None, None)
+        SZ = SZ.reshape(SH, SW)
+        lq = (pos + N * .35) @ B.T * scale_
+        shade = np.zeros((H, W), np.float32)
+        ix, iy = lq[..., 0] - lo[0], lq[..., 1] - lo[1]
+        R = max(1, scale_ * .3)
+        for dx, dy in ((-R, -R), (R, -R), (R, R), (-R, R), (0, 0)):
+            gx = np.clip(np.nan_to_num(ix + dx).astype(int), 0, SW - 1); gy = np.clip(np.nan_to_num(iy + dy).astype(int), 0, SH - 1)
+            shade += (SZ[gy, gx] > lq[..., 2] + .55 * scale_) & hit
+        return shade / 5
+    if soft:                                                     # a lamp as broad as a window: many small ones, side by side
+        l = unit(light); r = unit(np.cross([0, 1, 0], l)); u = np.cross(l, r); shade = 0
+        for i in range(soft[1]):
+            q = np.sqrt((i + .5) / soft[1]) * soft[0]; w = i * 2.39996
+            shade = shade + cast(l + (r * np.cos(w) + u * np.sin(w)) * q, max(3., scale * .5)) / soft[1]
+    else:
+        shade = cast(light)
+    return {"W": W, "H": H, "scale": scale, "box": box, "z": Z / scale, "m": M.reshape(H, W), "p": P.reshape(H, W),
             "n": N, "tone": A.reshape(H, W, 3)[..., 0], "u": A.reshape(H, W, 3)[..., 1], "w": A.reshape(H, W, 3)[..., 2],
-            "shade": shade / 5, "hit": hit}
+            "shade": shade, "hit": hit}
