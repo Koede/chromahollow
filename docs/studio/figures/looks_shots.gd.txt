@@ -1,0 +1,136 @@
+extends SceneTree
+# env LOOK: {"dir":..., "look":0..6, "scene":"red", "out":..., "ticks":[...]}   look 0 is today's drawing
+var m: Node
+var cfg: Dictionary
+var man: Dictionary
+var n := 0
+var at := 0
+var cam: Vector2
+var pics := {}
+var wait := 0
+const CAM := {"gray": Vector2(889, -36), "red": Vector2(2214, -36)}
+
+func pic(p: String) -> Texture2D:
+	if not pics.has(p):
+		var im := Image.load_from_file(cfg.dir + "/" + p)
+		im.generate_mipmaps()
+		pics[p] = ImageTexture.create_from_image(im)
+	return pics[p]
+
+func _init() -> void:
+	cfg = JSON.parse_string(OS.get_environment("LOOK"))
+	man = JSON.parse_string(FileAccess.get_file_as_string(cfg.dir + "/cast.json"))
+	m = load("res://main.tscn").instantiate()
+	m.start_stage = cfg.scene
+	m.start_x = 1000.0 if cfg.scene == "gray" else 2340.0
+	root.add_child(m)
+
+func fr() -> Dictionary:
+	return man.cast[cfg.scene][int(cfg.ticks[mini(at, (cfg.ticks as Array).size() - 1)]) / 4]
+
+func off(_c: CanvasItem) -> void:
+	pass
+
+func shadow(c: CanvasItem, x: float, y: float, w: float) -> void:
+	for i in 3:
+		c.draw_rect(Rect2(x - w + i * 2, y - 0.0 + i * 0.7, (w - i * 2) * 2, 1), Color(0, 0, 0, 0.35))
+
+func paint_new_back(c: CanvasItem) -> void:
+	for p: String in man.land["%d_%s" % [int(cfg.look), cfg.scene]]:
+		c.draw_texture_rect(pic(p), Rect2(0, 0, 384, 216), false)
+
+func paint_new(c: CanvasItem) -> void:
+	for w: Array in fr().who:
+		var kind: String = w[0]
+		var b: Array = man.box[kind]
+		var face := int(w[5])
+		var f: String = str(int(w[2])) if kind != "pike" else str(w[2])
+		if kind == "pike" and not f.contains("."):
+			f += ".0"
+		var p := "%d/%s_%s%s_%s_%d.png" % [int(cfg.look), cfg.scene, (kind + "_") if kind in ["pike", "drummer"] else "", w[1], f, face]
+		var x := float(w[3]) - cam.x
+		var y := float(w[4]) - cam.y
+		shadow(c, x, y, 9.0 if kind != "bearer" else 13.0)
+		var left := x + float(b[0]) if face > 0 else x - float(b[0]) - float(b[2])
+		c.draw_texture_rect(pic(p), Rect2(left, y + float(b[1]) + 1.0, float(b[2]), float(b[3])), false)
+		if kind == "iris":
+			var e: Array = man.eyes[p]
+			var q := Vector2(x + face * float(e[0]), y + float(e[1]) + 1.0)
+			if man.smooth[str(int(cfg.look))]:
+				c.draw_circle(q, 1.5, Color(1, 1, 1, 0.22)); c.draw_circle(q, 0.75, Color(1, 1, 1, 1))
+			else:
+				m.eye_trail.assign([q + cam])
+				m._paint_eye(c)
+
+func paint_today(c: CanvasItem) -> void:
+	for w: Array in fr().who:
+		var kind: String = w[0]
+		var face := int(w[5])
+		var pos := Vector2(float(w[3]), float(w[4])) - cam
+		var lit := int(m.level.get("light", 1))
+		if kind == "drummer":
+			m.PropsArt.survivor(m, c, pos, "drummer", face, m.Colors.rgb("red"))
+		elif kind == "pike":
+			var a: Array = m.atlas.clips.foe_pike.anim[w[1]]
+			m._sprite(c, "foe_pike", int(a[0]) + mini(int(float(w[2]) * int(a[1])), int(a[1]) - 1), pos, face, lit)
+		else:
+			if kind == "iris":
+				var d: Dictionary = m.atlas.clips[w[1]]
+				var k := int(w[2])
+				# her scarf, stepped to where it would be by now
+				var nk: Array = d.neck[k]
+				var s = m.Scarf.new()
+				s.reset(Vector2(float(w[3]) + float(nk[0]), float(w[4]) + float(nk[1])), 1, float(d.back[k]))
+				for i in 50:
+					var v := 2.3 if String(w[1]) == "iris_run" else 0.0
+					s.step(Vector2(float(w[3]) + float(nk[0]) + v * (i - 49), float(w[4]) + float(nk[1])), Vector2(v, 0), 1, float(d.back[k]), float(w[4]) + 0.5, false)
+				m.scarf = s
+				var made: Dictionary = s.image(pos + Vector2(float(nk[0]), float(nk[1])) - s.pts[0], [], 1.0, Color(0, 0, 0, 0))
+				m.scarf_tex = ImageTexture.create_from_image(made.image)
+				c.draw_texture(m.scarf_tex, made.at)
+			m._sprite(c, w[1], int(w[2]), pos, face, lit)
+			if kind == "iris":
+				var e: Array = m.atlas.clips[w[1]].eye[int(w[2])]
+				m.eye_trail.assign([Vector2(float(w[3]) + float(e[0]), float(w[4]) + float(e[1]))])
+				m._paint_eye(c)
+
+func _process(_d: float) -> bool:
+	if at >= (cfg.ticks as Array).size():
+		return true
+	n += 1
+	if n == 6:
+		m.set_physics_process(false)
+		m.set_process(false)
+		cam = CAM[cfg.scene]
+		m.eye_cam = cam
+		m.game.survivors.here = []
+		m.game.survivors.settled = []
+		m.game.foes.clear()
+		m.game.herd.clear()
+		for l: Node in [m.blood, m.tower_foes, m.fading, m.trail_far, m.trail_near, m.tower_front, m.flat]:
+			l.visible = false
+		m.shade.visible = false
+		m.over.paint = m._paint_hud
+		m.actors.paint = off
+		if int(cfg.look) == 0:
+			m.hero.paint = paint_today
+		else:
+			var f := CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if man.smooth[str(int(cfg.look))] else CanvasItem.TEXTURE_FILTER_NEAREST
+			m.back.texture_filter = f
+			m.front.texture_filter = f
+			m.back.paint = paint_new_back
+			m.hero.paint = off
+			m.front.paint = paint_new
+	if n >= 6:
+		for l: Node in [m.back, m.actors, m.hero, m.front, m.over]:
+			l.queue_redraw()
+		wait += 1
+		if wait > 3:
+			var im := root.get_texture().get_image()
+			im.save_png("%s_%03d.png" % [cfg.out, int(cfg.ticks[at])])
+			at += 1
+			wait = 0
+			if at >= (cfg.ticks as Array).size():
+				print("done ", cfg.out)
+				return true
+	return false
