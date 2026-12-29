@@ -6,7 +6,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "1"); os.environ.setdefault("OPENBLAS_N
 import numpy as np
 from multiprocessing import Pool
 from PIL import Image
-import geom, looks, people, scenery, free
+import geom, looks, people, scenery, free, third
 from geom import V, smooth, curve
 
 BOX = {"iris": (-72, -112, 156, 118), "pike": (-34, -70, 92, 74), "bearer": (-66, -128, 196, 132), "drummer": (-24, -58, 54, 61)}

@@ -76,13 +76,18 @@ def layers(sc, k):
     for a, b in S.TONE[sc].items():
         tone[S.SMAT[a]] = b
     back = {"far": .85, "wood": .68, "mid": .52, "near": 0.}
-    for name, place, mist, to in d["make"](k.get("crook", 0.), k.get("simple", 1.)):
+    for name, place, mist, to in d["make"](k.get("crook", 0.), k.get("simple", 1.), k.get("place")):
         G = geom.draw(place.m, box, scale, L)
         dd, am, sp, nl = light(G, L, .36, .10)
         b = tone[G["m"]]
         hol = hollow(G, scale * 2.0)
         glow = np.isin(G["m"], [S.SMAT["glow"], S.SMAT["ember"]])
         G.update(name=name, px=k["px"], b=b, d=dd, am=am, sp=sp, nl=nl, hol=hol, glow=glow, X=X, Y=Y, depth=back[name], kind=sc, L=L)
+        if k.get("snow") and sc == "gray":                      # snow on whatever faces up
+            q = noise((H, W), (scale * 3, scale * 2), 3) - .5
+            w = smooth((-G["n"][..., 1] - .58 + q * .5) * 5) * np.isin(G["m"], [S.SMAT[x] for x in ("roof", "tile", "wood", "beam", "bark", "stone", "hill", "iron")])
+            w = np.maximum(w, (Y > 184.6 + q * 5) * (Y < 191 + q * 9) * (name == "near") * 1.)
+            b = b * (1 - w) + .92 * w; G["b"] = b; G["snow"] = w
         G["v"] = np.clip(np.where(glow, .97, b * (.22 + .98 * (dd * .8 + am) * (1 - .55 * hol)) * (1 + .2 * G["tone"])), 0, 1)
         yield G
 
@@ -180,7 +185,11 @@ def p7(G, kind, L):
     sc = G["scene"]; s = G["scale"]; k = int(round(s / G["px"])); G["L"] = L
     v, lit, r = brush_figure(G, kind, sc)
     v = np.where(behind(G, s * .30, .9), v * .50, v)
-    col = ramp_for(kind, sc)(v) * tint(G, kind, 1.)
+    return to_pixels(G, ramp_for(kind, sc)(v) * tint(G, kind, 1.), kind, sc, k)
+
+
+def to_pixels(G, col, kind, sc, k):
+    """a painting set in the game's small pixels, from a palette, with an outline"""
     own_p, cover, own = common(G, k)
     c = np.stack([pick(col[..., i], own, k) for i in range(3)], -1)
     on = cover >= .42
@@ -250,10 +259,10 @@ LAMPCOL = {"gray": rgb(255, 250, 236), "red": rgb(255, 204, 176)}
 MOONCOL = {"gray": rgb(150, 172, 214), "red": rgb(226, 48, 64)}
 
 
-def lamps(sc, X, Y, Z, N):
+def lamps(sc, X, Y, Z, N, at=None):
     """light from the lamps at world places X, Y, Z facing N"""
     a = 0
-    for x, y, r, p in LAMPS[sc]:
+    for x, y, r, p in at or LAMPS[sc]:
         d = np.stack([x - X, y - Y, 26. - Z], -1); l = np.sqrt((d ** 2).sum(-1)) + 1e-6
         nl = np.clip(((d / l[..., None]) * N).sum(-1) + .25, 0, 1.25) / 1.25
         a = a + p * nl / (1 + (l / r * 2.0) ** 2)
@@ -402,12 +411,16 @@ def p9(G, kind, L):
     sc, s = G["scene"], G["scale"]; k = int(round(s / G["px"])); G["L"] = L
     v, lit, r = brush_figure(G, kind, sc, .5, .60)
     v = np.clip((v - .42) * 1.14 + .44, 0, 1)
-    col = ramp_for(kind, sc)(v)
+    col = (G.get("ramp") or ramp_for)(kind, sc)(v)
     # shade leans to blue or wine, light to butter
     w = np.clip(lit, 0, 1.2)[..., None]
     col = np.clip(col * tint(G, kind, 1.3) + (1 - np.clip(w, 0, 1)) * (np.array([-.01, .01, .07]) if kind == "iris" or sc == "gray" else np.array([.0, -.02, .08])) + np.clip(w - .75, 0, 1) * np.array([.07, .04, .01]), 0, 1)
-    C, T, K = lay(col, G["p"], cell_strokes(G, col, 1., 1.15))
-    C, T, K = lay(None, G["p"], cell_strokes(G, col, 2.1, 1.0, 1), .3, C, T, K)
+    if G.get("knife"):
+        C, T, K = lay(col, G["p"], cell_strokes(G, col, .62, 1.35), -1)
+        C, T, K = lay(None, G["p"], cell_strokes(G, col, 1.25, 1.0, 1), -1, C, T, K)
+    else:
+        C, T, K = lay(col, G["p"], cell_strokes(G, col, 1., 1.15))
+        C, T, K = lay(None, G["p"], cell_strokes(G, col, 2.1, 1.0, 1), .3, C, T, K)
     edge = behind(G, s * .24, 1.0)
     C = np.where(edge[..., None], C * np.array([.42, .36, .46]), C)
     C = relief(C, T, s, .55)
@@ -444,11 +457,14 @@ def grid_strokes(G, col, step, long, wide, seed, only=None):
     return q[hit]
 
 
-def scene9(sc, k):
+def scene9(sc, k, only=None):
     res = []
-    ramp = NIGHT if sc == "gray" else DUSK
-    fog = {"gray": rgb(132, 146, 170), "red": rgb(224, 98, 98)}[sc]
+    ramp = k.get("ramps", {}).get(sc) or (NIGHT if sc == "gray" else DUSK)
+    fog = k.get("fog", {"gray": rgb(132, 146, 170), "red": rgb(224, 98, 98)})[sc]
+    big = k.get("brush", 1.); knife = k.get("knife")
     for G in layers(sc, k):
+        if only and G["name"] not in only:
+            continue
         s = G["scale"]; q = int(round(s / G["px"])); H, W = G["hit"].shape
         v = np.clip((G["v"] - .3) * 1.12 + .33, 0, 1)
         nm = G["name"]
@@ -457,6 +473,9 @@ def scene9(sc, k):
             sw = S.fbm(d * .055 + an * .55, an * 2.0 + d * .02, 5, 3)
             v = np.minimum(v, blur(v, int(s * 1.2)) + .02)      # no stars: a brush this broad has none
             v = np.where(G["disc"] > .5, np.clip(.40 + .58 * G["face"], 0, 1), np.clip(v * 1.0 - .10 * np.exp(-np.clip(d - r, 0, 999) / 16) + (sw - .47) * .46 * np.exp(-d / 210) + .03, 0, 1))
+            if "cap" in k:                                      # the moon stays the brightest thing up there, and whole
+                near_ = np.exp(-np.clip(d - r, 0, 999) / 26)
+                v = np.where(G["disc"] > .5, np.clip(k["face"][sc][0] + k["face"][sc][1] * G["face"], 0, 1), np.minimum(v * (1 - .22 * near_), k["cap"]))
         col = ramp(v)
         w = np.clip(v * 1.25, 0, 1)[..., None]
         col = col + ((1 - w) * np.array([-.01, .012, .06]) + w ** 3 * np.array([.03, .02, -.02]) if sc == "gray" else (1 - w) * np.array([.02, 0, .07]) + w ** 2 * np.array([.04, .02, .0]))
@@ -466,13 +485,21 @@ def scene9(sc, k):
             h = blur(G["glow"].astype(np.float32), int(s * 3)); warm = rgb(255, 246, 214) if sc == "gray" else rgb(255, 224, 200)
             col = np.where(G["glow"][..., None], warm, np.clip(col + warm * (h * .7)[..., None], 0, 1))
         none = np.zeros((H, W), np.int32)
-        C, T, K = lay(col * .8, none, grid_strokes(G, col, 3.4, 7.5, 2.0, 1))
-        C, T, K = lay(None, none, grid_strokes(G, col, 1.7, 3.6, .95, 2), .25, C, T, K)
+        if knife:
+            C, T, K = lay(col * .8, none, grid_strokes(G, col, 5.2, 9.5, 4.2, 1), -1)
+            C, T, K = lay(None, none, grid_strokes(G, col, 2.7, 4.4, 1.7, 2), -1, C, T, K)
+        else:
+            C, T, K = lay(col * .8, none, grid_strokes(G, col, 3.4 * big, 7.5 * big, 2.0 * big, 1))
+            C, T, K = lay(None, none, grid_strokes(G, col, 1.7 * big, 3.6 * big, .95 * big, 2), .25, C, T, K)
+        if nm == "sky" and "cap" in k:                          # the moon is worth a smaller brush
+            C, T, K = lay(None, none, grid_strokes(G, col, 1.0, 1.9, .70, 5, G["md"] < MOON[2] + 3), -1 if knife else .1, C, T, K)
         if nm != "sky":                                         # small strokes only where there is something to say
             busy = blur((np.abs(lum(col) - blur(lum(col), int(s * 1.6))) > .035).astype(np.float32), int(s * .6)) > .22
-            C, T, K = lay(None, none, grid_strokes(G, col, .80, 1.5, .42, 3, busy), .1, C, T, K)
+            C, T, K = lay(None, none, grid_strokes(G, col, *((1.25, 2.1, .85) if knife else (.80, 1.5, .42)), 3, busy), -1 if knife else .1, C, T, K)
             C, T, K = lay(None, none, grid_strokes(G, col, .55, .95, .28, 4, G["glow"] | (behind(G, s * .5, 1.5) & (nm == "near"))), 0, C, T, K)
         C = relief(C, T, s, .55)
+        if knife and nm == "near":
+            C = np.where(G["glow"][..., None], .35 * C + .65 * warm, C)
         n = noise((H, W), (s * .8, s * .8), 9)
         al = (blur(G["hit"].astype(np.float32), int(s * .3)) > .34 + .3 * n) | (G["hit"] & (nm in ("sky", "near")) & (G["Y"] > 150))
         if nm == "sky":
@@ -500,10 +527,12 @@ def p10(G, kind, L):
     v = np.clip(b * t * (1.08 if kind == "iris" else 1.22) + .02, 0, 1)
     v = np.where(G["m"] == MAT["scarf"], np.clip(v * 1.08, 0, 1), v)
     v = np.where(np.isin(G["m"], list(SHINY)), b * t + .30 * (sp > .93), v)
-    r = HERPALE if kind == "iris" else (lambda x: lerp(ROSE(x), PALE(x), .22 if sc == "gray" and kind == "drummer" else 0.))
+    r = G["ramp"](kind, sc) if "ramp" in G else HERPALE if kind == "iris" else (lambda x: lerp(ROSE(x), PALE(x), .22 if sc == "gray" and kind == "drummer" else 0.))
     col = r(np.clip(v, 0, 1)) * tint(G, kind, 1.5)
     grain = noise((H, W), (s * .30, s * .30), 11) - .5; dry = noise((H, W), (s * 2.6, s * .35), 12)
     col = col * (1 + .09 * grain[..., None]) + ((dry > .80) * (q > .3) * .05)[..., None]
+    if "edge" in G:                                             # by night the moon draws one bright edge
+        bl = unit(V(-np.sign(L[0]), -.35, -.40)); col = col + (np.array(G["edge"]) - col) * (.80 * smooth(((G["n"] * bl).sum(2) - .34) * 12))[..., None]
     e = behind(G, s * .26, 1.0)                                # no lines: a thin gap of the darker tone
     col = np.where(e[..., None], col * .66, col)
     # pale things get a darker rim of their own color, or the snow would take them
@@ -523,8 +552,8 @@ def p10(G, kind, L):
 
 def scene10(sc, k):
     res = []
-    r = PALE if sc == "gray" else ROSE
-    fog = {"gray": rgb(226, 229, 233), "red": rgb(248, 196, 184)}[sc]
+    r = k.get("ramps", {}).get(sc) or (PALE if sc == "gray" else ROSE)
+    fog = k.get("fog", {"gray": rgb(226, 229, 233), "red": rgb(248, 196, 184)})[sc]; skyr = k.get("skies", {}).get(sc, r)
     cx, cy, R = MOON
     for G in layers(sc, k):
         s = G["scale"]; q = int(round(s / G["px"])); H, W = G["hit"].shape; nm = G["name"]
@@ -537,7 +566,7 @@ def scene10(sc, k):
             v = v + .07 * smooth((cl + n * .05 - .52) * 26) + .06 * smooth((cl + n * .05 - .60) * 26)
             f = G["face"] + n * .10                              # its seas and craters in three flat tones
             v = np.where(d < R + n * 1.2, 1.0 - .11 * (f < .74) - .10 * (f < .52), v)
-            col = r(np.clip(v, 0, 1))
+            col = skyr(np.clip(v, 0, 1))
         else:
             qv = G["d"] * (1 - .4 * G["hol"]) + n * .24
             t = .74 + .20 * smooth((qv - .28) * 8) + .16 * smooth((qv - .62) * 8)
@@ -555,8 +584,8 @@ def scene10(sc, k):
             m = np.clip(m, 0, .94)[..., None]
             col = col * (1 - m) + fog * m
             warm = rgb(255, 236, 190) if sc == "gray" else rgb(255, 232, 214)
-            h = blur(G["glow"].astype(np.float32), int(s * 2.5))
-            col = np.where(G["glow"][..., None], warm, col + (warm - col) * np.clip(h * .8, 0, .7)[..., None])
+            h = blur(G["glow"].astype(np.float32), int(s * k.get("halo", 2.5)))
+            col = np.where(G["glow"][..., None], warm, col + (warm - col) * np.clip(h * (.8 if "halo" not in k else 1.9), 0, .7)[..., None])
             col = np.where((behind(G, s * .22, 1.4) & (nm == "near"))[..., None], col * .80, col)
         col = col * (1 + .055 * grain[..., None]) + ((dry > .82) * .028)[..., None]
         al = G["hit"] if nm in ("sky", "near") else blur(G["hit"].astype(np.float32), int(s * .3)) > .40 + .2 * (grain + .5)
@@ -573,7 +602,7 @@ def cel(G, kind, L, sc):
     q = nl * .9 + .1 - sh * 1.1 - .35 * hollow(G, s * 2.0) + .10 * G["tone"]
     lit = smooth((q - .12) * 16)
     hi = smooth((q - .74) * 14) * np.isin(G["m"], [MAT[x] for x in ("hood", "cloak", "tunic", "scarf", "sleeve", "leather", "hair", "banner", "drum", "plate", "pants", "boot")])
-    ramp = {"iris": HER_RED if sc == "red" else HER}.get(kind) or ramp_for(kind, sc)
+    ramp = (G.get("ramp") or ramp_for)(kind, sc)
     lightc = ramp(np.clip(b * 1.16 + .05, 0, 1)); dark = ramp(np.clip(b * .60 + .01, 0, 1)) * (np.array([.86, .88, 1.12]) if kind == "iris" or sc == "gray" else np.array([.88, .74, 1.14]))
     col = dark + (lightc - dark) * lit[..., None] + hi[..., None] * .05 * np.array([1.2, 1, .8])
     shiny = np.isin(G["m"], list(SHINY))
@@ -585,6 +614,13 @@ def cel(G, kind, L, sc):
 def p11(G, kind, L):
     sc, s = G["scene"], G["scale"]; k = int(round(s / G["px"]))
     col, lit = cel(G, kind, L, sc)
+    if "lamps" in G:                                            # what the lamps find of them, in flat pools
+        x0, y0 = G["box"][:2]; H, W = G["hit"].shape; f = G["face"]
+        X, Y = np.meshgrid((np.arange(W) + .5) / s + x0, (np.arange(H) + .5) / s + y0)
+        q = lamps(sc, G["at"][0] + X * f, G["at"][1] + Y, np.where(G["hit"], G["z"], 0), G["n"] * np.array([f, 1, 1]), G["lamps"]) * (1 - .4 * hollow(G, s * 2))
+        p = .55 * smooth((q - .15) * 14) + .45 * smooth((q - .40) * 14)
+        bright = (G.get("ramp") or ramp_for)(kind, sc)(np.clip(base(G, kind, TONES) * 1.2 + .08, 0, 1)) * tint(G, kind, 1.4)
+        col = col * G["dim"] + bright * p[..., None] * LAMPCOL[sc]
     # a clean band of light from behind
     bl = unit(V(-np.sign(L[0]) * 1., -.25, -.35))
     r = smooth(((G["n"] * bl).sum(2) - .30) * 14) * (1 - .0 * lit)
@@ -606,12 +642,19 @@ def p11(G, kind, L):
     return out(col, fat.astype(float), k)
 
 
-def scene11(sc, k):
+def scene11(sc, k, only=None):
     res = []; occ = 0; src = 0
-    ramp = NIGHT if sc == "gray" else DUSK
-    fog = {"gray": rgb(120, 136, 172), "red": rgb(236, 108, 112)}[sc]
+    ramp = k.get("ramps", {}).get(sc) or (NIGHT if sc == "gray" else DUSK); lit_by = k.get("lamps", {}).get(sc)
+    fog = k.get("fog", {"gray": rgb(120, 136, 172), "red": rgb(236, 108, 112)})[sc]
     skyr = _ramp([(0, (22, 28, 52)), (.3, (52, 64, 98)), (.55, (112, 126, 160)), (.8, (190, 198, 214)), (1, (255, 252, 240))]) if sc == "gray" else _ramp([(0, (58, 8, 44)), (.3, (120, 16, 50)), (.52, (188, 36, 56)), (.72, (232, 96, 100)), (.88, (250, 176, 164)), (1, (255, 240, 230))])
+    skyr = k.get("skies", {}).get(sc, skyr)
     for G in layers(sc, k):
+        if only and G["name"] not in only:
+            if G["name"] == "sky":
+                src = down(G["disc"], int(G["scale"]))
+            elif G["name"] == "mid":
+                occ = np.maximum(occ, down(G["hit"].astype(float), int(G["scale"])))
+            continue
         s = G["scale"]; q = int(round(s / G["px"])); H, W = G["hit"].shape; nm = G["name"]
         n = noise((H, W), (s * 5, s * 3), 3) - .5
         if nm == "sky":
@@ -643,6 +686,12 @@ def scene11(sc, k):
             b = G["b"] * (1 + .30 * np.clip(G["tone"], -1, 1))
             c1 = ramp(np.clip(b * 1.18 + .05, 0, 1)); c0 = ramp(np.clip(b * .62 + .02, 0, 1)) * (np.array([.86, .92, 1.18]) if sc == "gray" else np.array([.94, .78, 1.2]))
             col = c0 + (c1 - c0) * lit[..., None]
+            if lit_by and nm == "near":                          # pools of lamplight with a drawn edge
+                bx = S.SCENES[sc]["box"]; q_ = lamps(sc, G["X"] + bx[0], G["Y"] + bx[1], np.where(G["hit"], G["z"], 0) + 8, G["n"], lit_by) * (1 - .5 * G["hol"]) + n * .06
+                p_ = .55 * smooth((q_ - .16) * 12) + .45 * smooth((q_ - .42) * 12)
+                col = col * k["dim"][sc] + c1 * (p_ * .95)[..., None] * LAMPCOL[sc]
+            elif lit_by:
+                col = col * np.minimum(1, k["dim"][sc] * 1.5)
             m = {"far": .66, "wood": .52, "mid": .42, "near": .0}[nm] + haze(G, .34 if nm == "near" else .25, 70) * (1 + n) * (G["z"] < 6.5)
             m = np.clip(m, 0, .9)[..., None]; col = col * (1 - m) + fog * m
             warm = rgb(255, 240, 200) if sc == "gray" else rgb(255, 226, 206)
@@ -824,9 +873,12 @@ def hush(im, keep):
     return im
 
 
-for n_ in range(7, 13):
-    def wrap(k):
+def wrap(k):
+    if 1:
         paint, scene_ = k["paint"], k["scene"]
         k["paint"] = lambda G, kind, L: hush(paint(G, kind, L), .40) if kind == "iris" and G["scene"] == "gray" else paint(G, kind, L)
         k["scene"] = lambda sc, q: [(a, hush(b, .30)) for a, b in scene_(sc, q)] if sc == "gray" else scene_(sc, q)
+
+
+for n_ in range(7, 13):
     wrap(LOOKS[n_])

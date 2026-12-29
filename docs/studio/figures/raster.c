@@ -38,7 +38,8 @@ void strokes(int W,int H,int n,const float*s,const int*part,float*C,float*T,floa
     const float ca=cosf(s[2]),sa=sinf(s[2]),L=s[3],R=s[4],id=s[9];
     const float ex=fabsf(ca)*L+fabsf(sa)*R+1,ey=fabsf(sa)*L+fabsf(ca)*R+1;
     const int x0=(int)MX(0,s[0]-ex),x1=(int)MN(W-1,s[0]+ex),y0=(int)MX(0,s[1]-ey),y1=(int)MN(H-1,s[1]+ey),p=(int)s[8];
-    const int lanes=(int)MX(3,MN(14,R*1.1f));
+    const int knife=dry<0;                       /* a palette knife: one flat slab of paint with a raised lip */
+    const int lanes=knife?2:(int)MX(3,MN(14,R*1.1f));
     for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){
       const int q=y*W+x;
       if(p&&part[q]!=p)continue;
@@ -46,13 +47,13 @@ void strokes(int W,int H,int n,const float*s,const int*part,float*C,float*T,floa
       const float a=(dx*ca+dy*sa)/L;float b=(-dx*sa+dy*ca)/R+.18f*a*a*(hs(id,5)-.5f)*2;
       if(fabsf(a)>=1||fabsf(b)>=1)continue;
       const float l=floorf((b*.5f+.5f)*lanes),h1=hs(l,id),h2=hs(l,id+3.3f);
-      const float end=a>0?1-.45f*h1:1-.18f*h2;
+      const float end=knife?1-.10f*h1:a>0?1-.45f*h1:1-.18f*h2;
       float al=MN(1,(end-fabsf(a))*L*.6f)*MN(1,(1-fabsf(b))*R*1.2f);
       if(al<=0)continue;
       if(a>0&&dry>0)al*=1-dry*MN(1,MX(0,a*1.4f-h2*.9f));
-      const float t=1+(h1-.5f)*.16f;
+      const float t=1+(h1-.5f)*(knife?.05f:.16f);
       for(int c=0;c<3;c++)C[q*3+c]+=(s[5+c]*t-C[q*3+c])*al;
-      const float ridge=.45f+.55f*h2+.5f*MX(0,fabsf(b)-.7f)*3+.3f*MX(0,a);
+      const float ridge=knife?.4f+1.5f*MX(0,b-.72f)*3+1.0f*MX(0,a-.8f)*4:.45f+.55f*h2+.5f*MX(0,fabsf(b)-.7f)*3+.3f*MX(0,a);
       T[q]+=(T[q]*.35f+ridge-T[q])*al;
       K[q]+=(1-K[q])*al;
     }

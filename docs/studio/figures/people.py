@@ -55,7 +55,7 @@ def iris(P, B, t=0, heavy=True, H=63.8, tail=False):
     if heavy and hold != "axe":
         s = F.bp(.42, -H * .11)
         d = unit(V(-.42, -1, 0) + V(np.sin(P.get("lean", 0)) * .8, 0, 0) - F.rc * .12)
-        axe(F, s, d, H * .36, H / 44 * .74, unit(np.cross(d, V(.25, 0, 1))))
+        axe(F, s, d, H * .36, H / 44 * .74 * B.arms_ ** .7, unit(np.cross(d, V(.25, 0, 1))))
     F.arm(False)
     if P.get("shield"):
         F.shield()
@@ -70,7 +70,7 @@ def iris(P, B, t=0, heavy=True, H=63.8, tail=False):
     if hold == "sword":
         F.sword()
     elif hold == "axe":
-        axe(F, F.haF, F.wdir, H * .5, H / 44, unit(np.cross(F.wdir, V(0, 0, 1))))
+        axe(F, F.haF, F.wdir, H * .5, H / 44 * B.arms_ ** .4, unit(np.cross(F.wdir, V(0, 0, 1))))
     F.arm(True)
     # a pauldron of hard leather on the sword arm
     u = unit(F.shF - F.elF)
