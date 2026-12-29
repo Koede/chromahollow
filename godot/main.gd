@@ -1729,7 +1729,7 @@ func _react() -> void:
 				shake = maxi(shake, 6)
 				_play("swell", 0.9)
 				_burst(e.pos, 16, Color(GREEN_DROP, 0.9), 2.0, 0.04, 36)
-			"finale_begin", "finale_phase", "keeper_stands", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "bloom", \
+			"finale_begin", "finale_phase", "keeper_stands", "release_hint", "release_begin", "color_leaves", "keeper_smiles", "first_color", "bloom", \
 			"keep", "keeper_falls", "keeper_ending", "gate_hush", "gate_open":
 				FinaleView.event(self, e)
 			"stayed":
@@ -1737,7 +1737,8 @@ func _react() -> void:
 			"ending":
 				FinaleView.event(self, e)
 				epilogue = String(e.id)
-				record = Epilogue.remember(record, epilogue)
+				if not game.finale.skip:   # (an ending only looked at, with --at=stand, is not one she has seen)
+					record = Epilogue.remember(record, epilogue)
 				if Epilogue.shows_color(epilogue):
 					for id: String in taken:
 						bloom[id] = 1.0   # the colors she let go are all back at once
@@ -5006,6 +5007,8 @@ func _hint() -> String:
 		return ""
 	if stage == "gray" and (game.training == "quiet" or (game.training == "over" and not game.has_axe)):
 		return ""  # the quiet
+	if game.finale.skip:
+		return ""  # only looking at the endings (--at=stand): she is standing still on purpose
 	if int(stuck.get("move", 0)) > 240:
 		return "%s  MOVE" % _key("move")
 	if int(stuck.get("jump", 0)) > 50:

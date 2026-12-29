@@ -59,6 +59,8 @@ static func event(m, e: Dictionary) -> void:
 			m._burst(e.pos, 18, Color(Colors.rgb(String(e.color)), 0.95), 2.0, -0.03, 52)
 		"keeper_smiles":
 			m._play("k_smile")
+		"first_color":
+			m._play("k_leave", 0.5, -4.0)
 		"bloom":
 			m.shake = maxi(m.shake, 8)
 			m._play("k_bloom", 1.0, 2.0)
@@ -231,7 +233,7 @@ static func _aura(m, c: CanvasItem, f, k) -> void:
 ## Standing, it is waiting: a still warm light over it. Releasing, the colors she has let go rise as motes from her.
 static func _stand_light(m, c: CanvasItem, g, f, k) -> void:
 	var mid: Vector2 = m._screen(k.x, k.y - 50.0)
-	var a := 0.10 + 0.04 * sin(float(m.tick) / 30.0)
+	var a: float = (0.10 + 0.04 * sin(float(m.tick) / 30.0)) * (1.0 - float(f.going()[0]))   # it gives way to the first color
 	var floor_y: float = m._screen(0.0, g.ground).y
 	for r in range(3):
 		var half := 34.0 - r * 9.0
@@ -267,6 +269,11 @@ static func _bloom(m, c: CanvasItem, g, f, k) -> void:
 	for i in kit.size():
 		var col := Colors.rgb(String(kit[i]))
 		var r := lead - float(i) * 26.0
+		if i == 0 and f.first != "":
+			# the first band is the light the keeper went into: it goes out from the rim it had, and its glow thins behind it
+			var rim: float = FinaleArt.LIGHT[f.ending]
+			r += rim
+			c.draw_circle(centre, rim + lead * 0.5, Color(col.lightened(0.1), 0.6 * clampf(1.0 - t / 70.0, 0.0, 1.0)))
 		if r <= 6.0:
 			continue
 		var settle := clampf((r - 200.0) / 200.0, 0.0, 1.0)
