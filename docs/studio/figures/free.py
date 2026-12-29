@@ -77,7 +77,7 @@ def layers(sc, k):
         tone[S.SMAT[a]] = b
     back = {"far": .85, "wood": .68, "mid": .52, "near": 0.}
     for name, place, mist, to in d["make"](k.get("crook", 0.), k.get("simple", 1.), k.get("place")):
-        G = geom.draw(place.m, box, scale, L)
+        G = geom.draw(place.m, box, scale, L, k.get("soft"))
         dd, am, sp, nl = light(G, L, .36, .10)
         b = tone[G["m"]]
         hol = hollow(G, scale * 2.0)

@@ -26,7 +26,8 @@ func _init() -> void:
 	root.add_child(m)
 
 func fr() -> Dictionary:
-	return man.cast[cfg.scene][int(cfg.ticks[mini(at, (cfg.ticks as Array).size() - 1)]) / 4]
+	var c: Dictionary = man.held if man.stop.get(str(int(cfg.look)), false) else man.cast
+	return c[cfg.scene][int(cfg.ticks[mini(at, (cfg.ticks as Array).size() - 1)]) / 4]
 
 func off(_c: CanvasItem) -> void:
 	pass

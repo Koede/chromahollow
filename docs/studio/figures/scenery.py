@@ -64,9 +64,10 @@ class Place:
     """a layer of scenery in world pixels"""
 
     curl, spread, stout = 0., 1., 1.          # how a tree's branches turn, part and thicken
+    mesh = Mesh                               # what it is built of
 
     def __init__(self, crook=0., seed=1, plain=1.):
-        self.m, self.crook, self.plain = Mesh(), crook, plain
+        self.m, self.crook, self.plain = self.mesh(), crook, plain
         self.rng = np.random.RandomState(seed)
 
     def bend(self, P, x, top, foot):
@@ -446,6 +447,8 @@ def sky(kind, box, scale):
 
 
 def hills(p, x0, x1, base, amp, foot, s, mat="hill", rough=.02, peaks=True):
+    if hasattr(p, "hills"):
+        return p.hills(x0, x1, base, amp, foot, s, mat, rough, peaks)
     nx = int((x1 - x0) / 1.4)
     x = np.linspace(x0, x1, nx)
     q = fbm(x * rough, x * 0, s, 5)
