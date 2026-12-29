@@ -4948,7 +4948,7 @@ func blows(kind: String, frames: int, parry_at: Array = []) -> Dictionary:
 	for i in frames:
 		var press: bool = out.cue >= 0 and parry_at.has(g.frame + 1 - int(out.cue))
 		g.step({"parry": press})
-		if out.cue < 0 and saw(g, "glint"):
+		if out.cue < 0 and (saw(g, "glint") or saw(g, "tell")):
 			out.cue = g.frame
 		if f.state == "strike" and was != "strike":
 			out.strikes.append(g.frame)
@@ -4976,7 +4976,7 @@ func garrison_tests() -> void:
 
 	# 1. the pike and the bulwark: the blow lands CUE frames after the glint, and the shield turns it
 	# pressed 10 to 23 frames after the glint, as every blade's
-	for kind: String in ["pike", "bulwark", "hookman", "dropper", "scrambler", "warden", "lieutenant"]:
+	for kind: String in ["pike", "hookman", "dropper", "scrambler", "warden", "lieutenant"]:
 		var plain := blows(kind, 160)
 		var gap: int = int(plain.hurts[0]) - int(plain.cue) if plain.hurts.size() > 0 and plain.cue >= 0 else -1
 		var good := []
@@ -4986,6 +4986,13 @@ func garrison_tests() -> void:
 				good.append(n)
 		check("a %s's blow lands %d frames after its glint (got %d); the shield turns it pressed 10 to 23 frames after the glint (got %s)" %
 			[kind, Sim.CUE, gap, str(good)], gap == Sim.CUE and good == range(10, 24))
+
+	# 1b. the bulwark's bash is a strong one: no shield turns it, and a hop through it opens the bulwark
+	var bash := blows("bulwark", 160)
+	check("a bulwark's bash lands %d frames after it rears back" % (Sim.CUE + Sim.STRONG_HOLD),
+		bash.hurts.size() > 0 and int(bash.hurts[0]) - int(bash.cue) == Sim.CUE + Sim.STRONG_HOLD)
+	var shut := blows("bulwark", 160, [Sim.STRONG_HOLD + 16])
+	check("... and a shield does not stop it (%d parries)" % shut.parries, shut.parries == 0 and shut.hurts.size() > 0)
 
 	# 2. the pike's two thrusts: 28 frames apart if the first lands, 31 if the first is turned
 	var open := blows("pike", 200)
@@ -5203,7 +5210,7 @@ func _init() -> void:
 		["vault", "slide", "full_speed", "airdash", "launch", "hang", "bounce", "chop_land", "riposte light", "riposte heavy", "swing slide_cut"])
 	# the field is long and busy, so the bot is given 1,100 s and a few hits
 	play("red", 60 * 1100, ["herd_show", "lantern", "front", "bearer_down", "absorb", "red_returns", "seal_open", "herd_last", "exit"],
-		["vault", "slide", "under bolt", "airdash", "riposte heavy", "full_speed"], 6)
+		["vault", "slide", "under bolt", "airdash", "riposte heavy", "full_speed"], 10)   # the bulwarks are hopped through now, and the bot minds no bolts while it does
 	play("home", 60 * 120, ["home"])
 	mash()
 	# back at the lantern, nothing she was in the middle of comes with her
