@@ -281,9 +281,13 @@ def sweep(name, C, t, box, scale):
     return looks.down(al * strand, SS) * .92 * fade
 
 
+# moves made off the ground that the old bake cut along a floor line all the same: no floor cuts these
+ALOFT = ("air", "tuck", "cling", "dash", "dash_back", "dash_up", "dash_down", "rising")
+
+
 def draw(a):
     name, t, path = a
-    C = GAME[name]; F = figure(name, C, t); v = np.concatenate(F.m.v); air = C["air"]
+    C = GAME[name]; F = figure(name, C, t); v = np.concatenate(F.m.v); air = C["air"] or name.split("_", 1)[1] in ALOFT
     lo, hi = v[:, :2].min(0) - 2.5, v[:, :2].max(0) + 2.5
     if C["frames"][t].get("trail"):
         for i in range(max(0, t - 8), t + 1):
@@ -375,7 +379,7 @@ if __name__ == "__main__":
     f = os.path.join(ART, "atlas.json"); atlas = json.load(open(f)); size = area = 0
     for n in names:
         s, a = pack(n, GAME[n], maps[n], cache, box[n], anch[n], atlas); size += s; area += a
-    if "iris_idle" in names:                                    # striped or not, her body is the same: the stripes are the scarf's
+    if any(n.startswith("iris_") for n in names):                                    # striped or not, her body is the same: the stripes are the scarf's
         for n in [q for q in atlas["clips"] if q.startswith("iris1_")]:
             atlas["clips"][n] = atlas["clips"]["iris_" + n[6:]]
     json.dump(atlas, open(f, "w"), separators=(",", ":"), ensure_ascii=False)
