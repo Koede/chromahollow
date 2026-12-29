@@ -444,15 +444,17 @@ func parry_result(blow_color: String, stance: String) -> String:
 		g.step({"color": stance})
 	var glint := -1
 	var pressed := false
+	var jumped := false
 	for i in 500:
 		var inp := {}
 		if glint >= 0 and not pressed and g.frame - glint >= 14:
-			inp["parry"] = true
+			inp["jump" if jumped else "parry"] = true
 			pressed = true
 		g.step(inp)
 		for e: Dictionary in g.events:
-			if e.type == "glint" and glint < 0:
+			if (e.type == "glint" or e.type == "tell") and glint < 0:
 				glint = g.frame
+				jumped = e.type == "tell"
 			if e.type == "parry":
 				return "parry"
 			if e.type == "block":
@@ -498,7 +500,7 @@ func gardener_tests() -> void:
 	# the reels: white 50, yellow 70, blue freezes 100
 	var stag := {}
 	for stance: String in ["", "yellow", "blue"]:
-		var r := parry_reel(stance, 1 if stance == "blue" else 0)
+		var r := parry_reel(stance, 1 if stance == "blue" else 0)   # blue answers the sweep by jumping it
 		stag[stance] = r
 	check("a white parry staggers her 50 frames", int(stag[""].stagger) == 50)
 	check("a yellow one adds the glare: 70 frames", int(stag["yellow"].stagger) == 50 + Sim.YELLOW_GLARE)
@@ -585,17 +587,19 @@ func parry_reel(stance: String, blow := 0) -> Dictionary:
 	g.iris.hp = 99
 	var glint := -1
 	var pressed := false
+	var jumped := false
 	var parried := false
 	for i in 600:
 		var inp := {}
 		if glint >= 0 and not pressed and g.frame - glint >= 14:
-			inp["parry"] = true
+			inp["jump" if jumped else "parry"] = true
 			pressed = true
 		g.step(inp)
 		for e: Dictionary in g.events:
-			if e.type == "glint" and glint < 0:
+			if (e.type == "glint" or e.type == "tell") and glint < 0:
 				glint = g.frame
-			if e.type == "parry":
+				jumped = e.type == "tell"
+			if e.type == "parry" or e.type == "evade":
 				parried = true
 		if parried:
 			break

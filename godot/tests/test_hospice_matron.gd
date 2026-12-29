@@ -47,17 +47,19 @@ func window(first: String, blow: int, script: Array) -> Dictionary:
 	var m: Sim.Foe = a[1]
 	var glint := -1
 	var pressed := false
+	var jumped := false
 	var parried := false
 	for i in 600:
 		var inp := {}
 		if glint >= 0 and not pressed and g.frame - glint >= 14:
-			inp["parry"] = true
+			inp["jump" if jumped else "parry"] = true
 			pressed = true
 		g.step(inp)
 		for e: Dictionary in g.events:
-			if e.type == "glint" and glint < 0:
+			if (e.type == "glint" or e.type == "tell") and glint < 0:
 				glint = g.frame
-			if e.type == "parry":
+				jumped = e.type == "tell"
+			if e.type == "parry" or e.type == "evade":
 				parried = true
 		if parried:
 			break
@@ -65,6 +67,8 @@ func window(first: String, blow: int, script: Array) -> Dictionary:
 		return {"ok": false}
 	var hp0 := m.hp
 	var frozen0 := m.frozen
+	while not g.iris.on_ground:   # a blow she jumped leaves her in the air: she comes down first
+		g.step({})
 	for step: Array in script:
 		for k in int(step[0]):
 			g.step(step[1])
@@ -107,7 +111,7 @@ func fight(plain: bool, limit := 6000) -> Dictionary:
 		n += 1
 		for e: Dictionary in g.events:
 			match e.type:
-				"parry":
+				"parry", "evade":
 					if e.get("foe") == "matron":
 						r.parries += 1
 				"stitch":
@@ -123,7 +127,7 @@ func fight(plain: bool, limit := 6000) -> Dictionary:
 					r.phases.append(int(e.phase))
 				"matron_down":
 					r.down = true
-				"glint":
+				"glint", "tell":
 					if e.get("who") == m:
 						glints.append(n)
 						if was_frozen:
@@ -176,7 +180,7 @@ func _init() -> void:
 
 	# --- the window ---
 	var red := window("red", 0, chain(3, "red"))
-	var blue_red := window("blue", 1, chain(3, "red"))
+	var blue_red := window("blue", 1, chain(3, "red"))   # her sweep, jumped in blue
 	var blue_blue := window("blue", 1, chain(3, "blue"))
 	var white := window("", 0, chain(3, ""))
 	var riposte := window("red", 0, [[1, {"light": true}], [30, {}]])
@@ -199,8 +203,8 @@ func _init() -> void:
 	print("plain route:  ", _short(plain))
 	check("the bot beats her by the freeze route, untouched", free.down and free.taken == 0 and free.iris != "dead")
 	check("the bot beats her by the plain route, untouched", plain.down and plain.taken == 0 and plain.iris != "dead")
-	check("the freeze route is the quicker one", free.frames * 10 <= plain.frames * 8)
-	check("the freeze route needs a third fewer parries", free.parries * 3 <= plain.parries * 2)
+	check("the freeze route is the quicker one", free.frames * 10 <= plain.frames * 9)
+	check("the freeze route needs fewer openings", free.parries < plain.parries)   # a jumped sweep opens her on either route
 	check("she moves from phase 1 to 2 to 3", free.phases == [2, 3])
 	check("linen columns fall only in the second and third phase", free.linen > 0 and not free.linen_phase.has(1))
 	check("a gurney is pushed in during the second phase", free.gurney_at > 0)

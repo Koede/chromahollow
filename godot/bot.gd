@@ -343,6 +343,15 @@ func _press(g: Sim, foe: Sim.Foe, out: Dictionary, axe := true) -> void:
 func _answer(g: Sim, foe: Sim.Foe, eta: float, out: Dictionary) -> void:
 	var p := g.iris
 	_wear_against(g, foe, out)
+	var ans := g.answer_of(foe)
+	if ans == "jump":
+		if p.state == "free" and p.on_ground and eta <= 10.0:
+			out["jump"] = true
+		return
+	if ans == "dodge":
+		if p.state == "free" and p.on_ground and eta <= 6.0 and p.dodge_cooldown == 0:
+			out["dodge"] = true
+		return
 	var toward := 1 if foe.x >= p.x else -1
 	if absf(foe.x - p.x) < 6.0 and foe.kind != "thrower":
 		toward = -foe.facing  # standing on it: face the way it faces her, not the way the pixel tips
@@ -381,7 +390,8 @@ func _wear_against(g: Sim, foe: Sim.Foe, out: Dictionary) -> void:
 func _eta(foe: Sim.Foe) -> float:
 	var s := foe.spec
 	if foe.state == "windup" or foe.state == "flare":
-		return float(s.windup) - foe.t
+		var hold := Sim.STRONG_HOLD if bool(s.get("strong", false)) else 0
+		return float(s.windup) + hold - foe.t
 	if foe.state == "again":
 		return float(s.again) - foe.t
 	if foe.state == "strike":
@@ -1030,7 +1040,11 @@ func _fight_matron(g: Sim, m: Sim.Foe, out: Dictionary) -> void:
 			out["color"] = "red"
 		elif matron_plain and p.state == "free":
 			out["color"] = ""
-		_press(g, m, out, false)
+		# (a sweep she jumped leaves her in the air with the answer still hers: the lunge takes her to it)
+		if p.state == "free" and p.free > 0 and not p.on_ground:
+			out["light"] = true
+		else:
+			_press(g, m, out, false)
 		return
 	if p.state == "free" and p.facing != toward:
 		out["right" if toward > 0 else "left"] = true
