@@ -93,7 +93,8 @@ const SOUNDS := ["bell", "hit", "heavy", "parry", "hurt", "swing", "dodge", "jum
 	"coil", "boing", "drip", "chain", "lullaby", "crunch", "applause", "reed", "drape", "gush", "clunk", "drain",   # tools/make_sounds_mixed.py
 	"wing", "croak",   # the raven: tools/make_sounds_raven.py
 	"k_wake", "k_phase", "k_sweep", "k_slam", "k_lash", "k_sunder", "k_still", "k_leave", "k_smile", "k_bloom", "k_take", "k_fall", "k_drink",   # tools/make_sounds_finale.py
-	"end_bloom", "end_dawn", "end_ash", "end_keeper"]
+	"end_bloom", "end_dawn", "end_ash", "end_keeper",
+	"kill", "flip"]   # with hit..step above: tools/make_sounds_feel.py
 const Tertiary := preload("res://tertiary.gd")
 const Hub := preload("res://hub.gd")
 const Swinger := preload("res://swing.gd")
@@ -326,6 +327,8 @@ var art: Dictionary = {}      # this stage's layers
 var level: Dictionary = {}
 var tex := {}
 var sfx := {}
+var takes := {}              # name -> the takes of a sound heard often (name.wav, name_2.wav, ...)
+var take_at := {}            # ... and which comes next
 var hum: AudioStreamPlayer      # the Golden Sanctum: a beam running (loud while she shines)
 var gears: AudioStreamPlayer    # ... its machines running (all of them, once the Keeper has fallen)
 var chimes: AudioStreamPlayer   # ... its music: slow chimes, quiet in the dead halls and swelling in the lit ones
@@ -673,6 +676,13 @@ func _make_audio() -> void:
 			add_child(a)
 			voices.append(a)
 		sfx[n] = voices
+		takes[n] = [stream]
+		while ResourceLoader.exists("res://audio/%s_%d.wav" % [n, takes[n].size() + 1]):
+			takes[n].append(load("res://audio/%s_%d.wav" % [n, takes[n].size() + 1]))
+		take_at[n] = 0
+	# many sounds land on the same frame in a fight: hold the peaks instead of letting them clip
+	if AudioServer.get_bus_effect_count(0) == 0:
+		AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
 	tune = _looping("tune", -13.0)
 	wind = _looping("wind", -16.0)
 	field = _looping("field", -60.0)
@@ -699,6 +709,8 @@ func _play(n: String, pitch := 1.0, db := 0.0) -> void:
 	var voices: Array = sfx[n]
 	var a: AudioStreamPlayer = voices.pop_front()
 	voices.append(a)
+	a.stream = takes[n][take_at[n]]
+	take_at[n] = (int(take_at[n]) + 1) % int(takes[n].size())
 	a.pitch_scale = pitch
 	a.volume_db = db - 7.0  # headroom: several of these can sound at once
 	a.play()
@@ -1447,7 +1459,7 @@ func _react() -> void:
 				shake = maxi(shake, 6)
 				_play("glance", 0.6)
 			"kill":
-				_play("hit", 0.6, 2.0)
+				_play("kill", 1.0, 1.0)
 				if e.foe == "beast" or e.foe == "thrower":
 					shake = maxi(shake, 12)
 					_play("crash", 0.8)
@@ -1577,7 +1589,7 @@ func _react() -> void:
 			"jump":
 				if e.air and not e.wall:
 					tuck_t = 0
-				_play("jump", 1.25 if e.wall else 1.0)
+				_play("flip" if e.air and not e.wall else "jump", 1.25 if e.wall else 1.0)
 				if e.wall:
 					_dust(Vector2(p.x - p.facing * 4.0, p.y - 6.0), 3, Vector2(p.facing * 0.5, -0.2), 0.3, Color(bone, 0.5), 0.04, 14)
 				elif not e.air and p.on_ground:
