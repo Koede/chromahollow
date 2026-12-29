@@ -174,4 +174,4 @@ static func paint_stay_card(m, c: CanvasItem, card: int, fade_in: int) -> void:
 		m._words_at(c, "THE GRAY WAS WARM ENOUGH", int(m.VIEW.x / 2.0), 84, m.bone, 1, a * 0.8, Color(0, 0, 0, 0))
 		c.draw_rect(Rect2(m.VIEW.x * 0.5 - 2, 124, 4, 4), Color("c4c4c8", a))
 	if t > card:
-		m._words(c, "%s  GO ON" % ("START" if m.on_pad else "R"), 156, m.bone, 1, 0.8 * clampf(float(t - card) / 60.0, 0.0, 1.0))
+		m._words(c, "%s  GO ON" % (m._pad_word("START") if m.on_pad else "R"), 156, m.bone, 1, 0.8 * clampf(float(t - card) / 60.0, 0.0, 1.0))

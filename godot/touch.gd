@@ -17,6 +17,7 @@ const STICK_RADIUS := 24.0
 const STICK_DEAD := 0.4           # as the controller's stick: sideways past 0.4,
 const STICK_DEAD_V := 0.6         # up or down past 0.6 (so a tilted run never turns J into a plunge)
 const GRAY_PAD := JOY_BUTTON_RIGHT_STICK
+const GRAY_DEVICE := 99      # no real pad: main.gd tells the touch button's press from a controller's
 const CHORD := -2                  # a button that stands for two color keys at once: blue and yellow, which make green
 
 ## id: [center, radius, key, color]; held while the finger is down
@@ -187,6 +188,7 @@ func _press(id: String, down: bool) -> void:
 		if down:
 			var e := InputEventJoypadButton.new()
 			e.button_index = GRAY_PAD
+			e.device = GRAY_DEVICE
 			e.pressed = true
 			Input.parse_input_event(e)
 		return
