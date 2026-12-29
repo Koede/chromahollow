@@ -463,8 +463,8 @@ FELT = [MAT[x] for x in ("hood", "cloak", "lining", "tunic", "sleeve", "leather"
 SEWN = [MAT[x] for x in ("hood", "cloak", "tunic", "sleeve", "pants", "boot", "banner", "plate", "drum", "axe", "leather")]
 
 
-def fibers(shape, s, seed=0):
-    """matted wool: short hairs in every direction"""
+def fibers(shape, s, seed=0, at=(0, 0)):
+    """matted wool: short hairs in every direction. at: where in the world the picture begins, in game pixels"""
     H, W = shape; f = 0
     r = np.random.RandomState(seed); n = 700
     if seed not in _press:
@@ -478,7 +478,7 @@ def fibers(shape, s, seed=0):
         a = np.asarray(im.resize((n, n), Image.BILINEAR), np.float32) / 255
         _press[seed] = a - a.mean()
     t = _press[seed]; k = 9. / s                                 # drawn at nine samples to a game pixel
-    y, x = np.arange(H) * k, np.arange(W) * k
+    y, x = (np.arange(H) + at[1] * s) * k + 7000, (np.arange(W) + at[0] * s) * k + 7000
     return t[(y % n).astype(int)][:, (x % n).astype(int)]
 
 
@@ -690,7 +690,7 @@ class Card(shapes.Shaped):
             self.strip((x - r, foot - h * u), (x + r, foot - h * u), 1.6, z + r + 1, "tile")
 
 
-WOOLLY = [SMAT[x] for x in ("grass", "roof", "cloth", "hill", "tile", "snow")]; YARN = [SMAT[x] for x in ("bark", "rope")]
+WOOLLY = [SMAT[x] for x in ("grass", "roof", "cloth", "hill", "tile", "snow", "ridge", "cap", "water", "red", "blue", "ink")]; YARN = [SMAT[x] for x in ("bark", "rope")]
 
 
 def felt_sky(G, sc, ramp, L, lamps, seed=4):
@@ -726,35 +726,42 @@ def felt_sky(G, sc, ramp, L, lamps, seed=4):
     return ramp(np.clip(v, 0, 1)) * (1 + .22 * fib[..., None])
 
 
+def felt_land(G, sc, nm, k):
+    """one layer of land, cut from card and felt. X and Y are the world's, so that pieces drawn apart fit together"""
+    lamps = SET[sc]; ramp = free.NIGHT if sc == "gray" else free.DUSK; fog = k["fog"][sc]
+    s = G["scale"]; q = int(round(s / G["px"])); L = G["L"]; H, W = G["hit"].shape; X, Y = G["X"], G["Y"]
+    fib = fibers((H, W), s, 90, G.get("from", (0, 0))); m = G["m"]; soft_ = np.isin(m, WOOLLY); yarn = np.isin(m, YARN); card = ~(soft_ | yarn | G["glow"])
+    p = G["p"].astype(np.int64); tilt = ((p * 7919) % 97 / 97. - .5) * .16; N = G["n"] + np.stack([tilt, 0 * tilt - .05, 0 * tilt], -1)
+    N = unit(N + np.stack([fib, np.roll(fib, 31, 0), 0 * fib], -1) * np.where(soft_, .45, .10)[..., None])
+    t = G["b"] * k.get("lift", 1.25) * (1 + .22 * np.clip(G["tone"], -1.4, 1.4))
+    rip = fbm(X * .06, Y * .06, 31) + fib * .10; torn = card & np.isin(m, [SMAT["plaster"], SMAT["wood"], SMAT["earth"]]) & (rip > .665)       # the top sheet torn off: the flutes show
+    flute = np.sin(X * 2 * np.pi / 2.1)
+    t = np.where(torn, t * (.86 + .20 * flute), np.where(card, t * (1 + .025 * flute), t)); t = np.where(torn & ((rip < .675)), t * 1.35 + .06, t)
+    t = np.where(yarn, t * (1.2 + .45 * np.sin(G["u"] * 90 + G["w"] * 12.56)), t)
+    col = studio(G, N, ramp(np.clip(t + .04, 0, 1)), L, lamps, 0 * t > 1, 1.05, 1.1, .1, .0, (.8, 2.5, 6.))
+    cutl = G["hit"] & card & (shift(p, 0, max(1, int(s * .4)), 0) != p) & (shift(np.where(G["hit"], G["z"], -99), 0, max(1, int(s * .4)), -99) < G["z"] - .4)
+    col = np.where(cutl[..., None], col * .5 + ramp(np.array(.80)) * .42, col)          # the pale edge where the scissors went
+    col = np.where(soft_[..., None], col * (1 + .30 * fib[..., None]), col * (1 + .10 * fib[..., None]))
+    st = stitches(G, X, Y, WOOLLY, 1.0, .40, 60., 2.6)
+    col = np.where(st[..., None], np.clip(col * 1.1 + .26, 0, 1) * (np.array([1, 1, .97]) if sc == "gray" else np.array([1, .78, .74])), col)
+    warm = rgb(255, 240, 206) if sc == "gray" else rgb(255, 214, 190); h = blur(G["glow"].astype(np.float32), int(s * 4))
+    col = np.where(G["glow"][..., None], warm * (.92 + .3 * fib[..., None]), tones(col + col * warm * (h * 1.6)[..., None]))
+    a = np.clip(k["mist"][nm] + (free.haze(G, .12, 90) if nm != "near" else 0), 0, .9)[..., None]; col = col * (1 - a) + fog * a
+    al = np.where(blur(soft_.astype(np.float32), int(s * .6)) > .2, fuzz(G["hit"], s, fib, .3), G["hit"].astype(float)) if nm != "near" else G["hit"].astype(float)
+    o = out(col, al, q)
+    f = {"far": 1.2, "wood": .9, "mid": .6, "near": 0}[nm] * G["px"]
+    if f:
+        c = np.concatenate([o[..., :3] * o[..., 3:], o[..., 3:]], 2); c = np.stack([blur(c[..., i], max(1, int(f * .6))) for i in range(4)], -1); o = np.concatenate([c[..., :3] / np.maximum(c[..., 3:], 1e-5), c[..., 3:]], 2)
+    return o
+
+
 def scene_felt(sc, k):
-    res = []; lamps = SET[sc]; ramp = free.NIGHT if sc == "gray" else free.DUSK; fog = k["fog"][sc]
+    res = []
     for G in free.layers(sc, k):
-        s = G["scale"]; q = int(round(s / G["px"])); nm = G["name"]; L = G["L"]; H, W = G["hit"].shape; X, Y = G["X"], G["Y"]
+        nm = G["name"]
         if nm == "sky":
-            res.append((nm, out(felt_sky(G, sc, SKYR[sc], L, lamps), np.ones((H, W)), q))); continue
-        fib = fibers((H, W), s, 90); m = G["m"]; soft_ = np.isin(m, WOOLLY); yarn = np.isin(m, YARN); card = ~(soft_ | yarn | G["glow"])
-        p = G["p"].astype(np.int64); tilt = ((p * 7919) % 97 / 97. - .5) * .16; N = G["n"] + np.stack([tilt, np.roll(tilt, 1) * 0 - .05, 0 * tilt], -1)
-        N = unit(N + np.stack([fib, np.roll(fib, 31, 0), 0 * fib], -1) * np.where(soft_, .45, .10)[..., None])
-        t = G["b"] * k.get("lift", 1.25) * (1 + .22 * np.clip(G["tone"], -1.4, 1.4))
-        rip = fbm(X * .06, Y * .06, 31) + fib * .10; torn = card & np.isin(m, [SMAT["plaster"], SMAT["wood"], SMAT["earth"]]) & (rip > .665)       # the top sheet torn off: the flutes show
-        flute = np.sin(X * 2 * np.pi / 2.1)
-        t = np.where(torn, t * (.86 + .20 * flute), np.where(card, t * (1 + .025 * flute), t)); t = np.where(torn & ((rip < .675)), t * 1.35 + .06, t)
-        t = np.where(yarn, t * (1.2 + .45 * np.sin(G["u"] * 90 + G["w"] * 12.56)), t)
-        col = studio(G, N, ramp(np.clip(t + .04, 0, 1)), L, lamps, 0 * t > 1, 1.05, 1.1, .1, .0, (.8, 2.5, 6.))
-        cutl = G["hit"] & card & (shift(p, 0, max(1, int(s * .4)), 0) != p) & (shift(np.where(G["hit"], G["z"], -99), 0, max(1, int(s * .4)), -99) < G["z"] - .4)
-        col = np.where(cutl[..., None], col * .5 + ramp(np.array(.80)) * .42, col)          # the pale edge where the scissors went
-        col = np.where(soft_[..., None], col * (1 + .30 * fib[..., None]), col * (1 + .10 * fib[..., None]))
-        st = stitches(G, X, Y, WOOLLY, 1.0, .40, 60., 2.6)
-        col = np.where(st[..., None], np.clip(col * 1.1 + .26, 0, 1) * (np.array([1, 1, .97]) if sc == "gray" else np.array([1, .78, .74])), col)
-        warm = rgb(255, 240, 206) if sc == "gray" else rgb(255, 214, 190); h = blur(G["glow"].astype(np.float32), int(s * 4))
-        col = np.where(G["glow"][..., None], warm * (.92 + .3 * fib[..., None]), tones(col + col * warm * (h * 1.6)[..., None]))
-        a = np.clip(k["mist"][nm] + free.haze(G, .12 if nm != "near" else 0, 90), 0, .9)[..., None]; col = col * (1 - a) + fog * a
-        al = np.where(blur(soft_.astype(np.float32), int(s * .6)) > .2, fuzz(G["hit"], s, fib, .3), G["hit"].astype(float)) if nm != "near" else G["hit"].astype(float)
-        o = out(col, al, q)
-        f = {"far": 1.2, "wood": .9, "mid": .6, "near": 0}[nm] * G["px"]
-        if f:
-            c = np.concatenate([o[..., :3] * o[..., 3:], o[..., 3:]], 2); c = np.stack([blur(c[..., i], max(1, int(f * .6))) for i in range(4)], -1); o = np.concatenate([c[..., :3] / np.maximum(c[..., 3:], 1e-5), c[..., 3:]], 2)
-        res.append((nm, o))
+            res.append((nm, out(felt_sky(G, sc, SKYR[sc], G["L"], SET[sc]), np.ones(G["hit"].shape), int(round(G["scale"] / G["px"]))))); continue
+        res.append((nm, felt_land(G, sc, nm, k)))
     return res
 
 

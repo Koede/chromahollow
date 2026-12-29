@@ -4,3 +4,4 @@ godot/override.cfg
 godot/tests/tmp_*
 *.wav.tmp
 build/
+__pycache__/

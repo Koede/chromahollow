@@ -40,9 +40,11 @@ def scarf_tail(F, t, length=68, wide=7.2):
     F.m.grid(np.array(rows), MAT["scarf"], tone=np.cos(u * 11 - t * .2)[:, None] * .5 + np.cos(w * 5)[None] * .6)
 
 
-def iris(P, B, t=0, heavy=True, H=63.8, tail=False):
+def iris(P, B, t=0, heavy=True, H=63.8, tail=False, aim=None, guard=0.):
     F = Fig(P, H, B, t)
-    hold = P.get("hold", "sword")
+    hold = P.get("hold", "sword"); F.long = H * (.5 if hold == "axe" else .38)
+    if aim and hold in ("axe", "sword"):
+        F.long = aim(F, F.long / H)
     if hold in ("axe", "banner"):
         F.two_hands(H * -.14)
     F.trunk("tunic")
@@ -58,7 +60,7 @@ def iris(P, B, t=0, heavy=True, H=63.8, tail=False):
         axe(F, s, d, H * .36, H / 44 * .74 * B.arms_ ** .7, unit(np.cross(d, V(.25, 0, 1))))
     F.arm(False)
     if P.get("shield"):
-        F.shield()
+        F.shield(r=.150 * (guard or 1.), face=bool(guard))
     F.cloak(length=.78, right=1.25, left=2.25, folds=7)
     F.neckpiece()
     F.skull(); F.face(eyes=(1, 1), size=1.15)
@@ -68,9 +70,9 @@ def iris(P, B, t=0, heavy=True, H=63.8, tail=False):
     if tail:
         scarf_tail(F, t)
     if hold == "sword":
-        F.sword()
+        F.sword(F.long / H)
     elif hold == "axe":
-        axe(F, F.haF, F.wdir, H * .5, H / 44 * B.arms_ ** .4, unit(np.cross(F.wdir, V(0, 0, 1))))
+        axe(F, F.haF, F.wdir, F.long, H / 44 * B.arms_ ** .4, unit(np.cross(F.wdir, V(0, 0, 1))))
     F.arm(True)
     # a pauldron of hard leather on the sword arm
     u = unit(F.shF - F.elF)
