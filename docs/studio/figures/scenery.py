@@ -5,11 +5,11 @@ import numpy as np
 import geom
 from geom import Mesh, V, unit, lerp, smooth, curve
 
-SM = ["none", "plaster", "beam", "roof", "stone", "earth", "grass", "bark", "iron", "cloth", "glow", "hole", "wood", "hill", "snow", "rope", "tile", "bone", "ember"]
+SM = ["none", "plaster", "beam", "roof", "stone", "earth", "grass", "bark", "iron", "cloth", "glow", "hole", "wood", "hill", "snow", "rope", "tile", "bone", "ember", "door", "ridge", "cap", "water", "red", "blue", "pane", "ink"]
 SMAT = {n: i for i, n in enumerate(SM)}
 #          gray: as moonlit stone and slate           red: as a field under a low sun
 TONE = {
-    "gray": dict(plaster=.44, beam=.13, roof=.23, stone=.40, earth=.17, grass=.24, bark=.12, iron=.17, cloth=.52, glow=1.0, hole=.015, wood=.24, hill=.34, snow=.62, rope=.4, tile=.42, bone=.8, ember=.9),
+    "gray": dict(plaster=.44, beam=.13, roof=.23, stone=.40, earth=.17, grass=.24, bark=.12, iron=.17, cloth=.52, glow=1.0, hole=.015, wood=.24, hill=.34, snow=.62, rope=.4, tile=.42, bone=.8, ember=.9, door=.22, ridge=.23, cap=.46, water=.40, red=.62, blue=.62, pane=.55, ink=.035),
     "red": dict(plaster=.34, beam=.17, roof=.18, stone=.30, earth=.19, grass=.22, bark=.09, iron=.12, cloth=.50, glow=1.0, hole=.01, wood=.27, hill=.28, snow=.4, rope=.42, tile=.36, bone=.84, ember=.98),
 }
 

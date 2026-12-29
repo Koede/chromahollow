@@ -180,13 +180,27 @@ const SHADOW_SHADER := "
 shader_type canvas_item;
 uniform float px = 6.0;
 uniform vec2 view_origin = vec2(0.0);
+uniform float felt = 0.0; // 1 in a world of felt and card: a soft shadow, and not a checker of pixels
+instance uniform vec3 lie = vec3(-1000.0, 1000.0, 0.0); // on the screen: where its ground begins, where it ends, how high it is
 void fragment() {
+	if (felt > 0.5) {
+		vec2 b = TEXTURE_PIXEL_SIZE * 1.6;
+		float a = texture(TEXTURE, UV).a * 0.28;
+		for (int i = 0; i < 8; i++) {
+			float g = float(i) * 0.7854;
+			a += texture(TEXTURE, UV + vec2(cos(g), sin(g)) * b).a * 0.09;
+		}
+		vec2 at = (FRAGCOORD.xy - view_origin) / px;
+		a *= smoothstep(0.0, 9.0, at.x - lie.x) * smoothstep(0.0, 9.0, lie.y - at.x) * (1.0 - smoothstep(2.0, 17.0, at.y - lie.z));
+		COLOR = vec4(0.02, 0.02, 0.04, a * 0.52);
+	} else {
 	vec2 cell = floor((FRAGCOORD.xy - view_origin) / px);
 	vec2 mid = (cell + 0.5) * px + view_origin;
 	vec2 uv = UV + dFdx(UV) * (mid.x - FRAGCOORD.x) + dFdy(UV) * (mid.y - FRAGCOORD.y);
 	vec4 t = texture(TEXTURE, uv);
 	if (t.a < 0.5 || mod(cell.x + cell.y, 2.0) < 1.0) { discard; }
 	COLOR = vec4(0.02, 0.02, 0.03, 1.0);
+	}
 }"
 # A figure as one flat color: white when struck, red when the color takes Sable. `keep` thins it out.
 const FLAT_SHADER := "
@@ -224,7 +238,7 @@ uniform float amount = 0.0;
 uniform vec3 sheen : source_color = vec3(0.93, 0.27, 0.23);
 void fragment() {
 	vec4 t = texture(TEXTURE, UV);
-	if (t.a < 0.5) { discard; }
+	if (t.a < 0.02) { discard; }
 	vec3 c = mix(t.rgb, tint.rgb, flatten);
 	// the same red sheen her own figure gets in the Red Kingdom, so her afterimages (the dash, the
 	// riposte, the crush) do not go flatly colorless while everything around them is red
@@ -234,7 +248,7 @@ void fragment() {
 		float shine = smoothstep(0.72, 1.0, l);
 		c = mix(c, mix(sheen, vec3(1.0), 0.35) * l, shine * 0.45 * amount);
 	}
-	COLOR = vec4(c, alpha);
+	COLOR = vec4(c, alpha * t.a);
 }"
 # The red light of the Red Kingdom on its figures. Everyone there is painted red but Iris, who stays
 # gray: on her (and on any near-black ink) the light lies as a red sheen on the brightest highlights,
@@ -370,7 +384,6 @@ var flourish := 0             # frames left of the shield bash after a parry
 var white_t := 0              # frames Iris is drawn white after a hit
 var scarf := Scarf.new()      # her scarf, simulated as she moves (scarf.gd)
 var scarf_at := Vector2.ZERO
-var scarf_tex: ImageTexture
 var tuck_t := -1              # ticks since a second jump, while she is still in it
 var fx: Array = []
 var motes: Array = []         # loose pixels: dust, blood, the red on its way to her
@@ -2344,6 +2357,7 @@ func _redraw() -> void:
 	var px := xf.x.x
 	shade_look.set_shader_parameter("px", px)
 	shade_look.set_shader_parameter("view_origin", xf.origin)
+	shade_look.set_shader_parameter("felt", 1.0 if _in_felt() else 0.0)
 	var m := flat.material as ShaderMaterial
 	m.set_shader_parameter("px", px)
 	if ghost.is_empty():
@@ -2553,10 +2567,9 @@ func _paint_scarf(c: CanvasItem, pose: Array, flat_color := Color(0, 0, 0, 0)) -
 	var alpha := 1.0
 	if p.state == "dead":
 		alpha = clampf((float(d.n) - 4.0 - k) / 26.0, 0.0, 1.0)
-	var made := scarf.image(neck - scarf.pts[0], _scarf_colors(), alpha, flat_color)
-	# the texture has to outlive the draw call, which only runs after this function returns
-	scarf_tex = ImageTexture.create_from_image(made.image)
-	c.draw_texture(scarf_tex, made.at)
+	var made := scarf.ribbon(neck - scarf.pts[0], _scarf_colors(), alpha, flat_color)
+	RenderingServer.canvas_item_add_triangle_array(c.get_canvas_item(), made.indices, made.points, made.colors, made.uvs,
+		PackedInt32Array(), PackedFloat32Array(), _texture("felt_scarf.webp").get_rid())
 
 
 func _loop(clip: String, offset := 0) -> Array:
@@ -2772,8 +2785,21 @@ func _light_side(x: float, y: float) -> int:
 
 func _texture(file: String) -> Texture2D:
 	if not tex.has(file):
-		tex[file] = load("res://art/" + file)
+		var t: Texture2D = load("res://art/" + file)
+		if file.begins_with("felt_"):
+			# felt and card are finer than the game's pixels, and smooth: only the older pictures are shown pixel by pixel
+			var soft := CanvasTexture.new()
+			soft.diffuse_texture = t
+			soft.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+			soft.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED if file == "felt_scarf.webp" else CanvasItem.TEXTURE_REPEAT_DISABLED
+			t = soft
+		tex[file] = t
 	return tex[file]
+
+
+## Whether this world has been redrawn in felt and card. (The others are still in pixels.)
+func _in_felt() -> bool:
+	return art.has("sky") and String(art.sky.file).begins_with("felt_") and not _plain_stage() and stage != "final"
 
 
 func _screen(x: float, y: float) -> Vector2:
@@ -2784,6 +2810,9 @@ func _screen(x: float, y: float) -> Vector2:
 ## from behind, so the light stays on the side it really comes from whichever way it faces.
 func _sprite(c: CanvasItem, clip: String, frame: int, at: Vector2, facing: int, lit_from := 0, mod := Color.WHITE) -> void:
 	var d: Dictionary = atlas.clips[clip]
+	if d.has("rects"):
+		_felt(c, d, clampi(frame, 0, int(d.n) - 1), at, facing, mod)
+		return
 	var fw := float(d.fw)
 	var fh := float(d.fh)
 	var cols := int(d.cols)
@@ -2798,6 +2827,21 @@ func _sprite(c: CanvasItem, clip: String, frame: int, at: Vector2, facing: int, 
 	else:
 		# a negative width flips the picture in place
 		c.draw_texture_rect_region(_texture(file), Rect2(roundf(at.x) - (fw - float(d.ox)), y, -fw, fh), src, mod)
+
+
+## A frame of a clip made of felt (docs/studio/figures/game.py). Its sheet holds `px` pixels to one of the game's and only
+## the drawings that differ: `map` says which of them this tick shows, and `rects` where each lies on the sheet and how
+## far from the feet it goes. It is lit from overhead, so one sheet serves both ways of facing.
+func _felt(c: CanvasItem, d: Dictionary, frame: int, at: Vector2, facing: int, mod: Color) -> void:
+	var r: Array = d.rects[int(d.map[frame])]
+	var px := float(d.px)
+	var w := float(r[2]) / px
+	var x := roundf(at.x) + (float(r[4]) / px if facing >= 0 else -float(r[4]) / px - w)
+	if d.has("fade"):
+		mod.a *= float(d.fade[frame])
+	# a negative width flips the picture in place
+	c.draw_texture_rect_region(_texture(d.file), Rect2(x, roundf(at.y) + float(r[5]) / px, w if facing >= 0 else -w, float(r[3]) / px),
+		Rect2(r[0], r[1], r[2], r[3]), mod)
 
 
 ## A backdrop layer that repeats sideways, as far as the stage runs.
@@ -2816,6 +2860,13 @@ func _layer_at(c: CanvasItem, d: Dictionary, tint := Color.WHITE) -> void:
 
 ## A long picture at `at`: whole, or (past 4096 px, see bake-lib.js writeStrip) the pieces of it that are on screen.
 func _strip(c: CanvasItem, d: Dictionary, at: Vector2, tint := Color.WHITE) -> void:
+	if d.has("px"):
+		# felt and card (docs/studio/figures/village.py): each piece is trimmed to what is on it, and placed in the game's pixels
+		for t: Array in d.tiles:
+			var r := Rect2(at.x + float(t[1]), at.y + float(t[2]), float(t[3]), float(t[4]))
+			if r.position.x < VIEW.x + 8.0 and r.end.x > -8.0 and r.position.y < VIEW.y + 8.0 and r.end.y > -8.0:
+				c.draw_texture_rect(_texture(t[0]), r, false, tint)
+		return
 	if not d.has("tiles"):
 		c.draw_texture(_texture(d.file), at, tint)
 		return
@@ -3160,13 +3211,14 @@ func _paint_back(c: CanvasItem) -> void:
 			_tiled(c, art.far.file, int(art.far.w), float(art.far.slide), -roundf(eye_cam.y * float(art.far.slide)), tint * Color(0.7, 0.7, 0.8))
 			_tiled(c, art.mid.file, int(art.mid.w), float(art.mid.slide), -roundf(eye_cam.y * float(art.mid.slide)), tint * Color(0.8, 0.8, 0.9))
 		else:
-			c.draw_texture(_texture(sky.file),
+			_strip(c, sky,
 				Vector2(-roundf(eye_cam.x * float(sky.slide)), -float(sky.rise) - (0.0 if stage == "yellow" else roundf(eye_cam.y * 0.1))), tint)
 			_paint_far_council(c, true)
-			_layer_at(c, art.far, tint * Color(0.7, 0.7, 0.8))
+			var felt := _in_felt()   # its distance is already in the pictures
+			_layer_at(c, art.far, tint if felt else tint * Color(0.7, 0.7, 0.8))
 			_paint_far_banner(c)
 			_paint_far_council(c, false)
-			_layer_at(c, art.mid, tint * Color(0.8, 0.8, 0.9))
+			_layer_at(c, art.mid, tint if felt else tint * Color(0.8, 0.8, 0.9))
 		if world == "blue":
 			_paint_blue_stage(c)
 			for i in game.lanterns.size():
@@ -3175,7 +3227,7 @@ func _paint_back(c: CanvasItem) -> void:
 				c.draw_rect(Rect2(at.x - 1, at.y - 22, 2, 22), Color("0b1220"))
 				c.draw_rect(Rect2(at.x - 3, at.y - 28, 6, 6), Color("0b1220"))
 				if i <= game.lit:
-					c.draw_texture(_texture(atlas.lantern.file), at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
+					_strip(c, atlas.lantern, at + Vector2(-17.0, -27.0 - 17.0), BLUE_MOD)
 					c.draw_rect(Rect2(at.x - 2, at.y - 27, 4, 4), Color(0.7, 0.85, 1.0))
 			_paint_tertiary(c)
 			SecretsPaint.paint(self, c, game, false)
@@ -3249,7 +3301,7 @@ func _paint_back(c: CanvasItem) -> void:
 		var at := _screen(float(axe_lay.x) - 17.0, game.ground - 11.0 + drop)
 		var right: bool = int(axe_lay.dir) >= 0
 		if right:
-			c.draw_texture(_texture(atlas.axe.file), at)
+			_strip(c, atlas.axe, at)
 		else:
 			# a negative width flips the picture in place
 			c.draw_texture_rect(_texture(atlas.axe.file), Rect2(at.x, at.y, -w, float(atlas.axe.h)), false)
@@ -3267,7 +3319,7 @@ func _paint_back(c: CanvasItem) -> void:
 ## The lanterns she has lit.
 func _paint_lanterns(c: CanvasItem) -> void:
 	for i in game.lit + 1:
-		c.draw_texture(_texture(atlas.lantern.file),
+		_strip(c, atlas.lantern,
 			_screen(float(game.lanterns[i]) + 5.0 - 17.0, float(game.lantern_y[i]) - 27.0 - 17.0),
 			RED_MOD if world == "red" else Color.WHITE)
 
@@ -3477,12 +3529,12 @@ func _paint_home(c: CanvasItem) -> void:
 	var h: Dictionary = atlas.home
 	if game.hub != null and not Epilogue.shows_color(epilogue):
 		return   # she kept every color: the village has none
-	c.draw_texture(_texture(h.accents.file), _screen(0.0, float(h.accents.top)))
+	_strip(c, h.accents, _screen(0.0, float(h.accents.top)))
 	HomeAccents.paint(self, c, game)   # the green and the orange, once they are hers
 	if game.owns("blue") and atlas.has("home_blue"):
 		# the blue is hers: panes of blue glass, puddles in the lanes, a thread of water down the bell tower, blue flowers
 		var hb: Dictionary = atlas.home_blue
-		c.draw_texture(_texture(hb.accents.file), _screen(0.0, float(hb.accents.top)))
+		_strip(c, hb.accents, _screen(0.0, float(hb.accents.top)))
 	var gust := 0.7 + 0.3 * sin(tick / 61.0) + 0.15 * sin(tick / 19.0)
 	var line_col := Color("2a2626")
 	for d: Dictionary in h.cloths:
@@ -3768,6 +3820,7 @@ func _lay_shadows() -> void:
 			clip.position = a
 			clip.size = Vector2(b.x - a.x, VIEW.y)
 			var paint: Layer = shade_slots[i].paint
+			paint.set_instance_shader_parameter("lie", Vector3(a.x, b.x, a.y))
 			paint.position = -a  # so that what it draws is still measured from the screen's corner
 			paint.queue_redraw()
 
@@ -4772,26 +4825,21 @@ func _paint_eye(c: CanvasItem) -> void:
 		if color == Color.BLACK:
 			continue
 		c.draw_rect(Rect2(at.x - (1 if i < 3 else 0), at.y, 2 if i < 3 else 1, 1), Color(color, strength * 0.7))
-	var e := _screen(eye_trail[0].x, eye_trail[0].y)
+	# the bead itself sits on her picture, wherever that has been set down
+	var pose := _iris_pose()
+	var at_eye: Array = atlas.clips[pose[0]].eye[clampi(pose[1], 0, int(atlas.clips[pose[0]].n) - 1)]
+	var e := _screen(p.x, p.y + _lift(pose)) + Vector2(_drawn_facing() * float(at_eye[0]), float(at_eye[1]))
 	# every stance has to read at a glance: a dark socket for the light ones, a pale rim for black,
 	# a glow for a color
-	var rim := Color(ink, 0.85)
+	var rim := Color(ink, 0.9)
 	if color == Color.BLACK:
 		rim = bone
-	elif color == RED:
-		rim = Color(RED, 0.5)
-	c.draw_rect(Rect2(e.x - 2, e.y - 1, 1, 2), rim)
-	c.draw_rect(Rect2(e.x + 1, e.y - 1, 1, 2), rim)
-	c.draw_rect(Rect2(e.x - 1, e.y - 2, 2, 1), rim)
-	c.draw_rect(Rect2(e.x - 1, e.y + 1, 2, 1), rim)
-	c.draw_rect(Rect2(e.x - 1, e.y - 1, 2, 2), color)
-	if color != Color.BLACK:
-		# and a little of its light on what is around it
-		var glow := Color(color, 0.28)
-		c.draw_rect(Rect2(e.x - 3, e.y - 1, 1, 2), glow)
-		c.draw_rect(Rect2(e.x + 2, e.y - 1, 1, 2), glow)
-		c.draw_rect(Rect2(e.x - 1, e.y - 3, 2, 1), glow)
-		c.draw_rect(Rect2(e.x - 1, e.y + 2, 2, 1), glow)
+	else:
+		# a little of its light on what is around it
+		c.draw_circle(e, 2.7, Color(color, 0.16), true, -1.0, true)
+	c.draw_circle(e, 1.75, rim, true, -1.0, true)
+	c.draw_circle(e, 1.3, color, true, -1.0, true)
+	c.draw_circle(e + Vector2(-0.45, -0.5), 0.4, Color(1, 1, 1, 0.75) if color != Color.WHITE else Color(0.7, 0.7, 0.75), true, -1.0, true)
 
 
 func _paint_hud(c: CanvasItem) -> void:

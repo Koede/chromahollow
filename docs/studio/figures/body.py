@@ -516,11 +516,13 @@ class Fig:
         self.m.blade(g, tip, k, H * wide * self.B.arms_, H * .010, MAT["blade"], outline=[(0, .92), (.55, .82), (.84, .62), (1, 0)])
         return tip
 
-    def shield(self, near=False, r=.150):
+    def shield(self, near=False, r=.150, face=False):
         H = self.H
         e, h = (self.elF, self.haF) if near else (self.elB, self.haB)
         n = unit(unit(h - e) * V(1, 1, 0) + V(.35, 0, .80))
         c = h + n * H * .034                           # held out before the fist, which it hides
+        if face:                                       # strapped to the forearm, its front to whoever looks
+            n = unit(unit(h - e) * V(.9, .9, 0) + V(.25, 0, 1.25)); c = lerp(e, h, .80) + n * H * .05
         x = unit(np.cross(n, V(0, 1, 0))); y = np.cross(n, x)
         R = H * r
         an = np.linspace(0, 2 * np.pi, 28, endpoint=False)

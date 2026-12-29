@@ -1,7 +1,29 @@
-# New figures and scenery (looks to choose from)
+# Felt and card: the game's new look
+
+Forest picked look 21, felt and card, on 2026-12-29. Iris, Sable and Gray Hollow with its husks and its bell keeper are made
+of it (`godot/art/felt_*.webp`); the other worlds are still the older pixel art and follow in batches.
+
+    node dump-game.js game.json iris,sable,husk,keeper      # every pose of every move, tick by tick, from tools/bake-gray.js
+    python3 game.py game.json CACHE iris_ iris0_ sable_ husk_ keeper_ keeperc_   # the figures (about 25 minutes on 4 cores)
+    python3 village.py [sky far mid level fore props home]  # Gray Hollow, from godot/level.json (home: its red and blue as well)
+    python3 sparks.py CACHE2                                # what flies off a blow
+    python3 thread.py                                       # the knitting of her scarf
+    godot --headless --path godot --import                  # the game shows the imported copies
+
+What holds for every figure and world drawn here:
+
+- The rules are not touched: a clip keeps its number of frames, one to a tick. `map` in the atlas says which drawing a tick
+  shows. A drawing stays until something in the figure has moved about a pixel and a half, and a quiet pose for eight ticks at
+  least; every frame with a blade out has its own.
+- The hand and what it swings are put where the old rig had them (`aim` in `game.py`), so a blow is seen to reach as far as it does.
+- Floors, ledges, walls, doors, lanterns and trees stand where they stood: the game hangs light, ivy and secrets on them.
+- Sheets hold three pixels to one of the game's and are shown smooth; one sheet, lit from overhead, serves both ways of facing.
+- One moon hangs in every open sky, Gray Hollow's, the same size (43 px in radius), tinted to the world.
+
+# The looks it was chosen from
 
 Twenty-one ways to redraw the game, shown on Iris, the pikeman, the banner bearer and the drummer, and on one scene each of
-Gray Hollow and the Red Kingdom. Nothing here is used by the game yet: the art in `godot/art` is unchanged.
+Gray Hollow and the Red Kingdom.
 
 Figures and scenery are built as solid shapes (`body.py`, `people.py`, `scenery.py`), posed from the art guide's own
 keys, so every move keeps its ticks. A small C rasterizer (`raster.c`, built with `cc` on first use) turns them into
@@ -45,7 +67,7 @@ strikes keep every step on its own tick, so nothing a player reads or hits has m
 the thumbprints shift from one to the next.
 
 Iris, foes and bosses keep today's height. The drummer is 50 px tall instead of 34 (nothing hits him).
-The scarf here is a stand-in; the game's own is simulated and has to be redrawn there.
+The scarf in these pictures is a stand-in; the game's own is simulated (`godot/scarf.gd`).
 
 One moon hangs in every open sky (`scenery.moon`, asked for by Forest on 2026-12-28): Gray Hollow's, full, 43 px in
 radius, with the same seas and craters, tinted to the world. Looks 1 to 6 were drawn before that.

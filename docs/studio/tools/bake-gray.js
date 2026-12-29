@@ -4,6 +4,12 @@
 // effects and the stage itself, drawn by the art guide's own renderer from the picks in
 // ../build.json and the layout in godot/level.json.
 // One frame per game tick (60 a second), so the game shows exactly what the guide shows.
+// Since 2026-12-29 Gray Hollow is felt and card (../figures/game.py, village.py, sparks.py, thread.py). This file still holds
+// the keys of every move, and ../figures/dump-game.js reads them from it; run by itself it would put the old pictures back.
+if(require.main===module&&process.env.OLD_PIXELS!=="1"){
+  console.error("Gray Hollow is felt and card now: see docs/studio/figures/README.md. (OLD_PIXELS=1 bakes the old pictures over it.)");
+  process.exit(1);
+}
 const fs=require("fs"),path=require("path");
 const B=require("./bake-lib")(),B_=B;
 const {S,sel,pix,colors,atlas,bake,Z,gray,hazed,scaled,writePNG,root,makeClip,poseOf}=B;
