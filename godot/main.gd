@@ -61,6 +61,7 @@ const PRESS_KEYS := {
 	KEY_SPACE: "jump",
 	KEY_J: "light", KEY_K: "heavy", KEY_L: "parry", KEY_SHIFT: "dodge", KEY_SEMICOLON: "dodge",
 }
+const WHEEL_PAD := {JOY_BUTTON_DPAD_UP: 1, JOY_BUTTON_DPAD_RIGHT: 2, JOY_BUTTON_DPAD_DOWN: 3, JOY_BUTTON_DPAD_LEFT: 4}
 const PRESS_PAD := {
 	JOY_BUTTON_A: "jump", JOY_BUTTON_X: "light", JOY_BUTTON_Y: "heavy",
 	JOY_BUTTON_RIGHT_SHOULDER: "parry", JOY_BUTTON_B: "dodge", JOY_BUTTON_RIGHT_STICK: "gray",
@@ -104,6 +105,7 @@ const FinaleView := preload("res://finale_view.gd")   # the last keeper's hall, 
 const Bloom := preload("res://bloom.gd")             # color coming back: how far (view state)
 const Epilogue := preload("res://epilogue.gd")       # after the ending: the village, the last card, the record
 const Save := preload("res://save.gd")               # the saved game
+const Pad := preload("res://pad.gd")                 # a controller's button names and rumble
 const BloomPaint := preload("res://bloom_paint.gd")  # ... and how it looks, in the hub and in the earlier worlds
 const SecretsPaint := preload("res://secrets_paint.gd")  # the reopening secrets (secrets.gd) and what they send home
 const RavenPaint := preload("res://raven_paint.gd")  # the companion (raven.gd)
@@ -342,6 +344,8 @@ var field: AudioStreamPlayer
 var wind_want := 1.0
 var pressed := {}
 var on_pad := false           # the last thing pressed or pushed was on a controller
+var pad_family := "xbox"      # whose names the prompts use for its buttons (pad.gd)
+var rumble := true            # the pad shakes on blows (RB on the pause card turns it off)
 var wheel := ColorWheel.new()      # the held quick-select wheel (O, or the left trigger): time slows while it is open
 var wheel_cycle := 0               # Q / E presses waiting for the wheel to read them
 var wheel_fav := 0                 # a number key waiting for it: 1 to 4
@@ -466,7 +470,12 @@ var over: Layer
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	# a controller that drops out mid-fight stops the game, as tabbing away does
-	Input.joy_connection_changed.connect(func(_device: int, connected: bool) -> void:
+	for id in Input.get_connected_joypads():
+		on_pad = true
+		pad_family = Pad.family(Input.get_joy_name(id))
+	Input.joy_connection_changed.connect(func(device: int, connected: bool) -> void:
+		if connected:
+			pad_family = Pad.family(Input.get_joy_name(device))
 		if not connected and on_pad and game != null and not _last_card():
 			paused = true)
 	add_child(TouchScript.new(OS.has_feature("web") and _url_has_touch()))
@@ -569,6 +578,7 @@ func _load_game() -> bool:
 	depart_id = String(d.get("depart", ""))
 	hollow = bool(d.get("hollow", false))
 	shapes = bool(d.get("shapes", true))
+	rumble = bool(d.get("rumble", true))
 	for i in mini(d.favorites.size(), wheel.favorites.size()):
 		wheel.favorites[i] = String(d.favorites[i])
 	_begin(String(d.stage), "", d.carry)
@@ -581,7 +591,7 @@ func _write_save() -> void:
 		return
 	Save.write({"stage": saved_at.stage, "carry": saved_at.carry, "taken": taken.keys(), "met": met.keys(),
 		"found": found.keys(), "bloom": bloom,
-		"epilogue": epilogue, "depart": depart_id, "hollow": hollow, "shapes": shapes, "favorites": wheel.favorites}, save_path)
+		"epilogue": epilogue, "depart": depart_id, "hollow": hollow, "shapes": shapes, "rumble": rumble, "favorites": wheel.favorites}, save_path)
 
 
 ## The stage is over: save what comes after it, so that closing on its card does not play it again.
@@ -824,6 +834,7 @@ func _notification(what: int) -> void:
 		pressed.clear()
 		if not _last_card():
 			paused = true
+		_still_pad()
 	# closed, or put aside (a phone may never say it is closing)
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED \
 			or what == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -850,8 +861,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif code == KEY_R and _last_card():
 			_begin_again()
 		elif code == KEY_F11:
-			var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+			_toggle_full_screen()
 		elif code == KEY_F2:
 			shapes = not shapes
 		elif code == KEY_H and paused:
@@ -879,20 +889,75 @@ func _unhandled_input(event: InputEvent) -> void:
 			pressed["parry"] = true
 	elif event is InputEventJoypadButton and event.pressed:
 		var button: JoyButton = event.button_index
-		on_pad = true
+		# the touch controls' gray button speaks as a pad's stick click: it is not a pad in her hands
+		if event.device != TouchScript.GRAY_DEVICE:
+			on_pad = true
+			pad_family = Pad.family(Input.get_joy_name(event.device))
 		if button == JOY_BUTTON_START:
 			if _last_card():
 				_begin_again()
 			else:
 				paused = not paused
-		elif button == JOY_BUTTON_LEFT_SHOULDER and paused:
-			# the one setting on the pause card, on a button the play itself never uses
-			shapes = not shapes
+				_still_pad()
+		elif paused:
+			_pause_button(button)
+		elif wheel.open and WHEEL_PAD.has(button):
+			# the d-pad is the number keys while the wheel is up, and LB with it is Shift: store
+			wheel_fav = WHEEL_PAD[button]
+			wheel_assign = Input.is_joy_button_pressed(event.device, JOY_BUTTON_LEFT_SHOULDER)
 		elif PRESS_PAD.has(button) and not paused:
 			pressed[PRESS_PAD[button]] = true
 			if PRESS_PAD[button] == "gray":
 				# the click is the way back to gray: it also takes back a press for red still waiting
 				pressed.erase("color")
+
+
+## The pause card on a controller: B goes back to the game, and the settings the keys have are on buttons of
+## their own. (Y held is a new game and Back held begins the stage again: _hold_for_new_game, _hold_to_restart.)
+func _pause_button(button: JoyButton) -> void:
+	if button == JOY_BUTTON_B:
+		paused = false
+	elif button == JOY_BUTTON_LEFT_SHOULDER:
+		shapes = not shapes
+	elif button == JOY_BUTTON_RIGHT_SHOULDER:
+		rumble = not rumble
+		if rumble:
+			_shake_pad(Pad.RUMBLE.parry)  # felt, as well as read
+		else:
+			_still_pad()
+	elif button == JOY_BUTTON_X:
+		hollow = not hollow
+		game.set_hollow(hollow)
+	elif button == JOY_BUTTON_LEFT_STICK:
+		_toggle_full_screen()
+
+
+func _toggle_full_screen() -> void:
+	var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func _shake_pad(r: Array) -> void:
+	for id in Input.get_connected_joypads():
+		Input.start_joy_vibration(id, r[0], r[1], r[2])
+
+
+func _still_pad() -> void:
+	for id in Input.get_connected_joypads():
+		Input.stop_joy_vibration(id)
+
+
+## One rumble for what happened this step, the strongest of it, and only when she is playing on a pad.
+func _rumble_events() -> void:
+	if not rumble or not on_pad:
+		return
+	var best: Array = []
+	for e: Dictionary in game.events:
+		var r := Pad.rumble_of(e)
+		if not r.is_empty() and (best.is_empty() or r[0] + r[1] > best[0] + best[1]):
+			best = r
+	if not best.is_empty():
+		_shake_pad(best)
 
 
 ## The cards that say R (START): the walk home after the Red Kingdom, the Golden Sanctum's, and the last one of all.
@@ -993,7 +1058,7 @@ func _held(dir: int) -> bool:
 		if Input.get_joy_axis(id, JOY_AXIS_LEFT_X) * dir > 0.4:
 			pad = true
 			on_pad = true  # the stick is what moves her: any prompt names the controller's buttons
-		pad = pad or Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT if dir < 0 else JOY_BUTTON_DPAD_RIGHT)
+		pad = pad or (not wheel.open and Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT if dir < 0 else JOY_BUTTON_DPAD_RIGHT))
 	return key or pad
 
 
@@ -1007,7 +1072,7 @@ func _held_v(dir: int) -> bool:
 		if Input.get_joy_axis(id, JOY_AXIS_LEFT_Y) * dir > 0.6:
 			pad = true
 			on_pad = true
-		pad = pad or Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP if dir < 0 else JOY_BUTTON_DPAD_DOWN)
+		pad = pad or (not wheel.open and Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP if dir < 0 else JOY_BUTTON_DPAD_DOWN))
 	return key or pad
 
 
@@ -1025,7 +1090,7 @@ func _aim() -> Vector2i:
 		var pads := Vector2i(
 			int(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_RIGHT)) - int(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_LEFT)),
 			int(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_DOWN)) - int(Input.is_joy_button_pressed(id, JOY_BUTTON_DPAD_UP)))
-		if pads != Vector2i.ZERO:
+		if pads != Vector2i.ZERO and not wheel.open:
 			return pads
 	var keys := func(a: Key, b: Key) -> int:
 		return int(Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b))
@@ -1141,6 +1206,7 @@ func _physics_process(_delta: float) -> void:
 	Bloom.step(bloom, game.owned.keys().filter(func(k: String) -> bool: return game.owned[k] and not game.lent.has(k)), stage)
 	_later()
 	_react()
+	_rumble_events()
 	if game.done and not was_done:
 		_save_what_follows()
 	_scarf_step()
@@ -1919,7 +1985,7 @@ func _react() -> void:
 			# ---- the blue world
 			"blue_granted":
 				_play("swell", 1.2)
-				said = {"text": "BLUE IS YOURS.  %s" % ("STICK LEFT" if on_pad else "I"), "x": e.pos.x, "y": e.pos.y, "t": 0}
+				said = {"text": "BLUE IS YOURS.  %s" % ("RIGHT STICK LOWER LEFT" if on_pad else "I"), "x": e.pos.x, "y": e.pos.y, "t": 0}
 			"ice":
 				_play("tick", 1.8)
 				_play("glance", 1.5, -6.0)
@@ -4230,23 +4296,22 @@ func _paint_moon_title(c: CanvasItem) -> void:
 func _paint_pause(c: CanvasItem) -> void:
 	c.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0.01, 0.01, 0.02, 0.78))
 	_words(c, "PAUSED", 16, bone, 2, 1.0)
-	var k := 1 if on_pad else 0
 	# the shield's answer is J, and once she has the axe J or K
-	var answer: String = NAMES.light[k] + (" OR " + NAMES.heavy[k] if game.has_axe else "")
-	var rows := [[NAMES.aim[k], "MOVE, AND AIM"], [NAMES.jump[k], "JUMP, AND ONCE MORE IN THE AIR"],
-		[NAMES.light[k], "STRIKE, IN THE AIR TOO"],
+	var answer: String = _key("light") + (" OR " + _key("heavy") if game.has_axe else "")
+	var rows := [[_key("aim"), "MOVE, AND AIM"], [_key("jump"), "JUMP, AND ONCE MORE IN THE AIR"],
+		[_key("light"), "STRIKE, IN THE AIR TOO"],
 		# the Red Kingdom has nothing small enough to lift (yet)
-		[NAMES.up[k] + "+" + NAMES.light[k], "RISING CUT" if stage == "red" else "RISING CUT, LIFTS SMALL FOES"],
-		[NAMES.down[k] + "+" + NAMES.light[k], "IN THE AIR, A PLUNGING CUT"],
-		[NAMES.parry[k], "SHIELD, THEN %s ANSWERS" % answer],
-		["HOLD " + NAMES.parry[k], "GUARD: SLOW, NO ANSWER"],
-		[NAMES.dodge[k], "HOP BACK, SLIDE, AIR DASH"]]
+		[_key("up") + "+" + _key("light"), "RISING CUT" if stage == "red" else "RISING CUT, LIFTS SMALL FOES"],
+		[_key("down") + "+" + _key("light"), "IN THE AIR, A PLUNGING CUT"],
+		[_key("parry"), "SHIELD, THEN %s ANSWERS" % answer],
+		["HOLD " + _key("parry"), "GUARD: SLOW, NO ANSWER"],
+		[_key("dodge"), "HOP BACK, SLIDE, AIR DASH"]]
 	if game.has_axe:
-		rows.append([NAMES.heavy[k], "THE AXE, IN THE AIR A CHOP"])
+		rows.append([_key("heavy"), "THE AXE, IN THE AIR A CHOP"])
 	var more: bool = game.has_blue or game.owns("yellow") or game.owned.size() > 1
 	if more:
 		# past the first color there is no room for a row to each: the two aimed cuts share one, and so do the color keys
-		rows[3] = [NAMES.up[k] + " OR " + NAMES.down[k] + " + " + NAMES.light[k], "RISING CUT, OR A PLUNGE"]
+		rows[3] = [_key("up") + " OR " + _key("down") + " + " + _key("light"), "RISING CUT, OR A PLUNGE"]
 		rows.remove_at(4)
 		if on_pad:
 			rows.append(["RIGHT STICK", "COLORS, CLICK FOR GRAY"])
@@ -4257,15 +4322,15 @@ func _paint_pause(c: CanvasItem) -> void:
 					keys.append(NAMES[hue][0])
 			rows.append([" ".join(keys), "COLORS, TWO AT ONCE MIX" if game.owned.size() > 1 else "COLORS, AGAIN FOR GRAY"])
 		if game.owns("yellow"):
-			rows.append(["HOLD " + NAMES.shine[k], "THE SHINE: A BEAM, AT HALF SPEED"])
+			rows.append(["HOLD " + _key("shine"), "THE SHINE: A BEAM, AT HALF SPEED"])
 		if not (on_pad and game.light != null and game.owns("yellow")):   # (there the trigger is the shine)
-			rows.append(["HOLD " + ("LT" if on_pad else "O"), "THE COLOR WHEEL, TIME SLOWS"])
+			rows.append(["HOLD " + (_pad_word("LT") if on_pad else "O"), "THE COLOR WHEEL, TIME SLOWS"])
 	elif game.has_red and on_pad:
 		# the stick only ever puts a color on, and its click takes it off: two rows
-		rows.append([NAMES.red[k], "RED"])
-		rows.append([NAMES.gray[k], "GRAY"])
+		rows.append([_key("red"), "RED"])
+		rows.append([_key("gray"), "GRAY"])
 	elif game.has_red:
-		rows.append([NAMES.red[k], "RED, AND BACK TO GRAY"])
+		rows.append([_key("red"), "RED, AND BACK TO GRAY"])
 	# the more rows, the closer they sit: ten still end (at 122) above GO ON
 	var gap := 11 if rows.size() <= 8 else (10 if rows.size() == 9 else (9 if rows.size() == 10 else 8))
 	var y := 34
@@ -4274,8 +4339,8 @@ func _paint_pause(c: CanvasItem) -> void:
 		_words_at(c, r[0], 118 - w / 2, y, bone, 1, 1.0)
 		_words_at(c, r[1], 128 + _words_width(r[1], 1) / 2, y, bone, 1, 0.6)
 		y += gap
-	_words(c, "%s  GO ON" % ("START" if on_pad else "ESC"), 126, bone, 1, 0.9)
-	_words(c, "HOLD %s  BEGIN THIS STAGE AGAIN" % ("BACK" if on_pad else "R"), 138, bone, 1, 0.6)
+	_words(c, "%s  GO ON" % (_pad_word("START") + " OR " + _pad_word("B") if on_pad else "ESC"), 126, bone, 1, 0.9)
+	_words(c, "HOLD %s  BEGIN THIS STAGE AGAIN" % (_pad_word("BACK") if on_pad else "R"), 138, bone, 1, 0.6)
 	if hold_r > 8:
 		return  # the restart bar is filling: it takes the two rows below
 	if hold_new > 8:
@@ -4287,12 +4352,14 @@ func _paint_pause(c: CanvasItem) -> void:
 	if not on_pad:
 		low.append("F11  FULL SCREEN")
 		low.append("MOUSE  LEFT STRIKES, RIGHT SHIELDS")
+	else:
+		low.append("CLICK LEFT STICK  FULL SCREEN")
+		low.append("%s  RUMBLE: %s" % [_pad_word("RB"), "ON" if rumble else "OFF"])
 	# the shapes only matter once a colored blow can come
 	if stage == "red" or game.has_red:
-		low.append("%s  SHAPES ON COLORED BLOWS: %s" % [NAMES.shapes[k], "ON" if shapes else "OFF"])
-	if not on_pad:
-		low.append("H  HOLLOW MODE (3 HITS, NO MENDING): %s" % ("ON" if hollow else "OFF"))
-	low.append("HOLD %s  NEW GAME" % NAMES.heavy[k])
+		low.append("%s  SHAPES ON COLORED BLOWS: %s" % [_key("shapes"), "ON" if shapes else "OFF"])
+	low.append("%s  HOLLOW MODE (3 HITS, NO MENDING): %s" % [_pad_word("X") if on_pad else "H", "ON" if hollow else "OFF"])
+	low.append("HOLD %s  NEW GAME" % _key("heavy"))
 	var ly := 150
 	for line in low:
 		_words(c, line, ly, bone, 1, 0.6)
@@ -4630,7 +4697,7 @@ func _paint_end_home(c: CanvasItem) -> void:
 	if end_t > HOME_QUIET + 60:
 		_words(c, "RED HAS COME BACK", 80, RED, 2, clampf((end_t - HOME_QUIET - 60) / 60.0, 0.0, 1.0))
 	if end_t > HOME_CARD:
-		_words(c, "%s  GO ON" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
+		_words(c, "%s  GO ON" % (_pad_word("START") if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - HOME_CARD) / 60.0, 0.0, 1.0))
 
 
 ## The Verdant Overgrowth, as flat placeholders until its pictures are baked: dark soil and moss-dark cliffs with a
@@ -4755,7 +4822,7 @@ func _paint_afterlight(c: CanvasItem) -> void:
 	if end_t > 400:
 		_words(c, "YELLOW HAS COME BACK", 80, GOLD, 2, clampf((end_t - 400) / 60.0, 0.0, 1.0))
 	if end_t > YELLOW_CARD:
-		_words(c, "%s  GO ON" % ("START" if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - YELLOW_CARD) / 60.0, 0.0, 1.0))
+		_words(c, "%s  GO ON" % (_pad_word("START") if on_pad else "R"), 156, bone, 1, 0.8 * clampf((end_t - YELLOW_CARD) / 60.0, 0.0, 1.0))
 
 
 func _paint_eye(c: CanvasItem) -> void:
@@ -4849,9 +4916,14 @@ func _paint_wheel(c: CanvasItem) -> void:
 		var id := String(wheel.favorites[n])
 		var col := Colors.rgb(id) if id != "" else Color(bone, 0.3)
 		c.draw_rect(Rect2(10, y, 7, 7), col if (id == "" or game.owns(id)) else Color(col, 0.25))
-		_words_at(c, str(n + 1), 24, y, bone, 1, 0.8)
+		# on a pad the four are the d-pad's ways, clockwise from up
+		var mark: String = ["UP", "RIGHT", "DOWN", "LEFT"][n] if on_pad else str(n + 1)
+		_words_at(c, mark, 22 + _words_width(mark, 1) / 2, y, bone, 1, 0.8)
 		y += 11
-	_words(c, "Q E OR STICK  AIM     1-4  FAVORITE     SHIFT 1-4  STORE", 150, bone, 1, 0.7)
+	var keys := "Q E OR STICK  AIM     1-4  FAVORITE     SHIFT 1-4  STORE"
+	if on_pad:
+		keys = "STICK  AIM     D-PAD  FAVORITE     %s + D-PAD  STORE" % _pad_word("LB")
+	_words(c, keys, 150, bone, 1, 0.7)
 
 
 func _paint_ring(c: CanvasItem) -> void:
@@ -4880,7 +4952,12 @@ func _paint_ring(c: CanvasItem) -> void:
 # ---------------------------------------------------------------- prompts
 
 func _key(action: String) -> String:
-	return NAMES[action][1 if on_pad else 0]
+	return _pad_word(NAMES[action][1]) if on_pad else String(NAMES[action][0])
+
+
+## A controller button's name (given as an Xbox pad's) on the pad in her hands.
+func _pad_word(xbox_name: String) -> String:
+	return Pad.word(xbox_name, pad_family)
 
 
 ## Nothing is spelled out unless she is plainly stuck at the very thing a prompt is about. So every
