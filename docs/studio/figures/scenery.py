@@ -63,6 +63,8 @@ def boards(x, w, s=0.):
 class Place:
     """a layer of scenery in world pixels"""
 
+    curl, spread, stout = 0., 1., 1.          # how a tree's branches turn, part and thicken
+
     def __init__(self, crook=0., seed=1, plain=1.):
         self.m, self.crook, self.plain = Mesh(), crook, plain
         self.rng = np.random.RandomState(seed)
@@ -241,15 +243,15 @@ class Place:
         def grow(p, a, l, w, d):
             pts = [p]
             for i in range(3):
-                a += (r.rand() - .5) * .5
+                a += (r.rand() - .5) * .5 + self.curl * np.sign(a + .01) * (5 - d) * .30
                 pts.append(pts[-1] + V(np.sin(a), -np.cos(a), (r.rand() - .5) * .8) * l / 3)
             e = w * (.62 if d else .1)
             self.m.tube(pts, np.array([w * (1.25 if d == 5 else 1), w * .85, e]), None, SMAT[mat], n=7, seg=7, fold=(lambda u, g: 1 + .16 * np.cos(g * 3 + u * 4)) if w > 1.2 else None)
             if d == 0 or w < .25:
                 return
             for i in range(2 if r.rand() < .55 else 3):
-                grow(pts[-1] if i < 2 else pts[2], a + (1 if i % 2 else -1) * (.28 + r.rand() * .55), l * (.66 + r.rand() * .2), w * (.60 + r.rand() * .12), d - 1)
-        grow(V(x, foot + 1, z), lean, size * .30, size * .050, 5)
+                grow(pts[-1] if i < 2 else pts[2], a + (1 if i % 2 else -1) * (.28 + r.rand() * .55) * self.spread, l * (.66 + r.rand() * .2), w * (.60 + r.rand() * .12), d - 1)
+        grow(V(x, foot + 1, z), lean, size * .30, size * .050 * self.stout, 5)
         for s in (-1, 1, .3):                                  # roots
             self.m.tube([[x, foot - size * .07, z + 1], [x + s * size * .05, foot - size * .015, z + 1.5], [x + s * size * .11, foot + 1.5, z + 1.5]], np.array([size * .038, size * .025, size * .006]), None, SMAT[mat], n=6, seg=7)
 
@@ -328,6 +330,47 @@ class Place:
         w = wide * (1 - r.rand(R)[:, None] * .35 * (s > .1)) * (1 - .4 * np.exp(-((s - .5) / .16) ** 2))
         P = np.stack([top[0] + q * w * (1 - .1 * s) - lean * s * tall, top[1] + 2 + s * tall + np.sin(q * 5 + r.rand() * 6) * tall * .10 * q + q * q * tall * .28, z + np.sin(q * 7 + s * 2 + r.rand() * 3) * wide * .13 * q], 2)
         self.m.grid(P, SMAT[mat], tone=np.cos(q * 7 + s * 2) * .9)
+
+    def keep(self, x, h, w):
+        """a broken keep, far off"""
+        s = x * .1
+        self.sheet(x, 146 - h, x + w, 150, 20, "stone", lambda X, Y: (lambda b: (b[0] * 1.2 + 6 * np.sqrt(np.clip(1 - ((X - x - w / 2) / (w * .55)) ** 2, 0, 1)), b[1] - .5))(bricks(X, Y, 5, 3.6, s)))
+        for i in range(4):
+            q = x - 1.5 + (w + 3) * i / 4
+            if (i + x) % 3:
+                self.block(q, 141 - h - (i * 7 % 4), q + (w + 3) / 5.4, 149 - h, 28, 4, "stone", tone=.2)
+        self.m.tube([[x - 2, 148 - h, 27], [x + w + 2, 148 - h, 27]], 1.6, None, SMAT["stone"], n=3, seg=8)
+        self.window(x + w / 2, 160 - h, 3.4, 11, 0, 27, arch=True)
+
+    def siege(self, x, top, w, f):
+        """the siege tower: posts, hides, ladders, wheels. Its top is a ledge"""
+        near = self
+        for q in (0, 1):
+            z = q * 9
+            for px in (x + 3, x + w / 2, x + w - 3):
+                near.beam((px, f - 6, z), (px, top + 2, z), 2.1, "beam", tone=.3 if q else -.8)
+            for i in range(6):
+                y = top + 6 + i * 20.5
+                near.beam((x - 1, y, z + 1), (x + w + 1, y + (i % 2) * .8, z + 1), 1.7, "beam", tone=.6 if q else -.8)
+                if q == 0 or i in (1, 4):
+                    near.beam((x + 3, y, z + .6), (x + w / 2, y + 20, z + .6), 1.2, "beam"); near.beam((x + w - 3, y, z + .6), (x + w / 2, y + 20, z + .6), 1.2, "beam")
+        hide = lambda X, Y: (np.sin(X * .5 + Y * .08) * .8 + fbm(X * .15, Y * .1, 4) * 2.5, (fbm(X * .1, Y * .1, 7) - .5) * 2.4)
+        for a, b, c, d in ((2, 8, 30, 27), (31, 28, 59, 47), (3, 70, 32, 88), (30, 91, 58, 109)):
+            def sag(P, a=a, c=c, b=b, d=d):
+                u = (P[..., 0] - x - a) / (c - a); v = (P[..., 1] - top - b) / (d - b)
+                P[..., 1] += v * (np.sin(u * np.pi) * 3 + hash2(np.floor(u * 9), 1, a) * 4) - 1
+                return P
+            near.sheet(x + a, top + b, x + c, top + d, 11.5, "cloth" if a == 31 else "plaster", hide, fix=sag)
+            for q in np.linspace(a + 1, c - 1, 5):
+                near.beam((x + q, top + b - 2, 13), (x + q, top + b + 2, 13), .35, "rope")
+        for s in (8, 17):
+            near.beam((x + 34 + s, top + 122, 12), (x + 30 + s, top + 52, 12), .8, "wood", tone=.8)
+        for i in range(11):
+            y = top + 118 - i * 6.2
+            near.beam((x + 41.7 - i * .36, y, 12.6), (x + 51.5 - i * .36, y, 12.6), .6, "wood", tone=1)
+        near.sheet(x - 5, top, x + w + 6, top + 4.2, 13, "wood", lambda X, Y: (lambda b: (b[0], b[1] - .2))(boards(X, 5.2, 2)), res=.6)
+        for q in (x + 11, x + w - 11):
+            near.wheel(q, f - 9, 9.5, 14)
 
 
 # ---------------------------------------------------------------- skies and what stands far off
@@ -416,8 +459,9 @@ def hills(p, x0, x1, base, amp, foot, s, mat="hill", rough=.02, peaks=True):
     p.m.grid(P, SMAT[mat], tone=t)
 
 
-def gray(crook=0., plain=1.):
+def gray(crook=0., plain=1., kind=None):
     """Gray Hollow, between the houses and the bell tower. [(name, place, how much mist, toward what)]"""
+    Place = kind or globals()["Place"]
     far = Place(0, 1, plain); hills(far, 880, 1290, 122, 58, 152, 9.3, rough=.013)
     wood = Place(0, 2, plain); hills(wood, 880, 1290, 128, 16, 152, 8.1, "bark", .05, False)
     r = np.random.RandomState(3)
@@ -451,18 +495,12 @@ def gray(crook=0., plain=1.):
     return [("far", far, .60, .40), ("wood", wood, .52, .28), ("mid", mid, .50, .22), ("near", near, .0, 0)]
 
 
-def red(crook=0., plain=1.):
+def red(crook=0., plain=1., kind=None):
     """The Red Kingdom by the siege tower: the ditch, the rampart and the field behind."""
+    Place = kind or globals()["Place"]
     far = Place(0, 1, plain); hills(far, 2200, 2610, 132, 34, 155, 6.3, "hill", .016)
     for x, h, w in ((2372, 96, 17), (2480, 104, 22), (2246, 78, 15)):  # broken keeps
-        s = x * .1
-        far.sheet(x, 146 - h, x + w, 150, 20, "stone", lambda X, Y: (lambda b: (b[0] * 1.2 + 6 * np.sqrt(np.clip(1 - ((X - x - w / 2) / (w * .55)) ** 2, 0, 1)), b[1] - .5))(bricks(X, Y, 5, 3.6, s)))
-        for i in range(4):
-            q = x - 1.5 + (w + 3) * i / 4
-            if (i + x) % 3:
-                far.block(q, 141 - h - (i * 7 % 4), q + (w + 3) / 5.4, 149 - h, 28, 4, "stone", tone=.2)
-        far.m.tube([[x - 2, 148 - h, 27], [x + w + 2, 148 - h, 27]], 1.6, None, SMAT["stone"], n=3, seg=8)
-        far.window(x + w / 2, 160 - h, 3.4, 11, 0, 27, arch=True)
+        far.keep(x, h, w)
     mid = Place(0, 2, plain); hills(mid, 2200, 2610, 137, 12, 156, 3.3, "earth", .03, False)
     for x, s in ((2236, 1), (2532, -1)):                          # great slings, one arm up
         f = 134
@@ -478,34 +516,7 @@ def red(crook=0., plain=1.):
         mid.beam((x, 139, 26), (x + np.sin(a) * l, 139 - np.cos(a) * l, 26), .6, "wood", tip=.2)
     near = Place(0, 3, plain)
     near.tree(2272, 151, 88, 14, -6)
-    # the siege tower: posts, hides, ladders, wheels
-    x, top, w, f = 2300, 20, 60, 150
-    for q in (0, 1):
-        z = q * 9
-        for px in (x + 3, x + w / 2, x + w - 3):
-            near.beam((px, f - 6, z), (px, top + 2, z), 2.1, "beam", tone=.3 if q else -.8)
-        for i in range(6):
-            y = top + 6 + i * 20.5
-            near.beam((x - 1, y, z + 1), (x + w + 1, y + (i % 2) * .8, z + 1), 1.7, "beam", tone=.6 if q else -.8)
-            if q == 0 or i in (1, 4):
-                near.beam((x + 3, y, z + .6), (x + w / 2, y + 20, z + .6), 1.2, "beam"); near.beam((x + w - 3, y, z + .6), (x + w / 2, y + 20, z + .6), 1.2, "beam")
-    hide = lambda X, Y: (np.sin(X * .5 + Y * .08) * .8 + fbm(X * .15, Y * .1, 4) * 2.5, (fbm(X * .1, Y * .1, 7) - .5) * 2.4)
-    for a, b, c, d in ((2, 8, 30, 27), (31, 28, 59, 47), (3, 70, 32, 88), (30, 91, 58, 109)):
-        def sag(P, a=a, c=c, b=b, d=d):
-            u = (P[..., 0] - x - a) / (c - a); v = (P[..., 1] - top - b) / (d - b)
-            P[..., 1] += v * (np.sin(u * np.pi) * 3 + hash2(np.floor(u * 9), 1, a) * 4) - 1
-            return P
-        near.sheet(x + a, top + b, x + c, top + d, 11.5, "cloth" if a == 31 else "plaster", hide, fix=sag)
-        for q in np.linspace(a + 1, c - 1, 5):
-            near.beam((x + q, top + b - 2, 13), (x + q, top + b + 2, 13), .35, "rope")
-    for s in (8, 17):
-        near.beam((x + 34 + s, top + 122, 12), (x + 30 + s, top + 52, 12), .8, "wood", tone=.8)
-    for i in range(11):
-        y = top + 118 - i * 6.2
-        near.beam((x + 41.7 - i * .36, y, 12.6), (x + 51.5 - i * .36, y, 12.6), .6, "wood", tone=1)
-    near.sheet(x - 5, top, x + w + 6, top + 4.2, 13, "wood", lambda X, Y: (lambda b: (b[0], b[1] - .2))(boards(X, 5.2, 2)), res=.6)
-    for q in (x + 11, x + w - 11):
-        near.wheel(q, f - 9, 9.5, 14)
+    near.siege(2300, 20, 60, 150)
     # the rampart: earth held by stakes, its lip where the level has it
     near.ground(2200, 2362, 150, 184, False, 2.)
     near.ground(2360, 2620, 124, 184, False, 5.)

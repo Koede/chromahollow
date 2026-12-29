@@ -34,6 +34,16 @@ class Build:
     stance = .07
     eyes = 1.          # how large eyes are drawn
     crease = 1.        # wrinkles in close clothes
+    # how they are dressed and hold themselves; none of it moves a hand far or changes a tick
+    hooded = 1.        # size of the hood
+    peak = 1.          # how far its back is drawn out
+    drop = 1.          # length of the cloak
+    muffle = 1.        # thickness of the scarf at the neck
+    hemline = 1.       # length of the skirt
+    arms_ = 1.         # breadth of blades and axes
+    stoop = 0.         # added lean, radians
+    crouch = 0.        # added bend at the knee
+    bulk = 1.          # girth of the trunk
 
     def __init__(self, **k):
         for a, b in k.items():
@@ -67,6 +77,11 @@ def ik(a, b, l1, l2, pole):
 
 class Fig:
     def __init__(self, P, H, B, t=0, seed=1):
+        P = dict(P)
+        if not P.get("air") and (B.stoop or B.crouch):
+            P["lean"] = P.get("lean", 0) + B.stoop * max(0, 1 - abs(P.get("lean", 0)) * 1.2)
+            P["c"] = P.get("c", 0) + B.crouch * max(0, 1 - P.get("c", 0) * 1.4)
+            P["head"] = P.get("head", 0) - B.stoop * .8
         self.P, self.H, self.B, self.t = P, H, B, t
         self.m = Mesh()
         self.rng = np.random.RandomState(seed)
@@ -147,6 +162,7 @@ class Fig:
     # ------------------------------------------------------------ flesh and close clothes
     def trunk(self, mat="tunic", bulk=1., chest=1., n=14, fold=None, tone=None):
         H, B = self.H, self.B
+        chest = chest * (1 + (B.bulk - 1) * .6)
         w = [H * B.hip * 1.0, H * B.hip * 1.06, H * B.waist, H * B.shoulder * .86 * chest, H * B.shoulder * .92 * chest, H * B.shoulder * .52]
         d = [H * B.hip * .82, H * B.hip * .84, H * B.waist * .84, H * B.chest * chest, H * B.chest * .94 * chest, H * B.chest * .56]
         if fold is None:      # cloth pulled from the shoulder to the hip
@@ -245,7 +261,7 @@ class Fig:
     def skirt(self, mat="tunic", length=.2, flare=1.25, top=.93, folds=7, split=None, rag=0., tone0=0., bulk=1.):
         """what hangs below the belt, carried by the thighs"""
         H, B = self.H, self.B
-        L = H * length
+        L = H * length * B.hemline; bulk = bulk * B.bulk
         an = np.linspace(0, 2 * np.pi, 56, endpoint=False)
         tF, tB = unit(self.kneeF - self.hipF), unit(self.kneeB - self.hipB)
         c0 = self.bp(top)
@@ -303,7 +319,7 @@ class Fig:
         H, B = self.H, self.B
         sw = self.P.get("swing", 0) if swing is None else swing
         lean = self.P.get("lean", 0)
-        L = H * length
+        L = H * length * B.drop
         C, R = 72, 30
         be = np.linspace(-left, right, C)
         rng = np.random.RandomState(seed)
@@ -359,6 +375,7 @@ class Fig:
 
     def scarf(self, mat="scarf", r=1., loops=3, big=1.):
         H, B = self.H, self.B
+        big = big * B.muffle
         an = np.linspace(0, 2 * np.pi, 34)
         for i in range(loops):
             k = 1.12 - i * .13
@@ -400,6 +417,8 @@ class Fig:
 
     def hood(self, mat="hood", size=1., rim=1.02, tail=1., point=1., drape=1., inner="dark", open_=1.):
         """An open shell round the head, its back drawn out into a long tail."""
+        size, tail = size * self.B.hooded, tail * self.B.peak
+        point = point * (.6 + .4 * self.B.peak)
         R = self.R * size
         A, Bn = 26, 40
         al = np.linspace(rim, np.pi, A)[:, None]                       # from the way she looks to the back of her head
@@ -471,7 +490,7 @@ class Fig:
         g = h + d * H * .034
         self.m.tube([g - k * H * .050 + d * H * .010, g, g + k * H * .050 + d * H * .010], H * .010, None, MAT["steel"], n=7, seg=8)
         tip = self.haF + d * H * length
-        self.m.blade(g, tip, k, H * wide, H * .010, MAT["blade"], outline=[(0, .92), (.55, .82), (.84, .62), (1, 0)])
+        self.m.blade(g, tip, k, H * wide * self.B.arms_, H * .010, MAT["blade"], outline=[(0, .92), (.55, .82), (.84, .62), (1, 0)])
         return tip
 
     def shield(self, near=False, r=.150):

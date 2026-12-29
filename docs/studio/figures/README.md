@@ -1,15 +1,16 @@
 # New figures and scenery (looks to choose from)
 
-Twelve ways to redraw the game, shown on Iris, the pikeman, the banner bearer and the drummer, and on one scene each of
+Eighteen ways to redraw the game, shown on Iris, the pikeman, the banner bearer and the drummer, and on one scene each of
 Gray Hollow and the Red Kingdom. Nothing here is used by the game yet: the art in `godot/art` is unchanged.
 
 Figures and scenery are built as solid shapes (`body.py`, `people.py`, `scenery.py`), posed from the art guide's own
 keys, so every move keeps its ticks. A small C rasterizer (`raster.c`, built with `cc` on first use) turns them into
-depth and light, and `looks.py` paints that in looks 1 to 6 and `free.py` in 7 to 12, which also have their own light, weather and colors. Needs Python 3 with numpy and Pillow, Node and a C compiler.
+depth and light, and `looks.py` paints that in looks 1 to 6 and `free.py` in 7 to 12, which also have their own
+light, weather and colors. `third.py` holds 13 to 18, grown from 7 to 11, and `shapes.py` their own kinds of village. Needs Python 3 with numpy and Pillow, Node and a C compiler.
 
     node dump-poses.js poses.json                       # Iris's and the bearer's moves, per tick
     KEEP=1 python3 staging.py OUT poses.json 1,2,3 both # draw the figures and scenes in those looks
-    python3 sheets.py SHOTS PICTURES 2                  # overview, closer pictures and clips of round 1 or 2
+    python3 sheets.py SHOTS PICTURES 2                  # overview, closer pictures and clips of round 1, 2 or 3
 
 `looks_shots.gd.txt` is the script that set the pictures into the game's own scenes: copy it to
 `godot/tests/tmp_looks.gd` (git ignores that name) and run it with Godot.
@@ -28,6 +29,12 @@ depth and light, and `looks.py` paints that in looks 1 to 6 and `free.py` in 7 t
 | 10 Storybook | smooth | 4.7 |
 | 11 Animated film | smooth | 6.9 |
 | 12 Ink and wash | smooth | 7.3 |
+| 13 Storybook in oil (9 and 10) | smooth | 4.3 |
+| 14 Film under an oil sky (11 and 9) | smooth | 8.3 |
+| 15 Storybook at night (10 and 8) | smooth | 4.0 |
+| 16 Palette knife (9) | smooth | 5.5 |
+| 17 Film by lamplight (11 and 8) | smooth | 5.7 |
+| 18 Oil in pixels (9 and 7) | half the size | 6.0 |
 
 Iris, foes and bosses keep today's height. The drummer is 50 px tall instead of 34 (nothing hits him).
 The scarf here is a stand-in; the game's own is simulated and has to be redrawn there.
