@@ -6,7 +6,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "1"); os.environ.setdefault("OPENBLAS_N
 import numpy as np
 from multiprocessing import Pool
 from PIL import Image
-import geom, looks, people, scenery
+import geom, looks, people, scenery, free
 from geom import V, smooth, curve
 
 BOX = {"iris": (-72, -112, 156, 118), "pike": (-34, -70, 92, 74), "bearer": (-66, -128, 196, 132), "drummer": (-24, -58, 54, 61)}
@@ -67,7 +67,7 @@ def trail(D, clip, f, B, box, k, scale):
 
 
 def job(a):
-    out, poses, n, kind, clip, f, face, sc = a
+    out, poses, n, kind, clip, f, face, sc, x, y = a
     name = "%s/%d/%s_%s_%s_%d.png" % (out, n, sc, clip, f, face)
     if kind in ("pike", "drummer"):
         name = "%s/%d/%s_%s_%s_%s_%d.png" % (out, n, sc, kind, clip, f, face)
@@ -75,15 +75,15 @@ def job(a):
     job.D = D
     k = looks.LOOKS[n]
     B = k["build"](kind)
-    L = np.array(scenery.SCENES[sc]["light"]) * V(face, 1, 1)
+    L = np.array(k.get("light", {}).get(sc, scenery.SCENES[sc]["light"])) * V(face, 1, 1)
     F = figure(kind, clip, f, B, D)
     if os.environ.get("KEEP") and os.path.exists(name):
         return name, F.eye_at()
-    G = geom.draw(F.m, BOX[kind], k["px"] * looks.SS, L); G["px"] = k["px"]; G["kind"] = kind
+    G = geom.draw(F.m, BOX[kind], k["px"] * looks.SS, L); G["px"] = k["px"]; G["kind"] = kind; G["scene"], G["at"], G["face"] = sc, (x, y), face
     im = k["paint"](G, kind, L)
     if kind == "iris":
         tr = trail(D, clip, f, B, BOX[kind], k, k["px"] * looks.SS)
-        if sc == "red":                                       # the field's light on her
+        if sc == "red" and "scene" not in k:                  # the field's light on her
             v = im[..., :3].mean(-1, keepdims=True)
             im[..., :3] = im[..., :3] * (1 - .12 * v * np.array([0, 1, .92])) * np.array([1.03, .95, .95])
         if tr is not None:
@@ -91,7 +91,7 @@ def job(a):
             a0 = im[..., 3]; o = a0 + tr * (1 - a0)              # the cut lies behind her
             im[..., :3] = (im[..., :3] * a0[..., None] + c * (tr * (1 - a0))[..., None]) / np.maximum(o, 1e-6)[..., None]
             im[..., 3] = o
-    if kind == "drummer" and sc == "gray":                     # among gray people the red has only begun to come back
+    if kind == "drummer" and sc == "gray" and "scene" not in k:                     # among gray people the red has only begun to come back
         g = im[..., :3] @ np.array([.3, .59, .11])
         im[..., :3] = im[..., :3] * .66 + g[..., None] * .34
     if face < 0:
@@ -109,7 +109,12 @@ def land(a):
     for name, im in looks.scene(sc, n):
         p = "%s/%d/%s_%s.png" % (out, n, sc, name)
         Image.fromarray((np.clip(im, 0, 1) * 255).round().astype("uint8"), "RGBA").save(p); r.append(p)
-    return n, sc, r
+    fx = []
+    if "fx" in looks.LOOKS[n]:                                 # what drifts through the air in front of everyone
+        for fr in cast()[sc]:
+            p = "%s/%d/%s_fx_%03d.png" % (out, n, sc, fr["tick"])
+            Image.fromarray((np.clip(looks.LOOKS[n]["fx"](sc, fr["tick"]), 0, 1) * 255).round().astype("uint8"), "RGBA").save(p); fx.append(p)
+    return n, sc, r, fx
 
 
 if __name__ == "__main__":
@@ -117,22 +122,23 @@ if __name__ == "__main__":
     ns = [int(x) for x in sys.argv[3].split(",")] if len(sys.argv) > 3 else list(looks.LOOKS)
     what = sys.argv[4] if len(sys.argv) > 4 else "both"
     C = cast()
-    man = {"box": BOX, "cast": C, "eyes": {}, "land": {}, "px": {str(n): looks.LOOKS[n]["px"] for n in looks.LOOKS}, "smooth": {str(n): bool(looks.LOOKS[n].get("smooth")) for n in looks.LOOKS}}
+    man = {"box": BOX, "cast": C, "eyes": {}, "land": {}, "fx": {}, "px": {str(n): looks.LOOKS[n]["px"] for n in looks.LOOKS}, "smooth": {str(n): bool(looks.LOOKS[n].get("smooth")) for n in looks.LOOKS}}
     if os.path.exists(out + "/cast.json"):
-        old = json.load(open(out + "/cast.json")); man["eyes"], man["land"] = old["eyes"], old["land"]
+        old = json.load(open(out + "/cast.json")); man["eyes"], man["land"], man["fx"] = old["eyes"], old["land"], old.get("fx", {})
     jobs = set()
     for n in ns:
         os.makedirs("%s/%d" % (out, n), exist_ok=True)
         for sc in C:
             for fr in C[sc]:
                 for kind, clip, f, x, y, face in fr["who"]:
-                    jobs.add((out, poses, n, kind, clip, f, face, sc))
+                    jobs.add((out, poses, n, kind, clip, f, face, sc, x, y))
     with Pool(4) as p:
         if what != "land":
             for name, e in p.imap_unordered(job, sorted(jobs, key=str), 4):
                 man["eyes"][os.path.relpath(name, out)] = e
         if what != "figures":
-            for n, sc, r in p.imap_unordered(land, [(out, n, sc) for n in ns for sc in C]):
+            for n, sc, r, fx in p.imap_unordered(land, [(out, n, sc) for n in ns for sc in C]):
                 man["land"]["%d_%s" % (n, sc)] = [os.path.relpath(q, out) for q in r]
+                man["fx"]["%d_%s" % (n, sc)] = [os.path.relpath(q, out) for q in fx]
     json.dump(man, open(out + "/cast.json", "w"))
     print(len(jobs), "figures")
