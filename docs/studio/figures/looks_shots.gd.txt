@@ -62,6 +62,10 @@ func paint_new(c: CanvasItem) -> void:
 				m.eye_trail.assign([q + cam])
 				m._paint_eye(c)
 
+	var fx: Array = man.fx.get("%d_%s" % [int(cfg.look), cfg.scene], [])
+	if not fx.is_empty():
+		c.draw_texture_rect(pic(fx[mini(int(cfg.ticks[mini(at, (cfg.ticks as Array).size() - 1)]) / 4, fx.size() - 1)]), Rect2(0, 0, 384, 216), false)
+
 func paint_today(c: CanvasItem) -> void:
 	for w: Array in fr().who:
 		var kind: String = w[0]

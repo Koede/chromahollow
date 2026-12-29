@@ -30,9 +30,9 @@ ink = lambda kind: (GRAY if kind == "iris" else RED)
 SHINY = {MAT[m] for m in ("steel", "blade", "plate", "gold", "axe")}
 
 
-def base(G, kind):
+def base(G, kind, tones=None):
     t = np.zeros(len(MATS))
-    for k, v in TONES[kind].items():
+    for k, v in (tones or TONES)[kind].items():
         t[MAT[k]] = v
     b = t[G["m"]]
     # the bearer's cloth carries a device: a pale bar and a broken ring
@@ -98,7 +98,7 @@ def blur(a, r):
             n = a.shape[ax]
             c = np.concatenate([np.zeros_like(np.take(a, [0], ax)), np.cumsum(a, ax, dtype=np.float64)], ax)
             i = np.arange(n)
-            a = ((np.take(c, np.minimum(n, i + r + 1), ax) - np.take(c, np.maximum(0, i - r), ax)) / (2 * r + 1)).astype(np.float32)
+            a = ((np.take(c, np.minimum(n, i + r + 1), ax) - np.take(c, np.maximum(0, i - r), ax)) / (np.minimum(n, i + r + 1) - np.maximum(0, i - r)).reshape([-1 if q == ax else 1 for q in range(a.ndim)])).astype(np.float32)
     return a
 
 
@@ -382,6 +382,8 @@ def scene(kind, n, only=None):
     """the layers of a scene in a look: [(name, RGBA)], back to front"""
     import geom, scenery as S
     k = LOOKS[n]
+    if "scene" in k:                                          # the second set makes its own weather (free.py)
+        return k["scene"](kind, k)
     sc = S.SCENES[kind]
     box, L = sc["box"], np.array(sc["light"])
     ss = SS if k["px"] < 3 else 2

@@ -340,6 +340,18 @@ def disc(kind, box, scale):
     return np.hypot(x - cx, y - cy) < r
 
 
+def moon(x, y, r=43.):
+    """Gray Hollow's moon, from its middle: 0 in the depth of a crater to 1 on a lit rim. The same one over every world"""
+    d = np.hypot(x, y)
+    n = fbm(x * .055 + 9, y * .055, 5)
+    m = .90 - .52 * smooth((n - .46) * 5) - .16 * (fbm(x * .3, y * .3, 6) - .5)
+    for a, b, q in ((-15, -12, 6), (12, 16, 8), (20, -14, 4), (-24, 9, 4.5), (2, -26, 3.6), (-6, 24, 5), (28, 6, 3), (-3, 3, 3.4)):
+        e = np.hypot(x - a, y - b) / q
+        s = ((x - a) * .7 + (y - b) * .7) / q
+        m = np.where(e < 1, m - .20 - .18 * s * e, np.where(e < 1.28, m + .13, m))
+    return np.clip(m * (1 - .26 * smooth((d / r - .62) * 2.6) ** 2), 0, 1)
+
+
 def sky(kind, box, scale):
     """a picture of the sky as lightness 0..1, and numbers that tell its pieces apart for the glass"""
     x0, y0, w, h = box
