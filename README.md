@@ -115,6 +115,7 @@ The art is baked from the picks made in the art guide (`docs/pixel-guide.html`, 
 
     node docs/studio/tools/bake.js      # every picture: runs bake-gray.js, bake-red.js, bake-red-stage.js and bake-home.js
     node docs/studio/tools/sounds.js    # placeholder sounds
+    python3 godot/tools/make_sounds_feel.py   # moving and fighting
     godot --headless --path godot --import
 
 The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`), except Iris and the bearer, who have their own palettes. Iris's scarf is not baked: the game simulates it as she moves (`godot/scarf.gd`, from the neck points baked with each clip). After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
