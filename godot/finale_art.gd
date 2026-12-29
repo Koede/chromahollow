@@ -19,6 +19,8 @@ const EDGE := Color("e8a0ff")
 const ODD := [Color("ff3fa4"), Color("b6e62e"), Color("1fc8c0"), Color("ff8a2a"), Color("7b4dff"), Color("7df2b0"), Color("e0b81e"), Color("ff6b5e")]
 const INK := Color("07070a")
 const BONE := Color("d9d6cc")
+## How wide the first color opens for the keeper to go into, by the ending to come: a door, a window, an ember.
+const LIGHT := {"bloom": 50.0, "dawn": 36.0, "ash": 20.0}
 
 
 ## The colors the keeper's hoard is made of: what she brought to the fight.
@@ -67,7 +69,9 @@ static func paint_hall(m, c: CanvasItem, g) -> void:
 	_floor(m, c, g, ground)
 	# the keeper is drawn with the stage: the actors' layer's shader lifts flat shapes to white (main.gd SHEEN_SHADER)
 	if f != null and f.keeper != null:
+		first_light(m, c, g, f)
 		keeper(m, c, f.keeper)
+		going_in(m, c, g, f)
 	c.draw_rect(Rect2(0, 0, view.x, 14), Color(0.08, 0.0, 0.12, 0.35))
 
 
@@ -383,18 +387,32 @@ static func keeper(m, c: CanvasItem, f) -> void:
 		return
 	var d := float(f.facing)
 	var t: int = m.tick
-	# the releasing: once the last color has gone it shuts its eyes, smiles and fades
+	# the releasing: once the last color has gone it shuts its eyes, smiles and goes into the first color to bloom, taking on
+	# that color as it goes (after a bleak release only its heart does, and the rest of it goes to ash)
 	var smiling: bool = fin.mode == "release" and fin.queue.is_empty()
 	var a := 1.0
+	var go: Array = fin.going()
+	var taken_in := smoothstep(0.0, 1.0, float(go[1]) * 0.45 + float(go[2]) * 0.55)
 	if smiling:
-		a = clampf(1.0 - float(fin.leave_t - fin.SMILE) / float(fin.FADE), 0.0, 1.0)
+		a = 1.0 - smoothstep(0.0, 1.0, float(go[2]))
+		if fin.first == "":   # (she had no color to let go: it only fades)
+			a = clampf(1.0 - float(fin.leave_t - fin.SMILE) / float(fin.FADE), 0.0, 1.0)
 	var col := wielded(fin, t)
+	var body := INK
+	var cloth := STONE
+	var lining := STONE_DARK
 	if smiling:
 		col = Color("ffe9a8")
-	var rim := Color(EDGE.lerp(col, 0.35), a)
+		if fin.first != "":
+			var into := Colors.rgb(fin.first)
+			col = col.lerp(into.lightened(0.35), taken_in)
+			body = INK.lerp(Color("8f8f96") if fin.ending_for("release", fin.colors) == "ash" else into, taken_in)
+			cloth = STONE.lerp(body, taken_in)
+			lining = STONE_DARK.lerp(body.darkened(0.2), taken_in)
+	var rim := Color(EDGE.lerp(col, 0.35 + 0.65 * taken_in), a)
 	if f.flash > 6:
 		rim = Color(1, 1, 1, a)
-	var ink := Color(INK, a)
+	var ink := Color(body, a)
 	# kept: it comes apart from the cut (the Sim counts it dead only as the ending is named)
 	if fin.mode == "keep" or f.state == "dead":
 		_crumble(c, at, float(fin.t) if fin.mode == "keep" else 999.0, kit_of(g), ink, rim)
@@ -407,13 +425,15 @@ static func keeper(m, c: CanvasItem, f) -> void:
 	elif f.state == "strike" or f.state == "recover":
 		bow = 7.0
 	var breath := roundf(sin(float(t) / 24.0))
+	if float(go[1]) > 0.0 and float(go[1]) < 1.0:
+		breath = roundf(absf(sin(float(go[1]) * PI * 4.0)) * -2.0)   # four slow steps
 	var sh := Vector2(at.x + d * bow, at.y - 66.0 + bow * 0.6 + breath)
 	# a soft halo of what it holds
 	if f.state != "stand":
 		c.draw_circle(Vector2(at.x, at.y - 50.0), 40.0, Color(col, 0.05 * a))
 	# the mantle, trailing behind
 	var back := PackedVector2Array([sh + Vector2(-d * 14, -2), Vector2(at.x - d * 36 + sin(float(t) / 30.0) * 2.0, at.y - 2.0), Vector2(at.x - d * 6, at.y), sh + Vector2(d * 4, 0)])
-	c.draw_colored_polygon(back, Color(STONE_DARK, a))
+	c.draw_colored_polygon(back, Color(lining, a))
 	c.draw_line(back[0], back[1], Color(rim, rim.a * 0.6), 1.0)
 	# the robe
 	var robe := PackedVector2Array([sh + Vector2(-15, 0), sh + Vector2(15, 0), Vector2(at.x + 21, at.y), Vector2(at.x + 8, at.y - 5), Vector2(at.x, at.y),
@@ -428,7 +448,7 @@ static func keeper(m, c: CanvasItem, f) -> void:
 		var gone: bool = fin.released.has(kit[i])
 		c.draw_line(Vector2(sh.x + x, sh.y + 16.0), Vector2(at.x + x * 1.7, at.y - 8.0), Color(Colors.rgb(String(kit[i])), (0.2 if gone else 0.6) * a), 1.0)
 	# shoulders and the heart
-	c.draw_colored_polygon(PackedVector2Array([sh + Vector2(-22, 6), sh + Vector2(-16, -8), sh + Vector2(0, -3), sh + Vector2(16, -8), sh + Vector2(22, 6), sh + Vector2(0, 12)]), Color(STONE, a))
+	c.draw_colored_polygon(PackedVector2Array([sh + Vector2(-22, 6), sh + Vector2(-16, -8), sh + Vector2(0, -3), sh + Vector2(16, -8), sh + Vector2(22, 6), sh + Vector2(0, 12)]), Color(cloth, a))
 	c.draw_polyline(PackedVector2Array([sh + Vector2(-22, 6), sh + Vector2(-16, -8), sh + Vector2(0, -3), sh + Vector2(16, -8), sh + Vector2(22, 6)]), rim, 1.0)
 	var heart := sh + Vector2(d * 2, 8)
 	c.draw_circle(heart, 7.0, Color(col, 0.18 * a))
@@ -455,8 +475,13 @@ static func keeper(m, c: CanvasItem, f) -> void:
 		c.draw_colored_polygon(PackedVector2Array([head + Vector2(x - 2, -7), head + Vector2(x, -7 - h), head + Vector2(x + 2, -7)]), Color(shard, a))
 	# the glaive and the two hands on it
 	var pose := _glaive(f)
-	var butt := at + Vector2((pose[0] as Vector2).x * d, (pose[0] as Vector2).y)
-	var tip := at + Vector2((pose[1] as Vector2).x * d, (pose[1] as Vector2).y)
+	var hold_at := at
+	if float(go[1]) > 0.0:
+		# it leaves the glaive lying where it stood
+		hold_at.x += fin.from_x - f.x
+		d = float(fin.from_facing)
+	var butt := hold_at + Vector2((pose[0] as Vector2).x * d, (pose[0] as Vector2).y)
+	var tip := hold_at + Vector2((pose[1] as Vector2).x * d, (pose[1] as Vector2).y)
 	var along := (tip - butt).normalized()
 	var side := Vector2(-along.y, along.x) * d
 	var neck := tip - along * 16.0
@@ -488,6 +513,45 @@ static func keeper(m, c: CanvasItem, f) -> void:
 		var ice: float = 0.4 if f.frozen > 30 else 0.4 * f.frozen / 30.0
 		c.draw_rect(Rect2(at.x - 22.0, at.y - 92.0, 44.0, 92.0), Color(0.3, 0.55, 1.0, ice))
 		c.draw_rect(Rect2(at.x - 22.0, at.y - 92.0, 44.0, 1.0), Color(0.85, 0.95, 1.0, ice + 0.3))
+
+
+## The first color to bloom, open behind the keeper: a still round light about the place the bloom will spread from.
+static func first_light(m, c: CanvasItem, g, f) -> void:
+	var open: float = f.going()[0]
+	if open <= 0.0:
+		return
+	var at: Vector2 = m._screen(f.spot, g.ground - 50.0)
+	var col := Colors.rgb(f.first)
+	var r: float = float(LIGHT[f.ending_for("release", f.colors)]) * smoothstep(0.0, 1.0, open) + sin(float(m.tick) / 40.0)
+	if r < 1.0:
+		return
+	c.draw_circle(at, r + 9.0, Color(col, 0.16 * open))
+	for k in 5:
+		var u := float(k) / 4.0
+		c.draw_circle(at, r * (1.0 - 0.2 * k), Color(col.lightened(0.55 * u * u), (0.72 if k == 0 else 0.45) * open))
+	c.draw_arc(at, r, 0.0, TAU, 48, Color(col.lightened(0.5), open), 1.0)
+
+
+## What is left of it as it goes: small lights off its shape that drift out to the light's rim, which will carry them. In every
+## color she let go when there are many of them, only the first one when there were few.
+static func going_in(m, c: CanvasItem, g, f) -> void:
+	var go: Array = f.going()
+	var q := (float(go[2]) + maxf(0.0, float(go[1]) - 0.7)) / 1.3
+	if q <= 0.0:
+		return
+	var id: String = f.ending_for("release", f.colors)
+	var n: int = {"bloom": 48, "dawn": 26, "ash": 7}[id]
+	var at: Vector2 = m._screen(f.keeper.x, g.ground)
+	var mid: Vector2 = m._screen(f.spot, g.ground - 50.0)
+	for i in n:
+		var u := clampf((q - 0.65 * float(i) / float(n)) / 0.35, 0.0, 1.0)
+		if u <= 0.0:
+			continue
+		var from := at + Vector2(float((i * 17) % 31) - 15.0, -8.0 - float((i * 29) % 84))
+		var to := mid + Vector2.from_angle(float(i) * 2.4) * float(LIGHT[id])
+		var p := from.lerp(to, smoothstep(0.0, 1.0, u)) + Vector2(sin(u * PI * 2.0 + float(i)) * 4.0, 0.0)
+		var col := Colors.rgb(f.first if id == "ash" else String(f.kit[i % f.kit.size()]))
+		c.draw_rect(Rect2(roundf(p.x), roundf(p.y), 2, 2), Color(col.lightened(0.45), minf(1.0, u * 5.0)))
 
 
 ## What the blow leaves in the air, out to its reach.
