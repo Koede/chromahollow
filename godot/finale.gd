@@ -16,7 +16,8 @@ extends RefCounted
 ##            with every color still hers. The keeper is left standing.
 ##   release  she stands beside it, still, for RELEASE_HOLD frames: her colors leave her one by one (tertiaries first,
 ##            red last, one every RELEASE_GAP frames; the one she wears goes back to gray), the keeper closes its
-##            eyes and smiles, the bloom comes. Once the first has gone she cannot take it back.
+##            eyes and smiles, the first color to bloom opens behind it, it turns and walks into it and is gone, and that
+##            light goes out across the hall as the first band of the bloom. Once the first has gone she cannot take it back.
 ##
 ## The endings (`ending_for`): by how many of the twelve colors were hers when the fight began (`colors`) -
 ##   bloom (all twelve: the true ending, the doc's release route where the world fully blooms), dawn (SOME or more), ash
@@ -33,7 +34,11 @@ const FLOOR_HP := 1              # the keeper is never killed by her blows: it s
 const RELEASE_HOLD := 150        # frames beside it, still, before the colors begin to leave her
 const RELEASE_GAP := 110         # frames between one color leaving and the next
 const SMILE := 150               # frames the keeper smiles with its eyes closed after the last color has gone
-const FADE := 120                # ... and then fades into the first color to bloom
+const OPEN := 50                 # ... then the first color to bloom opens, on the side of it away from her
+const WALK := 110                # ... it turns from her and walks the GO px into it
+const MELT := 80                 # ... and goes into the color
+const FADE := OPEN + WALK + MELT # frames from the smile's end to the bloom
+const GO := 44.0                 # how far off the first color opens (less at the hall's ends)
 const KEEP_FRAMES := 320         # frames from the cut to the keeper's end, when she keeps the color
 const END_FRAMES := 120          # frames from the last beat to `done`
 const STAY_BACK := 120.0          # how far west of the hall she must walk, leaving it standing, to have chosen to stay
@@ -71,6 +76,12 @@ var hold := 0                    # frames she has stood beside the standing keep
 var queue: Array = []            # the colors still to leave
 var leave_t := 0
 var released: Array = []         # the colors that have left
+var first := ""                  # the first color to bloom, once it has opened (the first band of the bloom; "" when she had none)
+var spot := 0.0                  # where it opened: the keeper ends here, and the bloom spreads from here
+var from_x := 0.0                # where the keeper stood and smiled, and the way it faced: its glaive stays lying there
+var from_facing := 1
+var heading := 1                  # the way it goes: the side she is not on
+var skip := false                # (looking at the endings: the fight is already won, `--at=stand`)
 var choice := ""                 # "" until she has chosen, then "release", "keep" or "stay"
 var ending := ""                 # the ending, once it is known
 var t := 0                       # frames since the choice
@@ -256,6 +267,8 @@ func story() -> void:
 		"idle":
 			if keeper.state == "idle" and p.x > float(arena[0]) + BEGIN_X and p.on_ground and p.state != "dead":
 				_begin()
+				if skip:
+					keeper.hp = FLOOR_HP
 		"fight":
 			_fight()
 		"stand":
@@ -337,7 +350,8 @@ func _release() -> void:
 	var f = keeper
 	var p = sim.iris
 	t += 1
-	f.facing = 1 if p.x >= f.x else -1
+	if first == "" or leave_t <= SMILE + OPEN:
+		f.facing = 1 if p.x >= f.x else -1
 	if not queue.is_empty():
 		leave_t += 1
 		if leave_t >= RELEASE_GAP:
@@ -350,12 +364,44 @@ func _release() -> void:
 			sim.events.append({"type": "color_leaves", "color": c, "n": released.size(), "of": colors,
 				"pos": Vector2(p.x, p.y - 28.0)})
 		return
-	# the last has gone: it closes its eyes and smiles, then it fades into the first color to bloom
+	# the last has gone: it closes its eyes and smiles, then it goes into the first color to bloom
 	leave_t += 1
 	if leave_t == 1:
 		sim.events.append({"type": "keeper_smiles", "pos": Vector2(f.x, f.y - 76.0)})
-	if leave_t == SMILE + FADE:
+	if leave_t == SMILE + 1 and not kit.is_empty():
+		_open()
+	if first != "" and leave_t > SMILE + OPEN:
+		if leave_t == SMILE + OPEN + 1:
+			from_facing = f.facing
+			f.facing = heading
+		f.x = lerpf(from_x, spot, clampf(float(leave_t - SMILE - OPEN) / float(WALK), 0.0, 1.0))
+	if leave_t >= SMILE + FADE:
 		_bloom()
+
+
+## The first color to bloom opens: the first band of the bloom to come, waiting for it.
+func _open() -> void:
+	first = String(kit[0])
+	from_x = keeper.x
+	from_facing = keeper.facing
+	heading = -1 if sim.iris.x >= from_x else 1
+	spot = clampf(from_x + GO * float(heading), minf(from_x, float(arena[0]) + 40.0), maxf(from_x, float(arena[1]) - 40.0))
+	sim.events.append({"type": "first_color", "color": first, "pos": Vector2(spot, keeper.y - 50.0)})
+
+
+## How far it has gone into the first color, for the picture: [the light open, the way walked, itself gone], each 0 to 1.
+func going() -> Array:
+	if mode != "release" or not queue.is_empty() or first == "":
+		return [0.0, 0.0, 0.0]
+	var n := float(leave_t - SMILE)
+	return [clampf(n / OPEN, 0.0, 1.0), clampf((n - OPEN) / WALK, 0.0, 1.0), clampf((n - OPEN - WALK) / MELT, 0.0, 1.0)]
+
+
+## (For looking at the endings.) The fight already won, and her beside the keeper: stay still and she releases, cut and she keeps it.
+func skip_to_stand() -> void:
+	skip = true
+	sim.iris.x = keeper.x - 34.0
+	sim.iris.y = sim.ground
 
 
 func _bloom() -> void:
