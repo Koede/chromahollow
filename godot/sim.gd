@@ -353,6 +353,19 @@ const CUE := 23
 #  cue (or toll) + lands = CUE. A beast's toss and the bearer's pole land on the first frame after
 #  their wind-up, so there the wind-up itself is measured against CUE (see where they are thought out).
 #  girth: half its length, for reach.   corpse: it stays where it falls.
+## Every blow asks for one of three answers, and each answer has one sign that every foe shares, told by
+## the foe's body and the ground, never by a drawn mark:
+##   "parry"  the glint (or toll) as ever: raise the shield.
+##   "jump"   it crouches low and the ground stirs: the blow runs along the floor and no shield stops it.
+##   "dodge"  it rears back and holds a beat: a strong blow no shield stops. Hop, slide or dash through it.
+## A right answer opens the foe and frees her to follow it (see _evaded), as a parry does.
+const STRONG_HOLD := 24    # a strong blow's extra beat: its sign shows this much before the usual CUE
+const EVADE_WINDOW := 45   # ... and J or K follows it up for this long (long enough to come down from the jump)
+## Foes whose plain swing takes turns with the others, past Gray Hollow (which teaches the shield alone)
+const MIXES := {"husk": ["parry", "jump", "parry", "dodge"], "acolyte": ["parry", "parry", "dodge"],
+	"scrambler": ["parry", "jump"]}
+const NO_MIX := ["gray", "home", "hub", "parkour"]
+
 const FOES := {
 	"sable": {"speed": 1.0, "windup": 48, "active": 6, "recovery": 40, "stagger": 55, "reach": 54.0,
 		"range": 46.0, "rest": 30, "hp": 0, "damage": 0, "sight": 0.0, "hit_stun": 0, "tall": 50.0, "die": 0,
@@ -387,7 +400,7 @@ const FOES := {
 	# the cog: a clockwork wright that stays kneeling until the light wakes it (its socket). Its jet of steam
 	# is the cue, 20 + 3 frames before the hammer lands; the blow costs two hits and has no color; its
 	# front plates glance blows like the bell does.
-	"cog": {"speed": 0.45, "windup": 60, "active": 7, "recovery": 56, "stagger": 56, "reach": 56.0,
+	"cog": {"strong": true, "speed": 0.45, "windup": 60, "active": 7, "recovery": 56, "stagger": 56, "reach": 56.0,
 		"range": 44.0, "rest": 36, "hp": 16, "damage": 2, "sight": 0.0, "tall": 58.0, "die": 70,
 		"cue": 20, "lands": 3, "eyeless": true},
 	# a lens-eye: rests, flares (the aim locks as it begins), fires a beam along the locked line, rests.
@@ -488,7 +501,7 @@ const FOES := {
 		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
 		"corpse": true, "poise": 9999, "weak": "vermilion", "no_resin": false,
 		"blows": [{"name": "slam", "color": "red", "windup": 52, "active": 6, "recovery": 50, "reach": 58.0},
-			{"name": "swing", "color": "vermilion", "windup": 58, "active": 8, "recovery": 56, "reach": 88.0, "low": false}]},
+			{"name": "swing", "color": "vermilion", "strong": true, "windup": 58, "active": 8, "recovery": 56, "reach": 88.0, "low": false}]},
 	"curator": {"speed": 0.7, "windup": 40, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 52.0,
 		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
 		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
@@ -512,13 +525,13 @@ const FOES := {
 		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
 		"corpse": true, "poise": 9999, "weak": "indigo", "no_resin": false,
 		"blows": [{"name": "bolt", "color": "blue", "windup": 46, "active": 6, "recovery": 50, "reach": 60.0},
-			{"name": "comet", "color": "indigo", "windup": 66, "active": 8, "recovery": 62, "reach": 100.0, "low": false}]},
+			{"name": "comet", "strong": true, "color": "indigo", "windup": 66, "active": 8, "recovery": 62, "reach": 100.0, "low": false}]},
 	"impresario": {"speed": 0.7, "windup": 40, "active": 6, "recovery": 50, "stagger": 80, "owed": 40, "reach": 56.0,
 		"range": 50.0, "rest": 44, "hp": 24, "damage": 2, "sight": 0.0, "tall": 60.0, "die": 90, "cue": 21, "lands": 2,
 		"again": 30, "hit_stun": 0, "calm": true, "boss": true, "glances": true, "twice_at_half": true, "arena_boss": true,
 		"corpse": true, "poise": 9999, "weak": "magenta", "no_resin": false,
 		"blows": [{"name": "jab", "color": "red", "windup": 40, "active": 6, "recovery": 50, "reach": 56.0},
-			{"name": "flourish", "color": "magenta", "windup": 60, "active": 8, "recovery": 58, "reach": 92.0, "low": false}]},
+			{"name": "flourish", "strong": true, "color": "magenta", "windup": 60, "active": 8, "recovery": 58, "reach": 92.0, "low": false}]},
 	# a mannequin: stands where it is put and takes a cut, for the stage-hands' rooms; it never strikes.
 	"mannequin": {"speed": 0.0, "windup": 9999, "active": 6, "recovery": 40, "stagger": 20, "reach": 0.0,
 		"range": 0.0, "rest": 30, "hp": 40, "damage": 0, "sight": 0.0, "hit_stun": 6, "tall": 44.0, "die": 20,
@@ -530,7 +543,7 @@ const FOES := {
 	"mourner": {"speed": 0.5, "windup": 38, "active": 8, "recovery": 40, "stagger": 60, "reach": 104.0,
 		"range": 84.0, "rest": 40, "hp": 8, "damage": 1, "sight": 120.0, "hit_stun": 14, "tall": 40.0, "die": 40,
 		"cue": 21, "lands": 2, "poise": 70, "color": "blue"},
-	"pallbearer": {"speed": 0.35, "windup": 60, "active": 8, "recovery": 72, "stagger": 84, "reach": 60.0,
+	"pallbearer": {"strong": true, "speed": 0.35, "windup": 60, "active": 8, "recovery": 72, "stagger": 84, "reach": 60.0,
 		"range": 48.0, "rest": 50, "hp": 18, "damage": 2, "sight": 150.0, "hit_stun": 0, "tall": 52.0, "girth": 16.0,
 		"die": 60, "cue": 21, "lands": 2, "poise": 9999, "color": "blue", "shield": true},
 	# The sea things (plan: "the blue world"): they live in the shallows she can wade, never in the deep water, so every one can be
@@ -547,7 +560,7 @@ const FOES := {
 	"jellyfish": {"speed": 0.22, "windup": 52, "active": 12, "recovery": 60, "stagger": 80, "reach": 44.0,
 		"range": 36.0, "rest": 50, "hp": 5, "damage": 1, "sight": 140.0, "hit_stun": 20, "tall": 34.0, "die": 40,
 		"cue": 21, "lands": 2, "poise": 70, "color": "blue", "sea": true},
-	"angler": {"speed": 0.3, "windup": 64, "active": 8, "recovery": 74, "stagger": 90, "reach": 84.0,
+	"angler": {"strong": true, "speed": 0.3, "windup": 64, "active": 8, "recovery": 74, "stagger": 90, "reach": 84.0,
 		"range": 70.0, "rest": 60, "hp": 12, "damage": 2, "sight": 160.0, "hit_stun": 0, "tall": 40.0, "girth": 18.0, "die": 60,
 		"cue": 21, "lands": 2, "poise": 9999, "color": "blue", "sea": true, "shield": true},
 	# The Weeping Keeper (plan: "the blue world"), the Altar's boss. Like the Matron it glances every blow off except while
@@ -624,7 +637,7 @@ const FOES := {
 		"cue": 21, "lands": 2, "again": 23, "string": true, "creep": 0.6, "high_thrust": true, "corpse": true},
 	# a bulwark: a shield-bearer. Blades glance off its front unless it reels from a parry; from
 	# behind, or from above (a plunge, an air cut, the chop), they bite. Its bash throws her back.
-	"bulwark": {"speed": 0.9, "windup": 36, "active": 6, "recovery": 30, "stagger": 60, "reach": 40.0,
+	"bulwark": {"strong": true, "speed": 0.9, "windup": 36, "active": 6, "recovery": 30, "stagger": 60, "reach": 40.0,
 		"range": 30.0, "rest": 24, "hp": 14, "damage": 1, "sight": 200.0, "hit_stun": 0, "tall": 44.0, "die": 40,
 		"cue": 21, "lands": 2, "push": 6.0, "shield": true, "corpse": true},
 	# a hookman: it keeps to a ledge and throws its hook at her down the slope. Landed, the line drags
@@ -911,6 +924,7 @@ var waves_done := false
 var tow := 0                # frames a landed hook still hauls her toward the hookman
 var tow_dir := 0
 var heal_count := 0
+var mixes := true                  # husks and their like take turns at the three answers (off: the plain swing only)
 var world := 1                     # which world's rules: rhythm varies from world 2 on
 var hollow := false                # Hollow mode: HOLLOW_HP hits, and parries no longer mend
 var has_axe := false
@@ -3238,7 +3252,7 @@ func _press_light() -> bool:
 	var p := iris
 	var air := not p.on_ground
 	var axe_after: bool = p.buf_heavy > 0
-	if p.free > 0:
+	if p.free > 0 and not (air and p.held_down):
 		p.buf_light = 0
 		_start_riposte()
 	elif not air and p.held_up:
@@ -4838,8 +4852,9 @@ func _think_melee(f: Foe) -> void:
 		"windup":
 			_windup(f)
 		"again":
-			_toll(f, int(s.again))
-			if f.t >= s.again:
+			var again := windup_of(f, int(s.again))
+			_toll(f, again)
+			if f.t >= again:
 				f.enter("strike")
 				f.hit_done = false
 				f.echo = true
@@ -4855,9 +4870,10 @@ func _think_melee(f: Foe) -> void:
 			elif s.get("jet", false):
 				if not f.hit_done and f.t >= int(s.get("lands", 0)):
 					_jet_hits(f)
-			elif not f.hit_done and f.t >= int(s.get("lands", 0)) and _in_reach(f, iris, s.reach) \
-					and not (bool(s.get("low", false)) and iris.y < f.y - 16.0):
-				_resolve_strike(f, false, float(s.get("push", 3.4)))
+			elif not f.hit_done and f.t >= int(s.get("lands", 0)):
+				_melee_lands(f)
+				if f.state != "strike":
+					return  # she jumped or dodged it, or turned it: it reels
 			if f.state == "strike" and f.t >= s.active:
 				_foe_fire(f)
 				if f.second:
@@ -4892,12 +4908,36 @@ func _think_melee(f: Foe) -> void:
 				f.t = waited
 
 
+## A melee blow at its moment: it meets her, or she has jumped it (a low one) or slipped it (a strong one).
+func _melee_lands(f: Foe) -> void:
+	var p := iris
+	var s := f.spec
+	var ans := answer_of(f)
+	var ahead := (p.x - f.x) * f.facing
+	var near := ahead > -8.0 and ahead < float(s.reach) and p.state != "dead" and p.safe == 0
+	if ans == "jump" and p.y < f.y - 16.0:
+		if near and f.y - p.y < 90.0:
+			_evaded(f, "jump")
+		return
+	if ans == "dodge" and _dodging():
+		# a hop back has often left its reach already: that was the dodge
+		if ahead > -48.0 and ahead < float(s.reach) + 48.0 and absf(p.y - f.y) < 34.0:
+			_evaded(f, "dodge")
+		return
+	if _in_reach(f, p, s.reach):
+		_resolve_strike(f, false, float(s.get("push", 3.4)))
+
+
 ## The bellows-man's jet: along the floor, 120 px, and never parried. It misses her in the air and
 ## outside its reach; a dodge or a hit just taken lets it through.
 func _jet_hits(f: Foe) -> void:
 	var p := iris
 	var ahead := (p.x - f.x) * f.facing
-	if ahead < -8.0 or ahead > float(f.spec.reach) or p.y < f.y - 16.0:
+	if ahead < -8.0 or ahead > float(f.spec.reach):
+		return
+	if p.y < f.y - 16.0:
+		if p.state != "dead" and p.safe == 0:
+			_evaded(f, "jump", false)  # the jet runs on: only she is freed
 		return
 	if p.state == "dead" or _dodging() or p.safe > 0:
 		return
@@ -5217,6 +5257,12 @@ func _toll(f: Foe, length: int) -> void:
 		f.tolled = true
 		events.append({"type": "toll", "second": f.state == "again",
 			"pos": Vector2(f.x + f.facing * 6.0, f.y - f.spec.tall - 26.0)})
+	elif answer_of(f) != "parry" and f.spec.has("cue"):
+		# no glint: its body and the ground say what to do
+		var hold := STRONG_HOLD if answer_of(f) == "dodge" else 0
+		if f.t >= length - int(f.spec.cue) - hold:
+			f.tolled = true
+			events.append({"type": "tell", "answer": answer_of(f), "who": f, "color": f.color, "pos": Vector2(f.x, f.y)})
 	elif f.spec.has("cue") and f.t >= length - int(f.spec.cue):
 		f.tolled = true
 		# who glints, and roughly where its weapon is, for a picture that carries no mark of its
@@ -5459,6 +5505,51 @@ func _pick_rhythm(f: Foe) -> void:
 	f.swings += 1
 	if f.variant == "double":
 		f.second = true
+	_pick_answer(f)
+
+
+## A husk or its like, past Gray Hollow: which answer its next swing asks for. A low or a strong swing
+## comes alone and plain (no delay, double or feint), so its sign means only one thing.
+func _pick_answer(f: Foe) -> void:
+	if not mixes or not MIXES.has(f.kind) or NO_MIX.has(stage) or f.variant != "single":
+		return
+	var turn: Array = MIXES[f.kind]
+	var ans := String(turn[(f.swings - 1) % turn.size()])
+	f.spec = f.base.merged({"low": ans == "jump", "strong": ans == "dodge"}, true)
+	if ans != "parry":
+		f.variant = "single"
+		f.second = false
+
+
+## Which answer this foe's blow asks for.
+func answer_of(f: Foe) -> String:
+	if f.spec.get("jet", false) or f.spec.get("low", false):
+		return "jump"
+	return "dodge" if f.spec.get("strong", false) else "parry"
+
+
+## How long this foe winds up: a strong blow holds a beat longer.
+func windup_of(f: Foe, length: int) -> int:
+	return length + (STRONG_HOLD if answer_of(f) == "dodge" else 0)
+
+
+## She answered a blow with her feet: the foe reels as from a parry, the color she wears does what a
+## parry in it would (a second blow still owed is still owed), and she is free to follow, her dash back.
+func _evaded(f: Foe, how: String, reel := true) -> void:
+	var p := iris
+	f.hit_done = true
+	p.free = EVADE_WINDOW
+	p.free_sword = false
+	p.riposte_foe = f
+	p.dash_ready = true
+	p.dodge_cooldown = 0
+	p.air_cuts = 0
+	events.append({"type": "evade", "how": how, "foe": f.kind, "pos": Vector2(p.x, p.y - 20.0)})
+	if reel and int(f.spec.hp) > 0:
+		f.enter("stagger")
+		if f.kind == "husk":
+			f.second = false
+		_color_answers(f, (p.x + f.x) * 0.5)
 
 
 ## One frame of a wind-up, in whichever rhythm it has.
@@ -5469,7 +5560,7 @@ func _windup(f: Foe) -> void:
 		var cx := clampf(f.x + f.facing * float(s.creep), f.lo, f.hi)
 		f.moving = absf(cx - f.x) > 0.01
 		f.x = cx
-	var length := int(s.windup)
+	var length := windup_of(f, int(s.windup))
 	var cue_at := length - int(s.get("cue", 0))
 	match f.variant:
 		"delay":
@@ -6152,10 +6243,11 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 		return
 	var facing_it := (f.x - p.x) * p.facing >= -8.0  # and whatever she is standing in
 	f.hit_done = true
-	if not cloth and p.state == "guard" and facing_it and f.color == "":
+	var shielded := not cloth and answer_of(f) == "parry"
+	if shielded and p.state == "guard" and facing_it and f.color == "":
 		_guard_blocks(f.facing, Vector2((p.x + f.x) / 2.0, p.y - 24.0), float(f.spec.get("guard_cost", -1.0)))
 		return
-	if not cloth and p.state == "parry" and p.t < PARRY.active and facing_it:
+	if shielded and p.state == "parry" and p.t < PARRY.active and facing_it:
 		if not Colors.blow_matches(p.stance, f.color):
 			# the wrong color: the shield holds, but she is thrown back and nothing mends
 			events.append({"type": "block", "pos": Vector2((p.x + f.x) / 2.0, p.y - 24.0)})
@@ -6176,39 +6268,45 @@ func _resolve_strike(f: Foe, cloth := false, push := 3.4) -> void:
 			f.second = false  # a husk's second swing is lost with the parry
 		_parried(f)
 		p.safe = 12
-		if p.stance == "red" and int(f.spec.hp) > 0:
-			# a red parry leaves the attacker bleeding, whatever color its blow was
-			# (Sable has no health to lose: nothing done in the yard can hurt them)
-			f.bleed = BLEED_TICKS
-			f.bleed_t = 0
-		if p.stance == "blue" and int(f.spec.hp) > 0:
-			# a blue parry holds the attacker in ice, whatever color its blow was
-			f.frozen = FREEZE_TICKS
-			f.bruise = 0   # a freeze clears a bruise
-			events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
-			_freeze_water((p.x + f.x) * 0.5, p.y - 14.0)
-		if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer", "gurney"].has(f.kind):
-			# a yellow parry blinds the attacker for a while, after its stagger (an eyeless one
-			# staggers longer instead, and a boss is not blinded by any parry)
-			if f.spec.get("eyeless", false):
-				f.stagger_extra = COG_EXTRA_STAGGER
-			elif not f.spec.get("boss", false):
-				f.dazzle = DAZZLE_FRAMES
-				events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
-		if f.kind == "matron":
-			_matron_reel(f, p.stance)
-		elif f.kind == "gardener":
-			_gardener_reel(f, p.stance)
-		elif f.kind == "weeper":
-			_weeper_reel(f, p.stance)
-		elif f.kind == "hearthwarden":
-			_warden_reel(f, p.stance)
-		elif f.kind == "chromarch":
-			finale.reel(f, p.stance)
+		_color_answers(f, (p.x + f.x) * 0.5)
 		_count_parry(f)
 		return
 	# Sable's blows only knock her down: nobody loses at training. The second of a pair costs one less.
 	_hurt(maxi(0, int(f.spec.damage) - (1 if f.echo else 0)), f.facing * push, Vector2(p.x, p.y - 22.0), f.kind)
+
+
+## What the color she wears does to a foe whose blow she has just answered, by shield or by foot.
+func _color_answers(f: Foe, between: float) -> void:
+	var p := iris
+	if p.stance == "red" and int(f.spec.hp) > 0:
+		# a red parry leaves the attacker bleeding, whatever color its blow was
+		# (Sable has no health to lose: nothing done in the yard can hurt them)
+		f.bleed = BLEED_TICKS
+		f.bleed_t = 0
+	if p.stance == "blue" and int(f.spec.hp) > 0:
+		# a blue parry holds the attacker in ice, whatever color its blow was
+		f.frozen = FREEZE_TICKS
+		f.bruise = 0   # a freeze clears a bruise
+		events.append({"type": "freeze", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+		_freeze_water(between, p.y - 14.0)
+	if p.stance == "yellow" and int(f.spec.hp) > 0 and not ["beast", "thrower", "bearer", "gurney"].has(f.kind):
+		# a yellow parry blinds the attacker for a while, after its stagger (an eyeless one
+		# staggers longer instead, and a boss is not blinded by any parry)
+		if f.spec.get("eyeless", false):
+			f.stagger_extra = COG_EXTRA_STAGGER
+		elif not f.spec.get("boss", false):
+			f.dazzle = DAZZLE_FRAMES
+			events.append({"type": "dazzle", "pos": Vector2(f.x, f.y - f.spec.tall * 0.5), "foe": f.kind})
+	if f.kind == "matron":
+		_matron_reel(f, p.stance)
+	elif f.kind == "gardener":
+		_gardener_reel(f, p.stance)
+	elif f.kind == "weeper":
+		_weeper_reel(f, p.stance)
+	elif f.kind == "hearthwarden":
+		_warden_reel(f, p.stance)
+	elif f.kind == "chromarch":
+		finale.reel(f, p.stance)
 
 
 ## A hop made at the last moment: the blow lands in the first frames of it. It mends part of the

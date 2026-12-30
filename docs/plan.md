@@ -674,3 +674,14 @@ Asked for by Forest ("Fix all six") after a fresh check of the seven pieces. Eac
 - **The Hospice's dock** takes her home only once she has been away from it.
 
 Guessed: the six new shapes.
+
+## Three answers, three signs (2026-12-29)
+
+Forest: fighting should flow, with flips, rolls and double jumps over attacks, and different attacks should need different counters, told by subtle animation cues that every foe shares ("when we say symbol, we don't mean an actual drawn symbol").
+
+- **Parry**: the glint or toll, as before. **Jump**: every `low` blow and jet; the foe crouches and pebbles hop along its reach. **Dodge**: `strong` blows (the bulwark's bash, the cog's hammer, the pallbearer's slam, the angler's bite, the foreman's swing, the astronomer's comet, the impresario's flourish); the foe rears back and holds `STRONG_HOLD` (24) frames more. No shield or guard stops a jump or dodge blow.
+- A right answer by foot reels the foe as a parry does, with the worn color's effect (`_color_answers`), and frees J or K for `EVADE_WINDOW` (45) frames. It counts toward no healing.
+- `MIXES` gives husks, acolytes and scramblers all three in turn, outside Gray Hollow.
+- Somersaults and the roll are drawing only; no movement numbers changed.
+
+Guessed: which blows are strong, the hold, the window, the turns in `MIXES`. No person has played it.

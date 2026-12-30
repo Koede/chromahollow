@@ -379,6 +379,8 @@ var scarf := Scarf.new()      # her scarf, simulated as she moves (scarf.gd)
 var scarf_at := Vector2.ZERO
 var scarf_tex: ImageTexture
 var tuck_t := -1              # ticks since a second jump, while she is still in it
+const FLIP_TICKS := 16        # her somersault: a second jump, a wall kick, a jump over a blow
+const ROLL := Vector2i(2, 20) # the frames of a slide drawn as a roll (hold down to keep it a flat slide)
 var fx: Array = []
 var motes: Array = []         # loose pixels: dust, blood, the red on its way to her
 var eye_trail: Array[Vector2] = []
@@ -1330,6 +1332,7 @@ func _run_clocks() -> void:
 		glints = glints.filter(func(g: Dictionary) -> bool: return g.t <= 11)
 		if lash >= 0:
 			lash += 1
+		_stir_ground()
 	if int(axe_lay.get("t", -1)) >= 0:
 		axe_lay.t += 1
 		if axe_lay.t >= LIFT_HOLD:
@@ -1653,7 +1656,7 @@ func _react() -> void:
 				bounce_t = -1
 				slide_jump_t = -1
 			"jump":
-				if e.air and not e.wall:
+				if e.air or e.wall:
 					tuck_t = 0
 				_play("flip" if e.air and not e.wall else "jump", 1.25 if e.wall else 1.0)
 				if e.wall:
@@ -1673,6 +1676,18 @@ func _react() -> void:
 				_leap_ended()
 			"dodge":
 				_play("dodge")
+			"tell":
+				# a foe's body says jump or dodge; a sound under it says so too
+				if e.answer == "jump":
+					_play("thud", 0.6, -10.0)
+				else:
+					_play("swell", 0.65, -6.0)
+			"evade":
+				# over it or through it: she is free, and goes over in a somersault
+				_play("swing", 1.5, -8.0)
+				_burst(e.pos, 7, Color(bone, 0.8), 1.4, 0.04, 16)
+				if e.how == "jump":
+					tuck_t = 0
 			"swing":
 				used["heavy" if e.heavy else "light"] = true
 				if e.get("slash", false):
@@ -2627,7 +2642,7 @@ func _paint_scarf(c: CanvasItem, pose: Array, flat_color := Color(0, 0, 0, 0)) -
 		return
 	var k := clampi(pose[1], 0, int(d.n) - 1)
 	var n: Array = d.neck[k]
-	var neck := _screen(p.x, p.y + _lift(pose)) + Vector2(p.facing * float(n[0]), float(n[1]))
+	var neck := _spin() * (_screen(p.x, p.y + _lift(pose)) + Vector2(p.facing * float(n[0]), float(n[1])))   # it stays at her neck as she turns over
 	var alpha := 1.0
 	if p.state == "dead":
 		alpha = clampf((float(d.n) - 4.0 - k) / 26.0, 0.0, 1.0)
@@ -3890,6 +3905,74 @@ func _threatens(f: Sim.Foe) -> bool:
 	return f.state in ["windup", "again", "strike"]
 
 
+## The ground before a low blow: grit and pebbles hop all along the floor it will run over, from the
+## moment the foe crouches until the blow has passed. The same for every foe that has one.
+func _stir_ground() -> void:
+	if tick % 4 != 0:
+		return
+	for f: Sim.Foe in game.foes:
+		var reach := 0.0
+		if f.state in ["windup", "again", "strike"] and game.answer_of(f) == "jump":
+			reach = float(f.spec.reach)
+		elif f.kind == "bearer" and f.state in ["sweep_windup", "again", "sweep"]:
+			reach = float(f.spec.sweep_reach)
+		if reach <= 0.0:
+			continue
+		var x := 8.0
+		while x <= reach:
+			var at := Vector2(f.x + f.facing * (x + randf_range(-4.0, 4.0)), f.y - 1.0)
+			_dust(at, 1, Vector2(0.0, randf_range(-1.3, -0.7)), 0.15, bone, 0.11, 14, f.y - 1.0)
+			motes[-1].grit = true
+			x += 13.0
+
+
+## A foe's body tells the answer to its blow. Low: it sinks into a crouch. Strong: it rears back,
+## draws itself up and trembles through the held beat, then throws itself forward.
+func _stance_of(f: Sim.Foe) -> Transform2D:
+	if not (f.state in ["windup", "again", "strike"]):
+		return Transform2D.IDENTITY
+	var ans := game.answer_of(f)
+	if ans == "parry":
+		return Transform2D.IDENTITY
+	var k := 1.0 if f.state == "strike" else clampf(f.t / 10.0, 0.0, 1.0)
+	var at := _screen(f.x, f.y).round()
+	var lean := 0.0
+	var size := Vector2.ONE
+	var shake := 0.0
+	if ans == "jump":
+		size = Vector2(1.0 + 0.16 * k, 1.0 - 0.24 * k)
+	elif f.state == "strike":
+		lean = 0.16 * f.facing
+	else:
+		lean = -0.2 * f.facing * k
+		size = Vector2(1.0 - 0.05 * k, 1.0 + 0.14 * k)
+		if k >= 1.0:
+			shake = float(tick / 2 % 2)
+	return Transform2D(0.0, at + Vector2(shake, 0.0)) * Transform2D(lean, size, 0.0, Vector2.ZERO) * Transform2D(0.0, -at)
+
+
+## Her somersault (a second jump, a wall kick, a jump over a blow) and her roll (a slide): the curled
+## picture turned about its middle, in eighths so the pixels keep their edges. Identity when neither.
+func _spin() -> Transform2D:
+	var p := game.iris
+	var turn := 0.0
+	var rise := 22.0
+	var curl := 1.0
+	if p.state == "slide" and not p.held_down and p.t >= ROLL.x and p.t < ROLL.y:
+		turn = float(p.t - ROLL.x) / float(ROLL.y - ROLL.x)
+		rise = 17.0
+		curl = 0.66   # drawn small, a ball along the floor
+	elif p.state == "free" and not p.on_ground and tuck_t >= 0 and tuck_t < FLIP_TICKS:
+		turn = float(tuck_t) / float(FLIP_TICKS)
+	else:
+		return Transform2D.IDENTITY
+	var mid := _screen(p.x, p.y - rise).round()
+	# a rolling ball keeps its foot on the floor: it turns about its own middle, which is set down low
+	var from := _screen(p.x, p.y - 22.0).round()
+	var to := _screen(p.x, p.y - rise).round() if curl < 1.0 else from
+	return Transform2D(0.0, to) * Transform2D(snappedf(turn * TAU, TAU / 8.0) * p.facing, Vector2(curl, curl), 0.0, Vector2.ZERO) * Transform2D(0.0, -from)
+
+
 func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 	if BlueExtras.is_sea(f.kind):
 		return      # drawn with the stage, by blue_extras.gd
@@ -3905,7 +3988,9 @@ func _paint_foe(c: CanvasItem, f: Sim.Foe) -> void:
 	if f.flash <= 6 or f.state == "dead":
 		# each world's people stand and go in their own way
 		var sway := FoeArt.sway(f, stage, tick)
+		c.draw_set_transform_matrix(_stance_of(f))
 		_figure(c, pose, f.x + sway.x, f.y + sway.y, f.facing)
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## What of a foe is drawn in shapes over its picture: jets, cloth, drips, lenses and the ice. The sheen shader on the
@@ -3973,7 +4058,13 @@ func _paint_hero(c: CanvasItem) -> void:
 	if white_t == 0 and not blink:
 		var pose := _iris_pose()
 		_paint_scarf(c, pose)
+		var spin := _spin()
+		if spin != Transform2D.IDENTITY and p.state == "slide":
+			var pre := "iris0_" if game.stripes == 0 and not game.has_axe else ("iris1_" if game.stripes > 0 else "iris_")
+			pose = [pre + "tuck", 8]
+		c.draw_set_transform_matrix(spin)
 		_figure(c, pose, p.x, p.y + _lift(pose), _drawn_facing())
+		c.draw_set_transform_matrix(Transform2D.IDENTITY)
 		if dash_settle_t < DASH_SETTLE_FRAMES:
 			# her last dash picture, held over what follows it and fading out: the sword's reach
 			# changes under a dissolve instead of in one jump cut
@@ -4594,6 +4685,11 @@ func _paint_motes(c: CanvasItem) -> void:
 			continue
 		var s := _screen(m.pos.x, m.pos.y)
 		var col: Color = m.color
+		if m.has("grit"):
+			# a pebble: two pixels on a dark foot, so it reads on a pale floor and a dark one alike
+			c.draw_rect(Rect2(s.x - 1, s.y - 1, 4, 4), Color(_rim(), col.a))
+			c.draw_rect(Rect2(s.x, s.y, 2, 2), col)
+			continue
 		c.draw_rect(Rect2(s.x, s.y, 1, 1), Color(col, col.a * (1.0 if u < 0.6 else 1.0 - (u - 0.6) / 0.4)))
 
 
