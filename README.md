@@ -18,10 +18,13 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 | | Click right stick | Back to gray |
 | Hold O | Hold left trigger | The color wheel: time slows; aim with the stick or Q / E and let go to wear it (1 to 4 wear a favorite, Shift + 1 to 4 stores one) |
 | Hold E | Hold left trigger | In the Golden Sanctum, wearing yellow: the shine (there the trigger is the shine, not the wheel) |
-| Esc | Start | Pause. The pause card lists what she can do so far |
+| Esc | Start | Pause. The pause card lists what she can do so far. On a controller, B also goes back to the game |
 | Hold R | Hold Back | Begin this stage again (a single press does nothing) |
-| F11 | | Full screen |
+| F11 | Click left stick, while paused | Full screen |
 | F2 | Left bumper, while paused | Also mark red blows with a shape, for anyone who cannot tell the colors apart |
+| H, while paused | X, while paused | Hollow mode: three hits, no mending |
+| | Right bumper, while paused | Rumble on or off |
+| 1 to 4, Shift + 1 to 4 | D-pad, left bumper + d-pad | With the color wheel open: wear a favorite, or store one |
 
 ## Saving
 
@@ -131,7 +134,7 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 ## Not yet
 
 - It has been played by the bot and by tests, not yet by a person. Every number (jump heights, enemy timing, health) is a first guess.
-- No controller has been tried; the controller column above is written, not tested.
+- No physical controller has been tried; the controller column is tested with simulated button presses only. PlayStation and Nintendo pads are recognised by name, and the prompts use their button names.
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
