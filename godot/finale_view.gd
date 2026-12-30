@@ -335,7 +335,7 @@ static func paint_end(m, c: CanvasItem, g) -> void:
 		m._words_at(c, String(lines[0]), int(m.VIEW.x / 2.0), 58, title_col, 2, a, Color(0, 0, 0, 0))
 		m._words_at(c, String(lines[1]), int(m.VIEW.x / 2.0), 84, ink, 1, a * 0.8, Color(0, 0, 0, 0))
 	if t > CARD:
-		m._words(c, "%s  GO ON" % ("START" if m.on_pad else "R"), 156, ink, 1, 0.8 * clampf(float(t - CARD) / 60.0, 0.0, 1.0))
+		m._words(c, "%s  GO ON" % (m._pad_word("START") if m.on_pad else "R"), 156, ink, 1, 0.8 * clampf(float(t - CARD) / 60.0, 0.0, 1.0))
 
 
 ## Her eye in the last frame. The full bloom, the true ending, is the only place it shows a color nobody has seen: it turns through all of them.

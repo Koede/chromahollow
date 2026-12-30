@@ -7,7 +7,11 @@ let seed=7;
 const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296*2-1};
 const TAU=Math.PI*2;
 
+/* moving and fighting are written by godot/tools/make_sounds_feel.py now: not over its sounds (the rest is
+   still worked out in the same order, so the noise in every other sound is as it was) */
+const FEEL=new Set(["hit","heavy","parry","hurt","swing","dodge","jump","land","step"]);
 function save(name,samples,gain){
+  if(FEEL.has(name))return;
   let peak=0;for(const v of samples)peak=Math.max(peak,Math.abs(v));
   const k=(gain===undefined?.85:gain)/(peak||1),data=Buffer.alloc(samples.length*2);
   for(let i=0;i<samples.length;i++)data.writeInt16LE(Math.round(Math.max(-1,Math.min(1,samples[i]*k))*32767),i*2);

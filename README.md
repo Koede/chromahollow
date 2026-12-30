@@ -18,10 +18,13 @@ The game is the Godot 4.7 project in `godot/`. Import `godot/project.godot` in G
 | | Click right stick | Back to gray |
 | Hold O | Hold left trigger | The color wheel: time slows; aim with the stick or Q / E and let go to wear it (1 to 4 wear a favorite, Shift + 1 to 4 stores one) |
 | Hold E | Hold left trigger | In the Golden Sanctum, wearing yellow: the shine (there the trigger is the shine, not the wheel) |
-| Esc | Start | Pause. The pause card lists what she can do so far |
+| Esc | Start | Pause. The pause card lists what she can do so far. On a controller, B also goes back to the game |
 | Hold R | Hold Back | Begin this stage again (a single press does nothing) |
-| F11 | | Full screen |
+| F11 | Click left stick, while paused | Full screen |
 | F2 | Left bumper, while paused | Also mark red blows with a shape, for anyone who cannot tell the colors apart |
+| H, while paused | X, while paused | Hollow mode: three hits, no mending |
+| | Right bumper, while paused | Rumble on or off |
+| 1 to 4, Shift + 1 to 4 | D-pad, left bumper + d-pad | With the color wheel open: wear a favorite, or store one |
 
 ## Saving
 
@@ -30,6 +33,14 @@ The game saves itself when a stage begins, when it ends, and when the window is 
 ## What is here
 
 Gray Hollow, the Red Kingdom and the short walk home play one after the other. From there Gray Hollow is the hub: its ways out lead to the blue, yellow, orange, green and purple worlds and the six leaning mixed colors, and then to the last keeper and the endings. A perfect run of each of the first two stages takes about a minute and a quarter; the walk home, about fifteen seconds. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
+
+Every blow asks for one of three answers, and each has one sign that every foe shares, told by its body and the ground, never by a drawn mark:
+
+- **A glint (or a toll): parry.**
+- **It sinks into a crouch and grit hops along the floor: jump.** No shield stops it.
+- **It rears back and holds a beat: a strong blow. Hop, roll or air dash through it.** No shield stops it.
+
+Jumping or dodging it rightly opens the foe as a parry does, lets J or K follow up (the lunge takes her to it, from the air too), gives her air dash back, and does what her worn color would do to a parried foe (a blue one freezes it). Gray Hollow teaches only the shield; past it husks, acolytes and scramblers take turns at the three. A second jump, a wall kick and a jump over a blow are somersaults; Shift with a direction is a roll (hold down to keep it a flat slide).
 
 Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside. The bell keeper (worn down) and the planted banner bearer always follow their first blow with a second, parried or not.
 
@@ -115,6 +126,7 @@ The art is baked from the picks made in the art guide (`docs/pixel-guide.html`, 
 
     node docs/studio/tools/bake.js      # every picture: runs bake-gray.js, bake-red.js, bake-red-stage.js and bake-home.js
     node docs/studio/tools/sounds.js    # placeholder sounds
+    python3 godot/tools/make_sounds_feel.py   # moving and fighting
     godot --headless --path godot --import
 
 The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`), except Iris and the bearer, who have their own palettes. Iris's scarf is not baked: the game simulates it as she moves (`godot/scarf.gd`, from the neck points baked with each clip). After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
@@ -130,7 +142,7 @@ The earlier browser version (`index.html`, `src/`, `test/`) is kept for referenc
 ## Not yet
 
 - It has been played by the bot and by tests, not yet by a person. Every number (jump heights, enemy timing, health) is a first guess.
-- No controller has been tried; the controller column above is written, not tested.
+- No physical controller has been tried; the controller column is tested with simulated button presses only. PlayStation and Nintendo pads are recognised by name, and the prompts use their button names.
 - Sound and music are generated placeholders. Nobody has listened to them yet.
 - The other worlds' foes and bosses are baked sheets made from simple shape models (`docs/studio/tools/bake-foes.js`); their movement has not been judged in play.
 - Light comes from the moon or the sun, and from a lit lantern when she is near one. Lighting that follows every lamp in the scene is not in.
