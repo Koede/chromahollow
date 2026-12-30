@@ -50,7 +50,7 @@ func watch(g: Sim, f: Sim.Foe, frames: int, input := {}) -> Dictionary:
 	for i in frames:
 		g.step(input)
 		for e: Dictionary in g.events:
-			if e.type == "glint" and e.get("who") == f:
+			if (e.type == "glint" or e.type == "tell") and e.get("who") == f:
 				glints.append({"frame": g.frame, "color": e.get("color", "")})
 		if f.state == "strike" and f.t == int(f.spec.get("lands", 0)) and not (last_state == "strike" and last_t >= f.t):
 			landed.append({"frame": g.frame, "color": f.color})

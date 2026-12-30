@@ -522,7 +522,7 @@ func watch(s: Sim, cap := 200, input := {}) -> Dictionary:
 	for i in cap:
 		s.step(input)
 		for e: Dictionary in s.events:
-			if (e.type == "toll" or e.type == "glint") and r.cue < 0:
+			if (e.type == "toll" or e.type == "glint" or e.type == "tell") and r.cue < 0:
 				r.cue = i
 			if e.type == "hurt" and r.hurt < 0:
 				r.hurt = i
@@ -550,7 +550,7 @@ func _foe_tests() -> void:
 		for e: Dictionary in s.events:
 			parried = parried or e.type == "parry"
 			hurt = hurt or e.type == "hurt"
-			if (e.type == "glint" or e.type == "toll") and cue < 0:
+			if (e.type == "glint" or e.type == "tell" or e.type == "toll") and cue < 0:
 				cue = i
 	check("the bellows-man's jet is not parried: it lands", hurt and not parried)
 	s = foe_game("bellows", 60.0)
@@ -560,7 +560,7 @@ func _foe_tests() -> void:
 		s.step({"jump": cue >= 0 and i == cue + 14})
 		for e: Dictionary in s.events:
 			hurt = hurt or e.type == "hurt"
-			if (e.type == "glint" or e.type == "toll") and cue < 0:
+			if (e.type == "glint" or e.type == "tell" or e.type == "toll") and cue < 0:
 				cue = i
 	check("... but jumped (cue seen at %d), it misses" % cue, cue >= 0 and not hurt)
 	# ... and outside its 120 px it is harmless

@@ -61,6 +61,15 @@ func parry_it(g: Sim, f: Sim.Foe) -> bool:
 	return until(g, func(_h: Sim) -> bool: return f.frozen > 0, 14)
 
 
+## The pallbearer's slam is a strong one: no shield, but a hop through it in blue freezes it all the same.
+func dodge_it(g: Sim, f: Sim.Foe) -> bool:
+	var ready := until(g, func(_h: Sim) -> bool: return f.state == "windup" and f.t >= g.windup_of(f, int(f.spec.windup)) - 4, 600)
+	if not ready:
+		return false
+	g.step({"dodge": true})
+	return until(g, func(_h: Sim) -> bool: return f.frozen > 0, 14)
+
+
 func veil() -> void:
 	var g := at("veil")
 	var ms := foes_of(g, "mourner")
@@ -122,11 +131,18 @@ func bearers() -> void:
 	g.step({"light": true})
 	run(g, 14)
 	check("bearers: a cut from the front glances off the coffin", pb.hp == hp0)
-	check("bearers: its slam is parried in blue, and the bearer is frozen", parry_it(g, pb))
+	check("bearers: its slam is hopped through in blue, and the bearer is frozen", dodge_it(g, pb))
 	var hit := cut_at(g, pb, func(f: Sim.Foe) -> bool: return f.hp < hp0)
 	check("bearers: frozen, it can be cut", hit)
-	check("bearers: it falls to a parry and the cuts that follow",
-		cut_at(g, pb, func(f: Sim.Foe) -> bool: return f.state == "dead", 900) or (parry_it(g, pb) and cut_at(g, pb, func(f: Sim.Foe) -> bool: return f.state == "dead", 900)))
+	# cut while it reels, hop through when it rears back again
+	for i in 1500:
+		if pb.state == "dead":
+			break
+		var rearing := pb.state == "windup" and pb.t == g.windup_of(pb, int(pb.spec.windup)) - 4
+		var open := pb.state == "stagger" or pb.frozen > 0
+		g.step({"dodge": rearing, "light": open and i % 14 == 0 and absf(pb.x - g.iris.x) < 44.0,
+			"right": not rearing and pb.x - g.iris.x > 30.0, "left": not rearing and g.iris.x - pb.x > 30.0})
+	check("bearers: it falls to hops and the cuts that follow", pb.state == "dead")
 
 
 func choir() -> void:
