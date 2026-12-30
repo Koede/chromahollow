@@ -73,11 +73,11 @@ func cue_case(kind: String, press: int, wear := "yellow") -> Dictionary:
 		"lenseye":
 			f = foe(g, "lenseye", 250.0, 134.0)
 			cue_event = "beam_flare"
-	var cue := until(g, cue_event, 800)
+	var cue := until(g, "tell" if kind == "cog" else cue_event, 800)
 	var hit := -1
 	var parried := false
 	var taken0 := g.taken
-	for i in range(1, 40):
+	for i in range(1, 64 if kind == "cog" else 40):
 		var inp := {"parry": true} if i == press else {}
 		g.step(inp)
 		if saw(g, "hurt") and hit < 0:
@@ -88,7 +88,8 @@ func cue_case(kind: String, press: int, wear := "yellow") -> Dictionary:
 
 
 func cue_tests() -> void:
-	for kind: String in ["acolyte", "cog", "moth", "lenseye"]:
+	cog_blow_tests()
+	for kind: String in ["acolyte", "moth", "lenseye"]:
 		var c := cue_case(kind, 0)
 		var gap: int = c.hit - c.cue
 		# the cue event is made on the frame the foe starts to show it; its blow comes CUE frames after
@@ -104,6 +105,25 @@ func cue_tests() -> void:
 		check("%s: one pressed only 9 frames after the cue is too early" % kind, not c.parried and c.taken == 1)
 		c = cue_case(kind, 24)
 		check("%s: and one a frame after the blow is too late" % kind, not c.parried and c.taken == 1)
+
+
+## The cog's hammer is a strong one: it rears back a held beat, no shield stops it, a hop does.
+func cog_blow_tests() -> void:
+	var c := cue_case("cog", 0)
+	var lead := Sim.CUE + Sim.STRONG_HOLD
+	check("cog: with no shield the hammer lands %d frames after it rears back (%d)" % [lead, c.hit - c.cue], c.cue > 0 and c.hit - c.cue == lead)
+	check("cog: and costs 2 hits (%d)" % (Sim.MAX_HP - int(c.hp)), Sim.MAX_HP - int(c.hp) == 2)
+	c = cue_case("cog", Sim.STRONG_HOLD + 16)
+	check("cog: a shield does not stop it", not c.parried and c.taken == 1)
+	var g := room()
+	var f := foe(g, "cog", 185.0)
+	until(g, "tell", 800)
+	var taken0 := g.taken
+	var opened := false
+	for i in range(1, 70):
+		g.step({"dodge": true} if i == lead - 5 else {})
+		opened = opened or saw(g, "evade")
+	check("cog: a hop through it takes nothing and opens it", opened and g.taken == taken0)
 
 
 func acolyte_tests() -> void:
@@ -199,21 +219,19 @@ func cog_tests() -> void:
 		c = foe(g, "cog", 180.0)
 		c.facing = -1
 		c.state = "strike"
-		g.iris.enter("parry")
-		g._resolve_strike(c)
+		g._evaded(c, "dodge")
 		var n := 0
 		while c.state == "stagger" and n < 300:
 			g.iris.safe = 60
 			g.step({})
 			n += 1
-		check("a %s parry staggers a cog %d frames (it reeled %d); a cog is never dazzled" % [case[0] if case[0] != "" else "white", case[1], n],
+		check("a %s hop through its hammer staggers a cog %d frames (it reeled %d); a cog is never dazzled" % [case[0] if case[0] != "" else "white", case[1], n],
 			n >= case[1] - 2 and n <= case[1] + 2 and c.dazzle == 0)
 	g = room("yellow")
 	c = foe(g, "cog", 180.0)
 	c.facing = -1
 	c.state = "strike"
-	g.iris.enter("parry")
-	g._resolve_strike(c)
+	g._evaded(c, "dodge")
 	g.iris.state = "free"
 	g.iris.t = 0
 	g.step({"light": true})

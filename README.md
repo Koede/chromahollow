@@ -34,6 +34,14 @@ The game saves itself when a stage begins, when it ends, and when the window is 
 
 Gray Hollow, the Red Kingdom and the short walk home play one after the other. From there Gray Hollow is the hub: its ways out lead to the blue, yellow, orange, green and purple worlds and the six leaning mixed colors, and then to the last keeper and the endings. A perfect run of each of the first two stages takes about a minute and a quarter; the walk home, about fifteen seconds. Running builds speed over a second; jumps, slides and wall kicks keep it. War beasts take it away, so no one can run past them.
 
+Every blow asks for one of three answers, and each has one sign that every foe shares, told by its body and the ground, never by a drawn mark:
+
+- **A glint (or a toll): parry.**
+- **It sinks into a crouch and grit hops along the floor: jump.** No shield stops it.
+- **It rears back and holds a beat: a strong blow. Hop, roll or air dash through it.** No shield stops it.
+
+Jumping or dodging it rightly opens the foe as a parry does, lets J or K follow up (the lunge takes her to it, from the air too), gives her air dash back, and does what her worn color would do to a parried foe (a blue one freezes it). Gray Hollow teaches only the shield; past it husks, acolytes and scramblers take turns at the three. A second jump, a wall kick and a jump over a blow are somersaults; Shift with a direction is a roll (hold down to keep it a flat slide).
+
 Every blow that can be parried is cued the same way: a glint on the weapon (or the bell's toll) 0.38 s before it lands. A shield raised 10 to 23 frames after the cue turns it aside. The bell keeper (worn down) and the planted banner bearer always follow their first blow with a second, parried or not.
 
 ### Gray Hollow

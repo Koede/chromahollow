@@ -15,3 +15,5 @@ Rule from Forest: difficulty comes from reading the foe, never from tighter wind
 | Color wheel | `color_wheel.gd` | Hold `O` (or the left trigger): the game runs one frame in 4. Stick or `Q`/`E` aims, release wears it, `1`-`4` wear a favorite, `Shift`+`1`-`4` store the aimed color. Timed chords are untouched. |
 
 Tests: `godot --headless --path godot -s tests/test_combat.gd` (plus `test_sim.gd`, `test_colors.gd`).
+
+Low and strong blows are not parried at all: see "Three answers, three signs" in `plan.md`.

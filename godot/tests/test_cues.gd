@@ -30,6 +30,7 @@ func _init():
 			f.awake = true
 			var cue := -999
 			var gaps := {}
+			var strong := {}
 			var bad := {}
 			var hits := 0
 			for k in 2400:
@@ -39,18 +40,22 @@ func _init():
 					g.iris.y = f.y if f.kind != "dropper" else g.stand_y(f.x)
 				g.step({})
 				for e in g.events:
-					if e.type in ["glint","toll","warn","rake","halo_glint","ring","lash_warn","flash_warn"] or str(e.type).ends_with("glint") or str(e.type).ends_with("_tell"):
+					if e.type in ["glint","tell","toll","warn","rake","halo_glint","ring","lash_warn","flash_warn"] or str(e.type).ends_with("glint") or str(e.type).ends_with("_tell"):
 						cue = k
 					if e.type == "hurt":
 						hits += 1
 						var d = k - cue
 						var key = "%s/%s" % [f.state, f.spec.get("name","")]
-						if d > 60: bad[key] = d
-						else: gaps["%s %d" % [key, d]] = true
+						if d > 80: bad[key] = d
+						else:
+							gaps["%s %d" % [key, d]] = true
+							if g.answer_of(f) == "dodge": strong["%s %d" % [key, d]] = true
 			var ok := bad.is_empty()
 			for key: String in gaps:
 				var d := int(key.get_slice(" ", 1))
-				ok = ok and d >= Sim.CUE and d <= Sim.CUE + 1
+				# (a strong blow is told a held beat sooner)
+				var lead := Sim.CUE + (Sim.STRONG_HOLD if strong.has(key) else 0)
+				ok = ok and d >= lead and d <= lead + 1
 			if not ok:
 				failures += 1
 			print("%s  %s %s: cue to blow %s %s" % ["PASS" if ok else "FAIL", stage, f.kind, gaps.keys(), bad if not bad.is_empty() else ""])

@@ -44,7 +44,10 @@ func player(g: Sim, wear := true) -> Dictionary:
 			out["color"] = want
 	if k.state == "windup" or k.state == "again":
 		var eta := float(k.spec.windup) - float(k.t) + float(k.spec.get("lands", 0))
-		if p.state == "free":
+		if p.state == "free" and g.answer_of(k) == "jump":
+			if eta <= 10.0 and p.on_ground:
+				out["jump"] = true
+		elif p.state == "free":
 			if p.facing != toward:
 				out["right" if toward > 0 else "left"] = true
 			elif eta <= 6.0 and dist < float(k.spec.reach) + 16.0:
@@ -91,7 +94,7 @@ func fight(g: Sim, limit := 20000, keep_hp := 0) -> Dictionary:
 					r.phases.append(String(e.phase))
 				"parry":
 					r.parries += 1
-				"glint":
+				"glint", "tell":
 					if e.get("who") == k:
 						r.glints[String(e.color)] = int(r.glints.get(String(e.color), 0)) + 1
 				"keeper_stands":

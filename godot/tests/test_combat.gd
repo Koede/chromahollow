@@ -226,6 +226,7 @@ func hollow_tests() -> void:
 func husk_swings(world: int, n: int) -> Array:
 	var g := Sim.new("red")
 	g.world = world
+	g.mixes = false   # the rhythms are of the plain swing
 	g.iris.x = 1000.0
 	g.iris.hp = 99
 	g.lit = 1
