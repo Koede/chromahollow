@@ -1,4 +1,5 @@
-// Paints the red accents of the walk home: node bake-home.js   (run after bake-gray.js: it reads art/level.png)
+// Places the cloths the wind moves on the walk home: node bake-home.js
+// (Its red accents, the picture this file used to paint, are felt now: ../figures/village.py home.)
 // Gray Hollow stays colorless in the main game. On the walk home, after the Red Kingdom, a little red is
 // back: roofs and doors, the frayed bell rope, small flowers in the grass, berries on the last tree.
 // Everything is placed from godot/level.json's geometry (houses, the bell tower, the yard, the last
@@ -22,10 +23,10 @@ function readPNG(file){
   for(let y=0;y<h;y++)raw.copy(px,y*w*4,y*(w*4+1)+1,(y+1)*(w*4+1));
   return {w,h,px};
 }
-const lvl=readPNG(path.join(outDir,"level.png"));
+const lvl=fs.existsSync(path.join(outDir,"level.png"))?readPNG(path.join(outDir,"level.png")):{w:W,h:Hh,px:null};
 if(lvl.w!==W||lvl.h!==Hh)throw new Error("art/level.png does not match level.json: bake-gray.js first");
 const out=makeFB(0,TOP,W,Hh,1),px8=new Uint8Array(out.d.buffer);
-const lumaAt=(x,y)=>{const i=((y-TOP)*W+x)*4;return lvl.px[i+3]?(lvl.px[i]*.299+lvl.px[i+1]*.587+lvl.px[i+2]*.114)/255:-1};
+const lumaAt=(x,y)=>{if(!lvl.px)return -1;const i=((y-TOP)*W+x)*4;return lvl.px[i+3]?(lvl.px[i]*.299+lvl.px[i+1]*.587+lvl.px[i+2]*.114)/255:-1};
 
 /* the red of the first stripe, in a ramp of its own (this is the color she took, not the Red Kingdom's blood) */
 const STOPS=[[0,[34,6,6]],[.25,[112,22,18]],[.45,[168,40,31]],[.65,[229,69,58]],[.85,[255,128,118]],[1,[255,200,190]]];
@@ -148,7 +149,6 @@ for(const x of level.lanterns)cloths.push({kind:"rag",x:x,y:G-24,len:9,dir:-1,wi
   }
   console.log("berry clusters:",pick.length);
 }
-writePNG("home_accents.png",W,Hh,out.d);
-atlas.home={accents:{file:"home_accents.png",w:W,h:Hh,top:TOP},cloths,cloth_at:cloths.find(c=>c.kind==="tied")};
+atlas.home={accents:atlas.home.accents,cloths,cloth_at:cloths.find(c=>c.kind==="tied")};
 B.saveAtlas();
 console.log("painted the walk home:",cloths.map(c=>c.kind).join(", "));

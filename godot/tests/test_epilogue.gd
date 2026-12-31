@@ -97,15 +97,14 @@ func _init() -> void:
 	var scarf := Scarf.new()
 	scarf.reset(Vector2(100, 100), 1, 0.3)
 	scarf.step(Vector2(100, 100), Vector2.ZERO, 1, 0.3, 200.0, false)
-	var img: Image = scarf.image(Vector2.ZERO, Colors.ids(), 1.0, Color(0, 0, 0, 0)).image
+	var drawn: PackedColorArray = scarf.ribbon(Vector2.ZERO, Colors.ids(), 1.0, Color(0, 0, 0, 0)).colors
 	var found := {}
-	for y in img.get_height():
-		for x in img.get_width():
-			var px := img.get_pixel(x, y)
-			for id: String in Colors.ids():
-				var rgb := Colors.rgb(id)
-				for want: Color in [rgb, rgb.lightened(0.4), rgb.darkened(0.45)]:   # the cloth is lit, plain or in shade
-					if px.a > 0.5 and absf(px.r - want.r) < 0.006 and absf(px.g - want.g) < 0.006 and absf(px.b - want.b) < 0.006:
+	for px: Color in drawn:
+		for id: String in Colors.ids():
+			var rgb := Colors.rgb(id)
+			for k in 101:   # the wool is lit, plain or in shade
+				for want: Color in [rgb.lightened(k * 0.0012), rgb.darkened(k * 0.0042)]:
+					if absf(px.r - want.r) < 0.004 and absf(px.g - want.g) < 0.004 and absf(px.b - want.b) < 0.004:
 						found[id] = true
 	check("twelve colors all show on the scarf (missing: %s)" % str(Colors.ids().filter(func(id: String) -> bool: return not found.has(id))), found.size() == 12)
 

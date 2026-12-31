@@ -122,14 +122,14 @@ The world is quiet: its keeper is gone, what she solved is still solved, and ord
 - `godot/bot.gd`: plays all three stages by simple rules. The tests use it to prove each can be finished.
 - `godot/art/`, `godot/audio/`: generated. Do not edit by hand.
 
-The art is baked from the picks made in the art guide (`docs/pixel-guide.html`, recorded in `docs/studio/build.json`), drawn by the guide's own renderer, one frame per game tick. Things the guide has no picks for (war beasts, the bolt thrower, the banner) are shape models in `docs/studio/tools/models.js`, drawn with the same renderer. The far banner seen from the watch tower is drawn by the game, not baked.
+The art is being redrawn in felt and card (picked 2026-12-29). Iris, Sable and Gray Hollow are done: `docs/studio/figures/README.md` says how they are made. The rest is still baked from the picks made in the art guide (`docs/pixel-guide.html`, recorded in `docs/studio/build.json`), drawn by the guide's own renderer, one frame per game tick. Things the guide has no picks for (war beasts, the bolt thrower, the banner) are shape models in `docs/studio/tools/models.js`, drawn with the same renderer. The far banner seen from the watch tower is drawn by the game, not baked.
 
-    node docs/studio/tools/bake.js      # every picture: runs bake-gray.js, bake-red.js, bake-red-stage.js and bake-home.js
+    node docs/studio/tools/bake.js      # the pictures still in pixels: runs bake-foes.js, bake-red.js, bake-red-stage.js and bake-home.js
     node docs/studio/tools/sounds.js    # placeholder sounds
     python3 godot/tools/make_sounds_feel.py   # moving and fighting
     godot --headless --path godot --import
 
-The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-gray.js` takes the parts to bake (`iris`, `sable`, `husk`, `keeper`, `fx`, `stage`), `bake-red.js` one name prefix (`beast`, `thrower`, `bearer`, `herd`, `iris1`), and `bake-red-stage.js` and `bake-home.js` none. `bake-home.js` reads `art/level.png` and `level.json`, so it runs after a Gray Hollow stage bake. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`), except Iris and the bearer, who have their own palettes. Iris's scarf is not baked: the game simulates it as she moves (`godot/scarf.gd`, from the neck points baked with each clip). After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
+The last line matters: the game shows the imported copies, so a bake does not appear until Godot has re-imported (opening the editor does it too). `bake-red.js` takes one name prefix (`beast`, `thrower`, `bearer`, `herd`), and `bake-red-stage.js` and `bake-home.js` none. `bake-gray.js` holds the keys of Iris's, Sable's and Gray Hollow's moves, which the felt figures are posed from; it no longer paints. `bake-home.js` places the cloths the wind moves, from `level.json`. Everything in the Red Kingdom is repainted into its ramp of reds by `bake-lib.js` (`redden`), except Iris and the bearer, who have their own palettes. Iris's scarf is not baked: the game simulates it as she moves (`godot/scarf.gd`, from the neck points baked with each clip). After any change under `docs/studio/js`, rebuild the guide with `node docs/studio/build.js`.
 
 Tests (the rules of all three stages, the bot's full run of each, and random key-mashing from every part of them):
 

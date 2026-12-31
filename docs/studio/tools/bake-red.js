@@ -182,14 +182,7 @@ if(want("herd_")){
   C("show",[[22,bow],[8,rake2],[9,rake],[8,rake2],[9,rake],[14,bow],[10,aside],[24,aside],[22,up],[24,HR]],up);
 }
 
-/* ---------- Iris with her first stripe: red, for the red she took ---------- */
-if(want("iris1_")){
-  B.setRed(false); /* she stays gray: the only gray thing there */
-  state.stripes=1;
-  const look=lookFrom(sel,state.tune);
-  state.stripes=0;
-  require("./iris-clips")(B,"iris1_",look,true);
-}
+/* Iris with a stripe on her scarf is the same Iris: the scarf is the game's own, and her sheets are ../figures/game.py's */
 
 B.saveAtlas();
 console.log("atlas now holds",Object.keys(atlas.clips).length,"clips");
