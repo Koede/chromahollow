@@ -2829,11 +2829,24 @@ func _iris_mark(fallback: Vector2) -> Vector2:
 
 
 func _eye_world() -> Vector2:
+	return _eye_screen(game.iris.facing) - _screen(0.0, 0.0)
+
+
+## Her eye on the screen, on the picture of her that is drawn and turned over with it.
+func _eye_screen(facing: int) -> Vector2:
 	var p := game.iris
-	var pose := _iris_pose()
+	var pose := _turned_pose()
 	var c: Dictionary = atlas.clips[pose[0]]
 	var e: Array = c.eye[clampi(pose[1], 0, int(c.n) - 1)]
-	return Vector2(p.x + p.facing * float(e[0]), p.y + float(e[1]) + _lift(pose))
+	return _spin() * (_screen(p.x, p.y + _lift(pose)) + Vector2(facing * float(e[0]), float(e[1])))
+
+
+## Her pose as it is drawn: in a roll, the curled picture that is turned over in place of the slide.
+func _turned_pose() -> Array:
+	if game.iris.state == "slide" and _spin() != Transform2D.IDENTITY:
+		var pre := "iris0_" if game.stripes == 0 and not game.has_axe else ("iris1_" if game.stripes > 0 else "iris_")
+		return [pre + "tuck", 8]
+	return _iris_pose()
 
 
 ## The color this stage's world holds, as its drops and her eye show it when it is taken.
@@ -4109,12 +4122,9 @@ func _paint_hero(c: CanvasItem) -> void:
 	var p := game.iris
 	var blink := p.safe > 12 and p.state != "hurt" and p.state != "shove" and tick % 6 < 3
 	if white_t == 0 and not blink:
-		var pose := _iris_pose()
+		var pose := _turned_pose()
 		_paint_scarf(c, pose)
 		var spin := _spin()
-		if spin != Transform2D.IDENTITY and p.state == "slide":
-			var pre := "iris0_" if game.stripes == 0 and not game.has_axe else ("iris1_" if game.stripes > 0 else "iris_")
-			pose = [pre + "tuck", 8]
 		c.draw_set_transform_matrix(spin)
 		_figure(c, pose, p.x, p.y + _lift(pose), _drawn_facing())
 		c.draw_set_transform_matrix(Transform2D.IDENTITY)
@@ -5001,9 +5011,7 @@ func _paint_eye(c: CanvasItem) -> void:
 			continue
 		c.draw_rect(Rect2(at.x - (1 if i < 3 else 0), at.y, 2 if i < 3 else 1, 1), Color(color, strength * 0.7))
 	# the bead itself sits on her picture, wherever that has been set down
-	var pose := _iris_pose()
-	var at_eye: Array = atlas.clips[pose[0]].eye[clampi(pose[1], 0, int(atlas.clips[pose[0]].n) - 1)]
-	var e := _screen(p.x, p.y + _lift(pose)) + Vector2(_drawn_facing() * float(at_eye[0]), float(at_eye[1]))
+	var e := _eye_screen(_drawn_facing())
 	# every stance has to read at a glance: a dark socket for the light ones, a pale rim for black,
 	# a glow for a color
 	var rim := Color(ink, 0.9)
