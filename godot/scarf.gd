@@ -8,25 +8,20 @@ extends RefCounted
 ## stretch nor cut through her. Each length feels the air a moment later than the one before it,
 ## and the push of her own accelerations: a jump kicks it down and then up, the top of the arc
 ## lifts it into an arch, a fast fall pulls it up over her head, a landing whips it down.
-## The picture is drawn here in the same few grays as the baked art: an outline, a lit edge, a
-## shaded fold where the cloth turns over, and a band of color for every boss she has beaten.
+## It is drawn as a strip of knitting laid along the chain, in shade where the cloth turns over, with a
+## band of color for every boss she has beaten.
 
 const Colors := preload("res://colors.gd")
 
 const SEGS := 11
-const SUB := 3               # steps of the drawn curve to each length
+const SUB := 6               # steps of the drawn curve to each length
 const SEG_LEN := 6.2          # the longest scarf of the build, 1.55 times its hanging length
-const WIDTH0 := 3.29
-const FORK := 2.96
 const SLEW := 0.16            # the most a length may turn in one tick
 const GRAVITY := 0.31         # what a body in free fall does not feel
-const OUTLINE := Color("0c0c0c")
-const FILL := Color("bababa")
-const LIGHT := Color("f0f0f0")
-const LINE := Color("a8a8a8")
-const SHADE := Color("696969")
-const SHADE_LIGHT := Color("8a8a8a")
-const BAYER := [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+const HALF := 4.6             # half the height of the knitted sheet's strip, with the soft edge it is drawn with
+const REPEAT := 32.0          # how far the knitting runs before its picture begins again
+const FRINGE := 8.0
+const WOOL := Color("f4f2ed")
 
 var ang := PackedFloat64Array()
 var spin := PackedFloat64Array()
@@ -154,147 +149,73 @@ func _lay(neck: Vector2, _unused: float) -> void:
 		pts[i + 1] = p
 
 
-## The picture: an Image holding the scarf and where its top-left corner goes on screen.
-## shift: the move from world to screen that keeps the neck on her neck. stripes: how many bands.
-## colors: the color ids on it, neck to tip, one band for each boss she has beaten (GAME_DESIGN "the scarf as a trophy
-## record"). alpha: below 1 thins it out in a dither (she is dying). flat: one color for all of it.
-func image(shift: Vector2, colors: Array, alpha: float, flat: Color) -> Dictionary:
-	var tints: Array = []        # [plain, lit, shaded] for each color
-	for id: String in colors:
-		var rgb := Colors.rgb(id)
-		tints.append([rgb, rgb.lightened(0.4), rgb.darkened(0.45)])
+## The scarf as it is drawn: a knitted strip (art/felt_scarf.webp, docs/studio/figures/thread.py) laid along the chain, cut
+## into short lengths so that each can take its own color. shift: the move from world to screen that keeps the neck on her
+## neck. colors: the color ids on it, neck to tip, one band for each boss she has beaten (GAME_DESIGN "the scarf as a trophy
+## record"). alpha: below 1 it thins out (she is dying). flat: one color for all of it.
+## Returns {points, colors, uvs, indices}, for RenderingServer.canvas_item_add_triangle_array.
+func ribbon(shift: Vector2, colors: Array, alpha: float, flat: Color) -> Dictionary:
 	# up to four are separate stripes; more move up toward the neck and close ranks, until past eight they touch
-	var count := tints.size()
+	var count := colors.size()
 	var start := 0.28 if count <= 4 else 0.14
 	var pitch := 0.165 if count <= 4 else (0.94 - start) / count
 	var wide := 0.095 if count <= 4 else (pitch * 0.65 if count <= 8 else pitch)
-	var raw := PackedVector2Array()
-	raw.resize(SEGS + 1)
-	for i in SEGS + 1:
-		raw[i] = pts[i] + shift
-	# the centerline is a smooth curve through the points, three steps to a length
+	# the centerline is a smooth curve through the points
 	var sp := PackedVector2Array()
 	for i in SEGS:
-		var p0 := raw[maxi(0, i - 1)]
-		var p1 := raw[i]
-		var p2 := raw[i + 1]
-		var p3 := raw[mini(SEGS, i + 2)]
+		var p0 := pts[maxi(0, i - 1)] + shift
+		var p1 := pts[i] + shift
+		var p2 := pts[i + 1] + shift
+		var p3 := pts[mini(SEGS, i + 2)] + shift
 		for k in SUB:
 			sp.append(p1.cubic_interpolate(p2, p0, p3, k / float(SUB)))
-	sp.append(raw[SEGS])
+	sp.append(pts[SEGS] + shift)
 	var n := sp.size()
-	var lo := Vector2(1.0e9, 1.0e9)
-	var hi := Vector2(-1.0e9, -1.0e9)
-	for i in n:
-		lo = lo.min(sp[i])
-		hi = hi.max(sp[i])
-	lo -= Vector2(10, 10)
-	hi += Vector2(10, 10)
-	var ox := int(floorf(lo.x))
-	var oy := int(floorf(lo.y))
-	var W := int(ceilf(hi.x)) - ox
-	var H := int(ceilf(hi.y)) - oy
-	var cell := PackedByteArray()
-	cell.resize(W * H)
-	# the two edges of the ribbon, which is narrow where it twists
+	# its two edges; it is narrow where it twists
 	var up := PackedVector2Array()
 	var dn := PackedVector2Array()
 	up.resize(n)
 	dn.resize(n)
 	for i in n:
-		var a := sp[maxi(0, i - 1)]
-		var b := sp[mini(n - 1, i + 1)]
-		var d := (b - a).normalized()
+		var d := (sp[mini(n - 1, i + 1)] - sp[maxi(0, i - 1)]).normalized()
 		var t := i / float(n - 1)
-		var half := WIDTH0 * (1.2 + 0.25 * sin(t * 3.1)) * (0.5 + 0.5 * absf(cos(t * 5.2 - tm / 11.0)))
+		var half := HALF * (0.86 + 0.14 * sin(t * 3.1)) * (0.62 + 0.38 * absf(cos(t * 5.2 - tm / 11.0)))
 		up[i] = sp[i] + Vector2(-d.y, d.x) * half
 		dn[i] = sp[i] + Vector2(d.y, -d.x) * half
-	for i in n - 1:
-		# which edge faces the light, the sky: the lit one is the higher on the screen
-		var flip := (up[i].y + up[i + 1].y) > (dn[i].y + dn[i + 1].y)
+	var points := PackedVector2Array()
+	var tints := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var along := 0.0
+	for i in n:                              # the last length is the fringe
+		var last := i == n - 1
+		var out := (sp[n - 1] - sp[n - 2]).normalized() * FRINGE
+		var a0 := up[i]
+		var b0 := dn[i]
+		var a1 := a0 + out if last else up[i + 1]
+		var b1 := b0 + out if last else dn[i + 1]
+		var gs := (minf(i + 0.5, n - 1.0)) / float(n - 1)
+		var tint := WOOL
+		for k in count:
+			if gs >= start + k * pitch and gs <= start + k * pitch + wide:
+				tint = Colors.rgb(colors[k])
+		# the side turned to the sky is lit; where the cloth turns over it is in shade
 		var wv: float = wave[mini(SEGS - 1, i / SUB)]
-		var turned := wv < -0.35 and i >= SUB
-		var glint := wv > 0.15
-		var rows := int(ceilf(maxf(up[i].distance_to(dn[i]), up[i + 1].distance_to(dn[i + 1])) * 2.0)) + 1
-		var cols := int(ceilf(SEG_LEN / SUB * 2.4)) + 2
-		for sj in cols:
-			var s := sj / float(cols - 1)
-			var e0 := up[i].lerp(up[i + 1], s)
-			var e1 := dn[i].lerp(dn[i + 1], s)
-			var gs := (i + s) / float(n - 1)
-			var band := -1
-			for k in count:
-				var u0 := start + k * pitch
-				if gs >= u0 and gs <= u0 + wide:
-					band = k
-			for vj in rows:
-				var v := vj / float(rows - 1)
-				var vv := 1.0 - v if flip else v
-				var px := int(floorf(e0.x + (e1.x - e0.x) * v)) - ox
-				var py := int(floorf(e0.y + (e1.y - e0.y) * v)) - oy
-				if px < 0 or py < 0 or px >= W or py >= H:
-					continue
-				var code := 1
-				if turned:
-					code = 4 if vv < 0.22 else 3
-				elif glint and vv < 0.3:
-					code = 2
-				elif vv > 0.78:
-					code = 5
-				if band >= 0:
-					code = 10 + band * 3 + (1 if code == 2 else (2 if code == 3 or code == 4 else 0))
-				cell[py * W + px] = code
-	# the notch in the end
-	var tip := n - 1
-	var dir := (sp[tip] - sp[tip - 1]).normalized()
-	var notch := sp[tip] - dir * FORK
-	var tmin := Vector2(minf(minf(up[tip].x, dn[tip].x), notch.x), minf(minf(up[tip].y, dn[tip].y), notch.y))
-	var tmax := Vector2(maxf(maxf(up[tip].x, dn[tip].x), notch.x), maxf(maxf(up[tip].y, dn[tip].y), notch.y))
-	for y in range(int(floorf(tmin.y)) - oy, int(ceilf(tmax.y)) - oy + 1):
-		for x in range(int(floorf(tmin.x)) - ox, int(ceilf(tmax.x)) - ox + 1):
-			if x < 0 or y < 0 or x >= W or y >= H:
-				continue
-			if _in_tri(Vector2(x + ox + 0.5, y + oy + 0.5), up[tip], dn[tip], notch):
-				cell[y * W + x] = 0
-	# the picture, with an outline on the pixels at the edge
-	var data := PackedByteArray()
-	data.resize(W * H * 4)
-	for y in H:
-		for x in W:
-			var c := int(cell[y * W + x])
-			if c == 0:
-				continue
-			if alpha < 1.0 and (BAYER[(y + oy) & 3][(x + ox) & 3] + 0.5) / 16.0 >= alpha:
-				continue
-			var color: Color
-			var edge := x == 0 or y == 0 or x == W - 1 or y == H - 1 \
-				or cell[y * W + x - 1] == 0 or cell[y * W + x + 1] == 0 \
-				or cell[(y - 1) * W + x] == 0 or cell[(y + 1) * W + x] == 0
-			if edge:
-				color = OUTLINE
-			elif c >= 10:
-				var band := (c - 10) / 3
-				var kind := (c - 10) % 3
-				color = tints[band][kind]
-			else:
-				match c:
-					2: color = LIGHT
-					3: color = SHADE
-					4: color = SHADE_LIGHT
-					5: color = LINE
-					_: color = FILL
-			if flat.a > 0.0:
-				color = flat
-			var o := (y * W + x) * 4
-			data[o] = int(color.r * 255.0)
-			data[o + 1] = int(color.g * 255.0)
-			data[o + 2] = int(color.b * 255.0)
-			data[o + 3] = 255
-	return {"image": Image.create_from_data(W, H, false, Image.FORMAT_RGBA8, data), "at": Vector2(ox, oy)}
-
-
-static func _in_tri(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool:
-	var d1 := (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y)
-	var d2 := (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y)
-	var d3 := (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y)
-	return not ((d1 < 0 or d2 < 0 or d3 < 0) and (d1 > 0 or d2 > 0 or d3 > 0))
+		tint = tint.darkened(clampf(-wv * 0.34, 0.0, 0.34)) if wv < 0.0 else tint.lightened(wv * 0.12)
+		if flat.a > 0.0:
+			tint = flat
+		tint.a = alpha
+		var long := sp[i].distance_to(sp[mini(n - 1, i + 1)])
+		var u0 := 0.0 if last else along / REPEAT
+		var u1 := FRINGE / REPEAT if last else (along + long) / REPEAT
+		var v0 := 0.5 if last else 0.0
+		var flip := a0.y > b0.y              # the sheet is lit from its upper edge
+		var at := points.size()
+		points.append_array([a0, a1, b1, b0])
+		tints.append_array([tint, tint, tint, tint])
+		var va := v0 + (0.5 if flip else 0.0)
+		var vb := v0 + (0.0 if flip else 0.5)
+		uvs.append_array([Vector2(u0, va), Vector2(u1, va), Vector2(u1, vb), Vector2(u0, vb)])
+		indices.append_array([at, at + 1, at + 2, at, at + 2, at + 3])
+		along += long
+	return {"points": points, "colors": tints, "uvs": uvs, "indices": indices}

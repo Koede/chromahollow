@@ -4,6 +4,8 @@
 // puddles in the lanes by the doors; and small blue flowers in the grass. Everything is placed from godot/level.json's geometry
 // (houses, the bell tower, the pits), exactly as bake-home.js places the red, so a longer village needs only a new bake.
 // The accents are one overlay the width of the level, drawn over the gray picture (and over the red accents) once she owns blue.
+// Since 2026-12-29 these accents are felt: ../figures/village.py home. This file is kept for its placing.
+if(process.env.OLD_PIXELS!=="1"){console.error("The blue accents are felt now: docs/studio/figures/village.py home");process.exit(1)}
 const fs=require("fs"),path=require("path");
 const B=require("./bake-lib")();
 const {S,atlas,writePNG,root}=B;
